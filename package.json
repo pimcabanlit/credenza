@@ -1,0 +1,17 @@
+{
+  "name": "credenza",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Credit risk investigation on Atlassian Forge: connects portfolio analytics to policies, decisions and remediation work.",
+  "workspaces": [
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "summary": "npm run summary --workspace @credenza/core --"
+  }
+}

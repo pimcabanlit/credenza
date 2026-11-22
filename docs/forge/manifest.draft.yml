@@ -1,0 +1,154 @@
+# DRAFT, NOT A WORKING MANIFEST.
+#
+# This sketches the modules Credenza needs. It has not been validated with
+# `forge lint`, and module names and properties change: check each block
+# against the current manifest reference
+# (https://developer.atlassian.com/platform/forge/manifest-reference/) before
+# copying it into the real manifest.yml that `forge create` generates.
+# There is deliberately no `app.id` here: it comes from `forge create` only.
+
+modules:
+  # Jira full page: the investigation workspace (UI Kit).
+  global:fullPage:
+    - key: credenza-workspace
+      resource: workspace
+      render: native
+      resolver:
+        function: page-resolver
+      title: Credenza
+
+  rovo:agent:
+    - key: credenza-agent
+      name: Credenza
+      description: Investigates why a loan cohort defaults faster than the last one and drafts follow-up work.
+      prompt: resource:agent-prompt;prompt.md
+      conversationStarters:
+        - Why is the 2024 cohort defaulting faster than 2023?
+        - Which segment explains most of the CDR increase?
+        - What changed in underwriting policy for band C?
+      actions:
+        - get-cohort-curves
+        - explain-cdr-change
+        - find-policy-context
+        - propose-follow-ups
+        - create-approved-follow-up
+
+  # Rovo actions. Check the current module name (rovo:action) and the input schema.
+  rovo:action:
+    - key: get-cohort-curves
+      name: Get cohort default curves
+      function: get-cohort-curves
+      actionVerb: GET
+      description: CDR by months on book for one or more cohorts, optionally for one segment.
+      inputs:
+        cohorts:
+          title: Cohorts
+          type: string
+          required: true
+          description: Comma-separated origination years or quarters, for example "2023,2024".
+    - key: explain-cdr-change
+      name: Explain a CDR change
+      function: explain-cdr-change
+      actionVerb: GET
+      description: Splits the CDR change between two cohorts into segment rate and mix effects and drills down.
+      inputs:
+        target:
+          title: Target cohort
+          type: string
+          required: true
+          description: For example "2024".
+        baseline:
+          title: Baseline cohort
+          type: string
+          required: true
+          description: For example "2023".
+        monthsOnBook:
+          title: Months on book
+          type: integer
+          required: false
+          description: Defaults to 12.
+    - key: find-policy-context
+      name: Find policy context
+      function: find-policy-context
+      actionVerb: GET
+      description: Finds the Confluence policy pages and Jira issues for a segment's policy versions and exceptions.
+      inputs:
+        findingId:
+          title: Finding
+          type: string
+          required: true
+          description: The finding returned by explain-cdr-change.
+    - key: propose-follow-ups
+      name: Propose follow-ups
+      function: propose-follow-ups
+      actionVerb: CREATE
+      description: Saves proposed follow-up actions for a finding. Creates nothing in Jira.
+      inputs:
+        findingId:
+          title: Finding
+          type: string
+          required: true
+          description: The finding to act on.
+        actions:
+          title: Actions
+          type: string
+          required: true
+          description: JSON list of {description, ownerAccountId}.
+    - key: create-approved-follow-up
+      name: Create approved follow-up
+      function: create-approved-follow-up
+      actionVerb: CREATE
+      description: Creates the Jira issue for a follow-up the user has approved.
+      inputs:
+        actionId:
+          title: Action
+          type: string
+          required: true
+          description: A follow-up in APPROVED status.
+
+  # Seed job: one event per chunk of origination months. Check the consumer syntax.
+  consumer:
+    - key: seed-consumer
+      queue: credenza-seed
+      function: seed-worker
+
+  function:
+    - key: page-resolver
+      handler: resolvers/index.handler
+    - key: get-cohort-curves
+      handler: actions/index.getCohortCurves
+    - key: explain-cdr-change
+      handler: actions/index.explainCdrChange
+    - key: find-policy-context
+      handler: actions/index.findPolicyContext
+    - key: propose-follow-ups
+      handler: actions/index.proposeFollowUps
+    - key: create-approved-follow-up
+      handler: actions/index.createApprovedFollowUp
+    - key: seed-worker
+      handler: seed/index.handler
+      timeoutSeconds: 900
+
+  # Forge SQL. Check the current module and migration syntax.
+  sql:
+    - key: main
+      engine: mysql
+
+resources:
+  - key: workspace
+    path: src/frontend/index.jsx
+  - key: agent-prompt
+    path: src/prompts
+
+permissions:
+  scopes:
+    - read:jira-work        # search issues for context
+    - write:jira-work       # create approved follow-up issues
+    - read:jira-user        # show owners
+    - read:confluence-content.summary   # find policy pages; check the exact scope names
+    - search:confluence
+
+app:
+  runtime:
+    name: nodejs22.x        # check the current supported runtime
+  # id: comes from `forge create`

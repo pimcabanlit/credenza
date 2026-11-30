@@ -3,9 +3,12 @@ dist/
 coverage/
 .env
 .env.*
+!.env.example
 *.log
 .DS_Store
 # Forge local state
 .forge/
 # Generated data dumps
 packages/core/out/
+# Forge security review scan output (forge-security-review skill)
+security-audit-artifacts/

@@ -115,6 +115,12 @@ The first data deploy carries the `sql` module, the install and upgrade trigger 
 together, because adding Forge SQL is a major version that admins must approve
 (`forge install --upgrade` on each site). Doing it once keeps it to one upgrade.
 
+**Status (Nov 30):** tasks 1 to 5 are done (task 5 in PR #12, task 4 in PR #13), and task 6's code
+in PR #14. Version 3.0.0 is deployed, upgraded in Jira and installed in Confluence on one-atlas-cfcv,
+and the book loaded there with task 5's row counts in 5 min 18 s ([forge-setup.md](forge-setup.md),
+Verified). Task 6 is done once the developer console's daily refresh shows the size and that day's
+usage.
+
 1. **Per-month random streams** (D1, first PR). The earlier thread's generator change (saved as
    `credenza-unpushed/unpushed-core-changes.patch` in the project files, on top of 254146e), brought
    up to date with PRs #1 to #7: each origination month gets its own random stream, so one month can be

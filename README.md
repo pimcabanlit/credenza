@@ -13,10 +13,10 @@ It is being built for [Codegeist 2026](https://community.developer.atlassian.com
 
 > **Status:** early. The platform-free core (data model, synthetic data
 > generator, risk metrics, drill-down and the Forge SQL schema) is built and
-> tested. The Forge app is registered, deployed to the development environment
-> and listed under Jira > Apps, but its page is still the template's example.
-> The next deploy adds Forge SQL, created on install by a jobs queue, and an
-> admin page that shows the setup.
+> tested. The Forge app is deployed to the development environment and
+> installed in Jira and Confluence on the demo site. Its Forge SQL tables are
+> created on install by a jobs queue, and a Jira admin loads the synthetic book
+> (67,500 loans) from its admin page. The investigation page is next.
 > See [docs/forge-setup.md](docs/forge-setup.md) and
 > [docs/requirements-map.md](docs/requirements-map.md).
 

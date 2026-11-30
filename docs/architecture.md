@@ -35,8 +35,13 @@ egress.
 
 ## The investigation flow
 
-1. **Notice.** The page shows CDR curves by cohort from `cohort_default_agg`;
-   the 2024 cohort sits above 2023 from month 6.
+1. **Notice.** Once the book is loaded, the page charts the CDR curves of two
+   cohorts, years or quarters, from one read of `cohort_default_agg`. It opens
+   on the latest year observed for 12 months against the year before it, taken
+   from the data: 2024 against 2023 on the synthetic book, where 2024 sits
+   above from month 3. Picking other cohorts redraws from what was read. With
+   no book the page says so, and a Jira admin gets a button to Credenza admin,
+   where the load is.
 2. **Locate.** `drillDown` splits the change into rate and mix effects by
    segment and walks down: web channel, band C, stated income. Each step shows
    how much of the change it explains and its z-score.

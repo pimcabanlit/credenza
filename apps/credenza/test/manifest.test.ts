@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import * as entry from '../src/index';
 import { JOBS_QUEUE_KEY } from '../src/jobs/queue';
+import { ADMIN_PAGE_KEY } from '../src/shared/investigation';
 
 interface Manifest {
   modules: Record<string, { key: string; function?: string; resolver?: { function: string }; resource?: string; queue?: string; handler?: string; timeoutSeconds?: number }[]>;
@@ -41,6 +42,10 @@ describe('manifest.yml', () => {
         expect(existsSync(new URL(`../${path}`, import.meta.url)), path).toBe(true);
       }
     }
+  });
+
+  it("has the admin page the global page's empty state opens", () => {
+    expect(manifest.modules['jira:adminPage']!.map((m) => m.key)).toEqual([ADMIN_PAGE_KEY]);
   });
 
   it('runs the consumer on the queue the code pushes to, for up to 15 minutes', () => {

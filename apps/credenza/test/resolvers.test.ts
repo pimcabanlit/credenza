@@ -11,6 +11,11 @@ vi.mock('../src/seed/service', () => ({
   loadBook: vi.fn(async () => ({ started: true })),
 }));
 
+vi.mock('../src/investigation/curves', () => ({
+  getCurves: vi.fn(async () => ({ state: 'NO_BOOK' })),
+  getViewer: vi.fn(async () => ({ isAdmin: false })),
+}));
+
 const { adminHandler, handler } = await import('../src/index');
 
 // The manifest's resolver functions are `index.handler` and `index.adminHandler`; these call them
@@ -45,5 +50,13 @@ describe('resolvers', () => {
   it('offers "Load the synthetic book" on the admin page only', async () => {
     expect(await adminHandler({ call: { functionKey: 'loadBook', payload: {} }, context: {} })).toEqual({ started: true });
     await expect(handler({ call: { functionKey: 'loadBook', payload: {} }, context: {} })).rejects.toThrow("Resolver has no definition for 'loadBook'.");
+  });
+
+  it('reads the curves and the viewer on the global page only', async () => {
+    expect(await handler({ call: { functionKey: 'getCurves', payload: {} }, context: {} })).toEqual({ state: 'NO_BOOK' });
+    expect(await handler({ call: { functionKey: 'getViewer', payload: {} }, context: {} })).toEqual({ isAdmin: false });
+    for (const functionKey of ['getCurves', 'getViewer']) {
+      await expect(adminHandler({ call: { functionKey, payload: {} }, context: {} })).rejects.toThrow(`Resolver has no definition for '${functionKey}'.`);
+    }
   });
 });

@@ -1,9 +1,11 @@
-// The global page's resolver (Apps > Credenza). Its one write is saving a finding, to Credenza's own
-// risk_finding table, with figures the server computes; nothing outside the app is changed.
+// The global page's resolver (Apps > Credenza). Its writes are to Credenza's own risk_finding table: saving
+// a finding, with figures the server computes, and the links its Explain step found. Jira and Confluence
+// are only searched, as the viewer; nothing outside the app is changed.
 
 import { makeResolver } from '@forge/resolver';
 import { getCurves, getViewer } from '../investigation/curves';
 import { drillDown } from '../investigation/drilldown';
+import { explainFinding } from '../investigation/explain';
 import { getFinding, listFindings, saveFinding } from '../investigation/findings';
 import { getBook } from '../seed/service';
 import { getSetupStatus } from '../setup/service';
@@ -25,4 +27,6 @@ export const handler = makeResolver<GlobalPageResolvers>({
   saveFinding: ({ payload }) => saveFinding(payload),
   listFindings,
   getFinding: ({ payload }) => getFinding(payload),
+  // Searches as the viewer; only the page ids and issue keys found are stored on the finding.
+  explainFinding: ({ payload }) => explainFinding(payload),
 });

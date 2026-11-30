@@ -244,3 +244,48 @@ export const parseSegmentLoans = (rows: readonly { loans: number | string }[]): 
   if (rows.length !== 1) throw new Error(`Expected one row of loans, got ${rows.length}`);
   return sqlNumber(rows[0]!.loans, 'loans');
 };
+
+const PAGE_ID = /^\d{1,20}$/;
+const ISSUE_KEY = /^[A-Z][A-Z0-9_]{1,30}-\d{1,10}$/;
+
+/** The most policy pages and Jira issues a finding keeps links to. */
+export const MAX_FINDING_PAGES = 25;
+export const MAX_FINDING_ISSUES = 50;
+
+/** A finding's links: the Confluence page ids and Jira issue keys the Explain step found. */
+export interface FindingLinks {
+  confluencePageIds: string[];
+  jiraIssueKeys: string[];
+}
+
+const ordered = (values: Iterable<string>, cap: number) => [...new Set(values)].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).slice(0, cap);
+
+/**
+ * The links to store after an Explain: what is stored, plus what this viewer found, in order and
+ * capped, or null when nothing changes. Links are only added, never dropped, because each viewer
+ * searches as themself: someone who can't see a page must not take it off the finding for everyone.
+ * Ids and keys that aren't Confluence's or Jira's shape are refused.
+ */
+export function mergedLinks(stored: FindingLinks, found: FindingLinks): FindingLinks | null {
+  for (const id of found.confluencePageIds) if (!PAGE_ID.test(id)) throw new Error(`Not a page id: "${id}"`);
+  for (const key of found.jiraIssueKeys) if (!ISSUE_KEY.test(key)) throw new Error(`Not an issue key: "${key}"`);
+  const next = {
+    confluencePageIds: ordered([...stored.confluencePageIds, ...found.confluencePageIds], MAX_FINDING_PAGES),
+    jiraIssueKeys: ordered([...stored.jiraIssueKeys, ...found.jiraIssueKeys], MAX_FINDING_ISSUES),
+  };
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+  return same(next.confluencePageIds, ordered(stored.confluencePageIds, MAX_FINDING_PAGES)) && same(next.jiraIssueKeys, ordered(stored.jiraIssueKeys, MAX_FINDING_ISSUES))
+    ? null
+    : next;
+}
+
+/** Writes a finding's links. Its figures are never touched, and running it twice gives the same row. */
+export function updateFindingLinksStatement(findingId: string, links: FindingLinks): Statement {
+  if (!isFindingId(findingId)) throw new Error('Invalid finding id');
+  if (links.confluencePageIds.some((id) => !PAGE_ID.test(id)) || links.confluencePageIds.length > MAX_FINDING_PAGES) throw new Error('Invalid page ids');
+  if (links.jiraIssueKeys.some((k) => !ISSUE_KEY.test(k)) || links.jiraIssueKeys.length > MAX_FINDING_ISSUES) throw new Error('Invalid issue keys');
+  return {
+    query: 'UPDATE risk_finding SET confluence_page_ids = ?, jira_issue_keys = ? WHERE finding_id = ?',
+    params: [JSON.stringify(links.confluencePageIds), JSON.stringify(links.jiraIssueKeys), findingId],
+  };
+}

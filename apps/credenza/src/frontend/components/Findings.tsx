@@ -1,16 +1,18 @@
 // The Findings section: the findings saved from What drives it, newest first, and one finding on its own
-// page (`findings/<id>`). A finding shows its figures as saved, never recomputed; the book loaded now only
-// says whether it was loaded again since and whether the segment still has loans (docs/architecture.md,
-// "The global page").
+// page (`findings/<id>`) in three tabs: the finding, its policies and its exception tickets. A finding
+// shows its figures as saved, never recomputed; the book loaded now only says whether it was loaded again
+// since and whether the segment still has loans (docs/architecture.md, "The global page" and "Explain").
 
 import React from 'react';
-import { Box, DynamicTable, Heading, Icon, Inline, SectionMessage, Spinner, Stack, Tag, Text, xcss } from '@forge/react';
+import { Box, DynamicTable, Heading, Icon, Inline, SectionMessage, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Tag, Text, xcss } from '@forge/react';
 import { bookNote, comparisonWords, findingChips, findingRows, findingTiles, savedFacts, segmentWords } from '../findings-text';
 import { useNavigation } from '../router';
-import { useFinding, useFindings } from '../useInvestigation';
+import { useExplain, useFinding, useFindings } from '../useInvestigation';
 import { useSectionHeight } from '../useSectionHeight';
+import { PoliciesTab, TicketsTab } from './Explain';
 import { Card, CardHeading, Hinted, LinkText, SectionTitle, StatTile, Tiles } from './page';
 import { End, tableHead } from './table-head';
+import type { FindingBookCheck, FindingView } from '../../shared/investigation';
 
 /** The section's title (measured like the pinned header in Investigation.tsx) and a margin under the list. */
 const TITLE = 70;
@@ -112,12 +114,51 @@ function FindingPageView({ findingId }: { findingId: string }) {
     );
   }
 
-  const f = value.finding;
-  const note = bookNote(f, value.book);
+  return <FoundFinding finding={value.finding} book={value.book} parent={parent} />;
+}
+
+/** A finding that was read: its title, then the finding, its policies and its exception tickets in tabs. */
+function FoundFinding({ finding: f, book, parent }: { finding: FindingView; book: FindingBookCheck; parent: { title: string; open: () => void } }) {
+  // Read once the finding is shown, so its figures don't wait for the searches.
+  const explain = useExplain(f.findingId);
+  const note = bookNote(f, book);
   const chips = findingChips(f);
   return (
     <Stack space="space.300">
       <SectionTitle title={segmentWords(f.segment)} parent={parent} />
+      <Tabs id="finding-tabs">
+        <TabList>
+          <Tab>Finding</Tab>
+          <Tab>Policies</Tab>
+          <Tab>Exception tickets</Tab>
+        </TabList>
+        <TabPanel>
+          <Box xcss={panel}>
+            <FindingTab finding={f} note={note} chips={chips} />
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box xcss={panel}>
+            <PoliciesTab finding={f} explain={explain} />
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box xcss={panel}>
+            <TicketsTab finding={f} explain={explain} />
+          </Box>
+        </TabPanel>
+      </Tabs>
+    </Stack>
+  );
+}
+
+/** Room between the tab names and what a tab shows, and the panel the full width. */
+const panel = xcss({ paddingBlockStart: 'space.200', width: '100%' });
+
+/** The finding as saved: the figures, the path, and the book loaded now against it. */
+function FindingTab({ finding: f, note, chips }: { finding: FindingView; note: ReturnType<typeof bookNote>; chips: string[] }) {
+  return (
+    <Stack space="space.300">
       {note.warning ? (
         <SectionMessage appearance="warning" title={note.warning.title}>
           <Text>{note.warning.text}</Text>

@@ -50,7 +50,8 @@ Apps > Credenza > Investigate are four sections:
   when saved), each opening its own page at `findings/<id>`: the segment as its title, the three
   figures as saved, the path, when it was saved and the data's cut-off, and what the book loaded
   now says about it (loaded again since, and the segment's loans in each cohort; a warning when a
-  cohort has none). Findings need no book, only setup: a finding is read back as saved.
+  cohort has none). Findings need no book, only setup: a finding is read back as saved. The page
+  has three tabs: Finding (all of that), Policies and Exception tickets (Explain, below).
 
 The cohorts and the month on book are picked once, at the top of Cohort curves and What drives
 it, and carry over between the sections, as does the last drill-down. That header stays put while
@@ -80,11 +81,23 @@ on the figure, and dates are written for people, in the viewer's time zone.
    says so in a sentence. "Save as finding" sends the picks again; the
    server runs the drill-down once more and stores the segment it ends on in
    `risk_finding`, with the engine's figures and the inputs, once.
-3. **Explain.** For the loans in the final segment, the context service reads
-   which `policyVersion` they were booked under and how many carry an
-   `exceptionRef`, then searches Confluence for that policy page (UL-v3, which
-   raised the cap and allowed stated income) and Jira for related issues and
-   the CRX exception tickets.
+3. **Explain.** A finding's page has two more tabs. **Policies**: for the
+   segment's loans in each group (observed for the finding's month on book),
+   how many were booked under each `policyVersion` and how many carry an
+   `exceptionRef`, from SQL; then, for each version (at most 5, read from the
+   book, never from the code), one CQL search as the viewer for pages titled
+   `Underwriting policy <version>` or with the version in their title (UL-v3
+   is the one that raised the band C web cap and allowed stated income).
+   **Exception tickets**: the exception numbers on the target group's loans in
+   the segment (at most 50, from SQL), then one JQL search as the viewer,
+   `labels in (...)`, for the tickets that carry them. Each search that can't
+   run (Confluence not connected, a scope not granted yet, a failed call) says
+   so in one line and the rest still shows; a consent error is passed on so
+   the platform can ask the viewer. Titles, summaries and statuses are the
+   site's own text, shown as text only. The page ids and issue keys found are
+   added to the finding's `confluence_page_ids` and `jira_issue_keys`, with one
+   UPDATE only when they change and never dropping one, because each viewer
+   sees only what they may.
 4. **Act.** The agent drafts follow-ups (for example, "Re-tighten the band C
    web DTI cap to 40%", "Require income verification for band C web"), each
    saved as a PROPOSED `finding_action`. Nothing is created until a person

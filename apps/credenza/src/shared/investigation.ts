@@ -167,3 +167,64 @@ export type FindingPage =
   | { outcome: 'NO_SETUP' }
   | { outcome: 'NOT_FOUND' }
   | { outcome: 'FOUND'; finding: FindingView; book: FindingBookCheck };
+
+/** A group's loans in the segment under one policy version, from SQL. */
+export interface PolicyLoans {
+  policyVersion: string;
+  loans: number;
+  /** Of them, the loans booked with an approved exception. */
+  exceptions: number;
+}
+
+/** A Confluence page or Jira ticket the Explain step found, searching as the viewer. Its text is the site's: shown as text only. */
+export interface ExplainPage {
+  id: string;
+  title: string;
+  space: string | null;
+  href: string;
+}
+
+export interface ExplainTicket {
+  key: string;
+  summary: string;
+  status: string | null;
+  href: string;
+}
+
+/** Why a search shows nothing: a part that could not run says so in one line, and the rest still shows. */
+export type SearchBlocked =
+  /** Credenza isn't installed in Confluence on this site. */
+  | { state: 'NOT_CONNECTED' }
+  /** The installed version hasn't been granted the scope yet: a site admin upgrades the app. */
+  | { state: 'SCOPES_PENDING' }
+  /** The search failed; `message` says so in plain words, and the detail is logged. */
+  | { state: 'FAILED'; message: string };
+
+export type PolicyPagesPart =
+  | SearchBlocked
+  /** For each policy version the segment's loans were booked under, what was searched for and the pages found. */
+  | { state: 'READY'; versions: Array<{ policyVersion: string; searchedFor: string; pages: ExplainPage[] }> };
+
+export type TicketsPart =
+  | SearchBlocked
+  /**
+   * The exception numbers on the target group's loans in the segment (`refs`, at most 50; `more` when there
+   * are more), and the tickets labelled with them. `old` counts numbers from a book loaded before unique
+   * numbers, which no ticket can carry.
+   */
+  | { state: 'READY'; refs: string[]; more: boolean; old: number; tickets: ExplainTicket[] };
+
+export type ExplainView =
+  | { outcome: 'NO_SETUP' }
+  | { outcome: 'NOT_FOUND' }
+  /** The book isn't loaded (or a load is running), so the loans behind the finding can't be read. */
+  | { outcome: 'NO_BOOK' }
+  /** The finding has no month on book, so its loans can't be told apart. */
+  | { outcome: 'NOT_EXPLAINED' }
+  | {
+      outcome: 'READY';
+      /** Each group's loans in the segment by policy version, target first. */
+      policies: Array<{ group: string; versions: PolicyLoans[] }>;
+      pages: PolicyPagesPart;
+      tickets: TicketsPart;
+    };

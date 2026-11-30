@@ -1,8 +1,9 @@
 // A small in-memory Jira and Confluence behind the app's `Atlassian` seam, after Qorren's
-// test/support/fake-atlassian.ts: projects with issue types, issues with labels, the JQL label search
-// (paged, and blind to new issues while `indexed` is false, as Jira's index lags a write), bulk
-// create; Confluence spaces, the CQL title search (with the same lag) and page create, which refuses
-// a second page with the same title in a space as Confluence does. Every request is recorded, so a
+// test/support/fake-atlassian.ts: projects with issue types, issues with labels, the JQL label searches
+// (one project's, paged, and `labels in (...)` across projects; both blind to new issues while `indexed`
+// is false, as Jira's index lags a write), bulk create; Confluence spaces, the CQL title searches (a
+// space's exact title, and a policy version's pages site-wide; with the same lag) and page create, which
+// refuses a second page with the same title in a space as Confluence does. Every request is recorded, so a
 // test can say exactly what was written. Anything else answers 404.
 
 import type { Route } from '@forge/api';
@@ -129,8 +130,21 @@ export class FakeAtlassian implements Atlassian {
     return respond(404, { errorMessages: [`No fake for ${method} ${p}`] });
   }
 
-  /** `project = "KEY" AND labels = "label" ORDER BY key ASC`, 100 at most a page, with a page token. */
+  /** `labels in ("A", "B") ORDER BY key ASC` across projects, or a project's label search below. */
   private search(body: Record<string, unknown>): ProductResponse {
+    const anyOf = /^labels in \(((?:"[A-Za-z0-9-]+"(?:, )?)+)\) ORDER BY key ASC$/.exec(String(body.jql));
+    if (anyOf) {
+      const wanted = new Set([...anyOf[1]!.matchAll(/"([^"]+)"/g)].map((x) => x[1]!));
+      const found = this.issues.filter((i) => i.indexed && i.labels.some((l) => wanted.has(l)));
+      const byKey = (a: FakeIssue, b: FakeIssue) => a.key.localeCompare(b.key, 'en', { numeric: true });
+      const page = found.sort(byKey).slice(0, Math.min(Number(body.maxResults ?? 50), 100));
+      return respond(200, { issues: page.map((i) => ({ key: i.key, fields: { summary: i.summary, status: { name: 'To Do' } } })), isLast: true });
+    }
+    return this.projectSearch(body);
+  }
+
+  /** `project = "KEY" AND labels = "label" ORDER BY key ASC`, 100 at most a page, with a page token. */
+  private projectSearch(body: Record<string, unknown>): ProductResponse {
     const m = /^project = "([A-Z0-9_]+)" AND labels = "([a-z0-9-]+)" ORDER BY key ASC$/.exec(String(body.jql));
     if (!m) return respond(400, { errorMessages: [`Unexpected JQL: ${String(body.jql)}`] });
     const project = this.projects.find((x) => x.key === m[1]);
@@ -149,6 +163,15 @@ export class FakeAtlassian implements Atlassian {
       return respond(200, { results: spaces, _links: {} });
     }
     if (method === 'GET' && p === '/wiki/rest/api/search') {
+      const site = /^type = page AND \(title = "((?:[^"\\]|\\.)*)" OR title ~ "\\"([A-Za-z0-9._-]+)\\""\)$/.exec(query.get('cql') ?? '');
+      if (site) {
+        const exact = site[1]!.replace(/\\(.)/g, '$1');
+        const hits = this.pages.filter((x) => x.indexed && (x.title === exact || x.title.includes(site[2]!)));
+        const limit = Number(query.get('limit') ?? 25);
+        return respond(200, {
+          results: hits.slice(0, limit).map((x) => ({ content: { id: x.id, type: 'page', title: x.title }, title: x.title, resultGlobalContainer: { title: this.spaces.find((sp) => sp.id === x.spaceId)?.name } })),
+        });
+      }
       const m = /^space = "([^"]+)" AND type = page AND title = "((?:[^"\\]|\\.)*)"$/.exec(query.get('cql') ?? '');
       if (!m) return respond(400, { message: `Unexpected CQL: ${query.get('cql')}` });
       const space = this.spaces.find((s) => s.key === m[1]);

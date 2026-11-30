@@ -1,5 +1,5 @@
-// Confluence, as the user: the spaces an admin can pick, a page found by its exact title, and a page
-// created. Scopes: read:space:confluence (spaces), search:confluence (the CQL search) and
+// Confluence, as the user: the spaces an admin can pick, a page found by its exact title, a page
+// created, and a policy version's pages anywhere on the site, for a finding's Explain step. Scopes: read:space:confluence (spaces), search:confluence (the CQL search) and
 // write:page:confluence (the create). Pages are found by title, not by label, because adding a
 // label needs a fifth scope; the title carries the policy version.
 
@@ -77,4 +77,38 @@ export async function createPage(atl: Atlassian, spaceId: string, title: string,
     if (error instanceof ProductError && error.status === 400 && /already exists/i.test(error.detail)) return { state: 'EXISTED' };
     throw error;
   }
+}
+
+/** A policy version as the book stores it, checked before it goes into a search. */
+export const POLICY_VERSION = /^[A-Za-z0-9._-]{1,16}$/;
+
+/** A page the search found. The title and space name are the site's own text: shown as text only. */
+export interface FoundPage {
+  id: string;
+  title: string;
+  space: string | null;
+}
+
+/** The most pages one policy version's search shows. */
+export const MAX_PAGES_PER_VERSION = 5;
+
+/**
+ * The pages for one policy version, anywhere on the site the user can see: the sample page by its exact
+ * title (`Underwriting policy UL-v3`), or a lender's own page with the version as a phrase in its title.
+ * The exact title comes first.
+ */
+export async function policyPagesFor(atl: Atlassian, version: string, exactTitle: string): Promise<FoundPage[]> {
+  if (!POLICY_VERSION.test(version)) throw new Error(`Not a policy version: "${version}"`);
+  const cql = `type = page AND (title = ${cqlString(exactTitle)} OR title ~ ${cqlString(`"${version}"`)})`;
+  const body = (await confluenceCall(atl, route`/wiki/rest/api/search?${new URLSearchParams({ cql, limit: String(MAX_PAGES_PER_VERSION) })}`)) as {
+    results?: Array<{ content?: { id?: unknown; title?: unknown; type?: unknown }; resultGlobalContainer?: { title?: unknown } }>;
+  } | null;
+  const pages: FoundPage[] = [];
+  for (const r of body?.results ?? []) {
+    const id = String(r.content?.id ?? '');
+    if (r.content?.type !== 'page' || !ID.test(id) || typeof r.content.title !== 'string' || pages.some((p) => p.id === id)) continue;
+    const space = r.resultGlobalContainer?.title;
+    pages.push({ id, title: r.content.title.slice(0, 255), space: typeof space === 'string' ? space.slice(0, 255) : null });
+  }
+  return pages.sort((a, b) => Number(b.title === exactTitle) - Number(a.title === exactTitle) || a.title.localeCompare(b.title)).slice(0, MAX_PAGES_PER_VERSION);
 }

@@ -1,6 +1,6 @@
 // Jira, as the user: the projects an admin can create issues in, the sample tickets already there
-// (by label), and the tickets created 50 at a time. Scopes: read:jira-work (projects, the JQL
-// search) and write:jira-work (the bulk create).
+// (by label), the tickets created 50 at a time, and the tickets labelled with a finding's exception
+// numbers. Scopes: read:jira-work (projects, the JQL searches) and write:jira-work (the bulk create).
 
 import { route } from '@forge/api';
 import { jiraCall, type Atlassian } from './client';
@@ -145,4 +145,34 @@ export async function createTickets(atl: Atlassian, projectId: string, issueType
       ].join(' ')
     : '';
   return { created, failure: failed.size > 0 ? words.slice(0, 300) || 'Jira did not say why.' : null };
+}
+
+/** A ticket the search found. The summary and status are the site's own text: shown as text only. */
+export interface FoundTicket {
+  key: string;
+  summary: string;
+  status: string | null;
+}
+
+/** An exception number as a label: the only labels the search asks for. */
+const EXCEPTION_LABEL = /^CRX-\d{2}Q[1-4]-\d{7}$/;
+/** The most tickets one search shows. */
+export const MAX_TICKETS = 50;
+const ISSUE_KEY = /^[A-Z][A-Z0-9_]{1,30}-\d{1,10}$/;
+
+/** The tickets, in any project the user can see, labelled with one of these exception numbers, by key. */
+export async function ticketsLabelled(atl: Atlassian, labels: readonly string[]): Promise<FoundTicket[]> {
+  if (labels.length === 0) return [];
+  if (labels.length > MAX_TICKETS || labels.some((l) => !EXCEPTION_LABEL.test(l))) throw new Error('Not a list of exception numbers');
+  const body = (await jiraCall(atl, route`/rest/api/3/search/jql`, 'POST', {
+    jql: `labels in (${labels.map((l) => `"${l}"`).join(', ')}) ORDER BY key ASC`,
+    fields: ['summary', 'status'],
+    maxResults: MAX_TICKETS,
+  })) as { issues?: Array<{ key?: unknown; fields?: { summary?: unknown; status?: { name?: unknown } } }> } | null;
+  return (body?.issues ?? []).flatMap((i) => {
+    const key = String(i.key ?? '');
+    if (!ISSUE_KEY.test(key)) return [];
+    const status = i.fields?.status?.name;
+    return [{ key, summary: typeof i.fields?.summary === 'string' ? i.fields.summary.slice(0, 255) : '', status: typeof status === 'string' ? status.slice(0, 64) : null }];
+  });
 }

@@ -203,7 +203,8 @@ pages and Jira issues that explain it. "Save as finding" sends only the picks;
 the server runs the drill-down again on the book loaded now and stores the
 segment it ends on, with every figure from the engine. A finding's figures are
 written once and never recomputed; the links start as `[]` and the Explain step
-fills them. Saving the same finding again stores nothing new: its id is the
+adds the Confluence page ids and Jira issue keys it finds as the viewer (at most
+25 and 50, in order), with one UPDATE only when they change, never dropping one. Saving the same finding again stores nothing new: its id is the
 SHA-256 of everything that makes it (the cohorts sorted, the cut-off, the
 segment in order, the metric, *m* and the figures at the table's scale)
 written as a version 8 UUID, and the insert keeps the row already there

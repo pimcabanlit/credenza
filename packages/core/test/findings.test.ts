@@ -10,11 +10,14 @@ import {
   insertFindingStatement,
   isFindingId,
   listFindingsQuery,
+  MAX_FINDING_ISSUES,
   MAX_FINDINGS_LISTED,
+  mergedLinks,
   parseFinding,
   parseFindingList,
   parseSegmentLoans,
   segmentLoansQuery,
+  updateFindingLinksStatement,
   type FindingInput,
   type FindingRow,
 } from '../src/sql/findings';
@@ -152,5 +155,27 @@ describe('the reads', () => {
     expect(isFindingId(ID)).toBe(true);
     expect(isFindingId(ID.toUpperCase())).toBe(false);
     expect(isFindingId(42)).toBe(false);
+  });
+
+  it("merges a viewer's links into the stored ones, adding and never dropping, or says nothing changed", () => {
+    const stored = { confluencePageIds: ['7110683'], jiraIssueKeys: ['LEO-57', 'LEO-9'] };
+    expect(mergedLinks(stored, { confluencePageIds: ['7110683'], jiraIssueKeys: ['LEO-9'] })).toBeNull();
+    expect(mergedLinks(stored, { confluencePageIds: [], jiraIssueKeys: [] })).toBeNull();
+    expect(mergedLinks(stored, { confluencePageIds: ['7307286'], jiraIssueKeys: ['LEO-100'] })).toEqual({
+      confluencePageIds: ['7110683', '7307286'],
+      jiraIssueKeys: ['LEO-9', 'LEO-57', 'LEO-100'],
+    });
+    const many = Array.from({ length: MAX_FINDING_ISSUES + 5 }, (_, i) => `LEO-${i + 1}`);
+    expect(mergedLinks({ confluencePageIds: [], jiraIssueKeys: [] }, { confluencePageIds: [], jiraIssueKeys: many })?.jiraIssueKeys).toHaveLength(MAX_FINDING_ISSUES);
+    expect(() => mergedLinks(stored, { confluencePageIds: ['1; DROP'], jiraIssueKeys: [] })).toThrow('Not a page id');
+    expect(() => mergedLinks(stored, { confluencePageIds: [], jiraIssueKeys: ['leo-1'] })).toThrow('Not an issue key');
+  });
+
+  it('writes the links with every value bound, and refuses a bad id', () => {
+    const s = updateFindingLinksStatement(ID, { confluencePageIds: ['7110683'], jiraIssueKeys: ['LEO-56'] });
+    expect(s.query).toBe('UPDATE risk_finding SET confluence_page_ids = ?, jira_issue_keys = ? WHERE finding_id = ?');
+    expect(s.params).toEqual(['["7110683"]', '["LEO-56"]', ID]);
+    expect(() => updateFindingLinksStatement('nope', { confluencePageIds: [], jiraIssueKeys: [] })).toThrow('Invalid finding id');
+    expect(() => updateFindingLinksStatement(ID, { confluencePageIds: ['x'], jiraIssueKeys: [] })).toThrow('Invalid page ids');
   });
 });

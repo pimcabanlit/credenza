@@ -1,0 +1,328 @@
+# Build plan
+
+How Credenza gets from a tested core and a hello-world Forge page to a Codegeist 2026 submission. It
+lists what is already decided, what Pim still has to decide, the order of work with a test for when
+each task is done, the risks and their fallbacks, the demo video and the submission checklist.
+
+- **Submission deadline:** Tue **Dec 22, 2026, 12:00 PM Pacific** (Wed Dec 23, 4:00 AM Manila).
+  **Feature freeze end of Mon Dec 14; submit Sun Dec 20** (Manila). Mon Dec 21 and Tue Dec 22 are
+  the buffer, not the plan.
+- **Judging:** Jan 5 to Feb 3, 2027. The production install must stay installed, working and free to
+  test until then; no breaking deploys before Feb 3.
+- **Shared time:** Qorren is in the same Codegeist and submits on Mon Dec 21, and Kako runs light until
+  then. Credenza's tasks are kept small so each one fits in a short block of time.
+- **Where it stands (Nov 30):** Phase 1 is nearly done. The core (data model, synthetic book, risk
+  engine, drill-down, Forge SQL schema) is built and tested: 51 unit tests, and the schema on a real
+  TiDB in CI. The Forge app is registered, deployed to development (2.2.0) and listed under Jira > Apps
+  on the demo site, one-atlas-cfcv, but its page is still the template's "Hello world". CLAUDE.md,
+  REVIEW.md, CI, the PR template, the setup log and the requirements map are merged (PRs #1 to #7).
+  Pim chose on Nov 30 to keep the earlier thread's unpushed data design (D1, in Decisions already
+  made); D2 and D3 are still open.
+
+What Credenza does is in [README.md](../README.md). How it is built is in
+[architecture.md](architecture.md). Every table, field and metric is in [data-model.md](data-model.md).
+Where the data comes from, and what may never be used, is in [data-sources.md](data-sources.md). How
+each Codegeist rule is met is in [requirements-map.md](requirements-map.md). The setup as it is, and
+its lessons, are in [forge-setup.md](forge-setup.md).
+
+## Decisions already made
+
+| Topic | Decision |
+| --- | --- |
+| Name | **Credenza** |
+| What it does | When a loan cohort defaults faster than the last one, it finds the loans driving it, pulls the policy pages and past tickets that explain it, and proposes follow-up work in Jira that a person approves |
+| Bonus prizes | Core: **Best Agents** (Rovo). Core after a check in Phase 4: **Best apps with Teamwork Graph**. Not planned: Best app with Atlassian MCP (a judge would have to switch it on and connect a client) and Best Marketplace published app (a listed app can't also be shared through an installation link) |
+| Data | All synthetic. The structure follows Freddie Mac, Fannie Mae, Bondora and the EU consumer-loan template; no row, value, statistic or fitted parameter from Freddie Mac or Fannie Mae is ever used. Calibration, if done, uses Bondora only (CC BY 4.0, with its attribution) |
+| Protected attributes | None in the data model, and none may become a drill-down dimension. Policy version is not a drill dimension either; the agent reads which policies the flagged loans were booked under |
+| Numbers | Every figure comes from the risk engine (`@credenza/core`) or a SQL query, never from the language model. The agent writes the explanation and the drafts; every number it quotes is returned by an action, and a finding stores the inputs that produced it |
+| Core package | `@credenza/core` has no Forge imports and runs in plain Node, so the page, the agent's actions and the tests share the same functions |
+| Drill-down | Steps into a segment only when it explains at least a quarter of the remaining change (share 0.25), more than its size alone would (lift 1.25), and beyond noise (z-score 2) |
+| Data store | Forge SQL. No foreign keys and no transactions: logical foreign keys are checked in code and each statement is safe on its own. Migrations are append-only once shipped |
+| Curves | Read from the precomputed `cohort_default_agg`, because Forge SQL limits a SELECT to 5 seconds |
+| Seed | The synthetic book loads as a queue of async events, one chunk per event, from the app itself, so a judge's empty site gets the same book |
+| Approval | Creating a Jira issue is the only write outside the app's own tables. It always goes through a `finding_action` that a person approved (PROPOSED, then APPROVED or REJECTED); only APPROVED becomes an issue, created as that user |
+| Hosting | Everything runs on Atlassian (Forge functions and Forge SQL): no external server, no egress. The deploys are "eligible for the Runs on Atlassian program" |
+| Main page | `jira:globalPage`, listed under Jira > Apps (PR #1); `global:fullPage` opens only from a direct link |
+| UI | UI Kit only (`@forge/react`), no Custom UI |
+| Code | Strict TypeScript, Node.js 24 (`nodejs24.x`), npm workspaces (`packages/core`, `apps/credenza`), exact dependency versions |
+| Sites | one-atlas-cfcv (Jira, Confluence and Rovo; expires Feb 13, 2027) for development and the video. qorren-dev (no Rovo) is the spare for the fresh-install test |
+| Licence | All rights reserved. No open source licence |
+| Tooling | Atlassian's Forge AI plugin (`forge-skills`) and its MCP servers for every Forge fact, as `CLAUDE.md` describes |
+| Data design (D1, Pim, Nov 30) | **Keep the earlier thread's unpushed changes and review them as two small PRs**: first each origination month's own random stream (so one month can be generated alone), then the smaller tables (one outcome row per loan plus monthly totals instead of about 920,000 monthly rows), with the drill-down working from grouped totals out of the database. Today's tables measured about 135 MiB, over a development install's 128 MiB (Phase 1, task 6). The headline CDR12 numbers change (2023 7.13% to 6.21%, 2024 7.83% to 7.88%), so README.md and data-model.md change with them. The review checks that roll rates and events still come out |
+| Working with Pim | Plan first, then show the exact files or diff. Pushing, opening or merging a pull request, deploying, installing and accepting Forge terms each need Pim's go-ahead. One step at a time when Pim has to do something |
+
+## Decisions to make
+
+Each one is Pim's call. The tasks that depend on it say so.
+
+| # | Question | Options | Recommendation | Blocks |
+| --- | --- | --- | --- | --- |
+| D2 | How do the policy pages (UL-v1 to UL-v3) and the CRX exception tickets get onto a judge's empty site? Without them, step 3 of the investigation finds nothing | (a) An admin step, "Add the sample policy pages and tickets", that creates them after the admin confirms, marked so a second run creates nothing. This changes the decision that a Jira issue is the only outside write, so CLAUDE.md would say so. (b) The setup instructions tell judges to create them by hand. (c) Credenza keeps the policy text in its own tables and links to Confluence only when a page is found | (a): a judge sees the whole story in minutes, and every write still waits for a person | Phase 3, task 5 |
+| D3 | Which category? Qorren is already in Apps for Specialized Industries | (a) Apps for Specialized Industries ("healthcare, finance, manufacturing ..."), next to Qorren. (b) Apps for Business Teams ("marketing, sales, HR, finance ..."), away from Qorren | (a): credit risk at a lender is the insider knowledge that category asks for. The Sponsor may move either app anyway | Submission |
+
+## Phases
+
+Each task has a **Done when** line: the check that proves it, not a description of the work. A phase is
+done when every task in it is. Each task is meant to be one pull request, small enough to review in one
+sitting. A task that touches the manifest also needs a deploy to development and a try on the dev site
+(REVIEW.md), so it names what to look at.
+
+### Phase 1: Foundations (Sun Nov 22 to Tue Dec 1)
+
+**Status (Nov 30):** tasks 1 to 4 are done; task 5 is this document, approved by Pim; task 6 is measured for today's
+tables (below), and the rest follows the new design (D1).
+
+1. **Core engine.** The data model, the seeded synthetic book with the planted UL-v3 story, the
+   metrics (CDR, observed PD12, NPL, EAD, recovery and LGD, roll rates), the rate and mix
+   decomposition, the drill-down and the Forge SQL schema, in `@credenza/core`.
+   Done when: the planted-story tests find web channel, then band C, then stated income on three
+   seeds, and `npm run summary` prints the investigation for 2024 against 2023.
+   **Done** (Nov 22): 51 tests pass.
+2. **Forge app registered.** `forge create`, then `jira:globalPage` and strict TypeScript in the root
+   workspaces.
+   Done when: Credenza shows under Jira > Apps on one-atlas-cfcv with its Dev badge.
+   **Done** (Nov 30, PRs #1 and #4, version 2.2.0).
+3. **Repo setup.** CLAUDE.md, REVIEW.md, the config files, the licence, CI (lint, type check, tests,
+   and the schema on a TiDB service container) and the PR template.
+   Done when: CI is green on a pull request and never deploys.
+   **Done** (Nov 30, PRs #2, #3, #5 and #7).
+4. **Setup log and requirements map.** `forge-setup.md` (with the Windows on ARM workarounds) and
+   `requirements-map.md`, from the official rules.
+   Done when: both are merged and CLAUDE.md lists them.
+   **Done** (Nov 30, PR #6).
+5. **Build plan.** This document.
+   Done when: Pim has approved it, it is merged, and CLAUDE.md lists it with the other key documents.
+   Approved by Pim on Nov 30.
+6. **Storage and seed check.** Answer in [forge-setup.md](forge-setup.md), with what was run:
+   - How much of Forge SQL's per-install limit does the full book take (128 MiB on a development
+     install, 256 MiB on staging, 1 GiB on production)? Measured on a local TiDB.
+   - How long does loading it take, in statements and seconds, against Forge SQL's 150 statements a
+     second and 62.5 seconds of query time a minute?
+   - Does generating one chunk fit in the function's 256 MB?
+   Done when: each question has an answer.
+   **Measured Nov 30 for today's tables** (the full default book loaded into a local TiDB v8.5.0 in a
+   cloud session, 400 rows per `INSERT`, then `ANALYZE TABLE` and `information_schema.tables`):
+   67,500 origination rows (7.2 MiB with indexes), 917,103 monthly rows (113.7 MiB) and 162,553
+   events (13.6 MiB): **134.5 MiB**, before the aggregates. That is TiDB's estimate from row sizes,
+   not a disk measurement, and Forge may count differently, but it is over a development install's
+   128 MiB. Loading took 2,869 statements and 37 seconds of insert time locally. Still to answer: the
+   same for the new design, and memory for one chunk.
+
+### Phase 2: Data on Forge (Tue Dec 1 to Sat Dec 5)
+
+The first data deploy carries the `sql` module, the install and upgrade trigger and the seed queue
+together, because adding Forge SQL is a major version that admins must approve
+(`forge install --upgrade` on each site). Doing it once keeps it to one upgrade.
+
+1. **Per-month random streams** (D1, first PR). The earlier thread's generator change (saved as
+   `credenza-unpushed/unpushed-core-changes.patch` in the project files, on top of 254146e), brought
+   up to date with PRs #1 to #7: each origination month gets its own random stream, so one month can be
+   generated alone. README.md's numbers change with it.
+   Done when: `npm run check` passes, the planted-story tests still find web channel, band C and
+   stated income on three seeds, generating one month alone gives the same loans as the whole book,
+   and README.md shows the new figures from `npm run summary`.
+2. **The smaller tables** (D1, second PR). One outcome row per loan and monthly totals instead of the
+   monthly and event tables, the drill-down from grouped totals, and `data-model.md` rewritten to
+   match.
+   Done when: the schema test and the TiDB integration test pass; on the full book the drill-down from
+   the database gives the same path and figures as the in-memory engine; roll rates and recovery still
+   come out, or data-model.md says where they went; and the book's size on a local TiDB is written in
+   forge-setup.md.
+3. **Schema ready to ship.** The migrations, with the `JSON` columns stored as `TEXT` (Forge
+   warns `JSON` may not be supported later), a table that records each seed run and chunk, and
+   `data-model.md` updated in the same PR. Nothing has shipped yet, so the migrations can still change
+   until this deploy; after it they are append-only.
+   Done when: the schema unit test and the TiDB integration test pass, a second run of every
+   migration changes nothing, and `data-model.md` lists exactly the tables and columns the migrations
+   create.
+4. **The first data deploy.** In the manifest: the `sql` module; a trigger for
+   `avi:forge:installed:app` and `avi:forge:upgraded:app` that queues the migrations; the seed queue
+   and its consumer (`timeoutSeconds` up to 900); a `jira:adminPage`; and Confluence as an optional
+   product (`app.compatibility`), because the app and the agent read Confluence only where the app is
+   installed. Each new scope gets its reason in the PR.
+   Done when: `forge lint` has no issues; after Pim's go-ahead, `forge deploy`,
+   `forge install --upgrade` on one-atlas-cfcv, and an install in that site's Confluence create every
+   table; the page shows "Setting up" until they exist; and a second run changes nothing. Because the
+   upgrade event comes only with major versions (Qorren's `docs/forge-setup.md`, lesson 13), the page
+   also queues a migration it finds missing.
+5. **Seed writes, tested off Forge.** The code that turns one chunk of the generated book into
+   batched `INSERT`s with bound parameters, and the last chunk's rebuild of the aggregates. A chunk
+   that runs twice must not double the book.
+   Done when: on a local TiDB, loading the book chunk by chunk gives the generator's row counts, a
+   chunk run twice changes no count, and the CDR12 of each cohort read back from
+   `cohort_default_agg` equals `npm run summary`'s.
+6. **Load the book on the dev site.** "Load the synthetic book" on the admin page (Administer Jira
+   checked on the server), the queue, progress on the page, and a plain error if a chunk fails.
+   Done when: on one-atlas-cfcv the book loads with the row counts of task 5, the stored data stays
+   under the development install's 128 MiB in the developer console's SQL usage, and that day's usage
+   is written in forge-setup.md.
+
+### Phase 3: The investigation page (Sat Dec 5 to Wed Dec 9)
+
+The whole investigation works in the Jira page without Rovo, because a judge's site may not have it.
+The agent (Phase 4) is a second way in to the same functions.
+
+1. **Reads.** The queries behind the page and the actions: curves from `cohort_default_agg`, the
+   drill-down's inputs, and the policy versions and exception references of a segment's loans. Bound
+   parameters, a whitelist of dimensions, `ORDER BY` and `LIMIT` on every query.
+   Done when: integration tests on a local TiDB give the same curves and the same drill-down path and
+   figures as the in-memory engine, for the default seed and one other.
+2. **Notice: the cohort curves.** CDR by months on book for the cohorts picked (`LineChart`), with an
+   empty state before a book is loaded and a loading state while it loads.
+   Done when: on the dev site 2024 sits above 2023 from month 6; on an install with no book the page
+   says so and, for an admin, offers to load it.
+3. **Locate: the drill-down.** Target and baseline cohorts and months on book; each step with its
+   rates, rate and mix effects, share of the change, lift and z-score (`DynamicTable`); a plain answer
+   when no segment passes the thresholds.
+   Done when: for 2024 against 2023 the page shows the same path and figures as `npm run summary`,
+   and for 2023 against 2022 it shows its own result.
+4. **Save a finding.** "Save as finding" stores the cohorts, segment, metric, baseline and current
+   values in `risk_finding`, and the finding page reads them back.
+   Done when: a saved finding reopens with the same figures after the book is loaded again, and a
+   finding for a segment that no longer exists says so instead of failing.
+5. **Explain: policy and past tickets** (after D2). For a finding, the policy versions its loans were
+   booked under and how many carry an exception, then the matching Confluence pages (search as the
+   user) and Jira issues (the CRX exception tickets and related issues).
+   Done when: on the dev site the band C web finding lists the UL-v3 page and its CRX tickets; on a
+   site without Confluence the policy part says so plainly and the rest works.
+6. **Follow-up project.** An admin page step that picks the existing Jira project and issue type
+   follow-ups go to. Credenza creates no project; the setup instructions say to make one if the site
+   has none.
+   Done when: on a fresh site the step lists the projects the admin can see and saves the choice, and
+   until one is set the approve button says what is missing.
+7. **Act: propose, approve, create.** Follow-ups drafted in code from the finding (for example
+   "Review the DTI cap for band C web applications under UL-v3"), editable before saving, each saved as
+   PROPOSED. A person approves or rejects each one; only an APPROVED one becomes a Jira issue, created
+   as that user, its key stored, and an issue property so a retry finds it instead of creating a
+   second.
+   Done when: approving two of three proposals creates exactly two issues with the approved text,
+   rejecting creates none, and running the creation again creates nothing new.
+
+### Phase 4: Agent and Teamwork Graph (Wed Dec 9 to Mon Dec 14)
+
+The draft manifest in [forge/manifest.draft.yml](forge/manifest.draft.yml) is updated before this
+phase: the module key is `action` (not `rovo:action`), function keys are at most 23 characters, an
+action takes at most 10 inputs and its description at most 255 characters (Qorren's lesson 21), and
+there is no action that creates a Jira issue, because approval happens in the page.
+
+1. **The agent and its read actions.** A `rovo:agent` with its prompt as a resource file, and `GET`
+   actions for the cohort curves, explaining a CDR change (it saves the finding and returns its
+   figures) and the policy context. Every input is checked on the server against what exists.
+   Done when: on one-atlas-cfcv the agent answers "Why is the 2024 cohort defaulting faster than
+   2023?" with only figures the actions returned, names the segment and UL-v3, and links the finding.
+2. **Proposing follow-ups from the agent.** A `propose-follow-ups` action (`CREATE`, so Rovo asks
+   before it runs) that saves PROPOSED actions only.
+   Done when: the agent's proposals appear on the finding page as PROPOSED, and nothing is created in
+   Jira until a person approves them there.
+3. **Checked explanation.** A `save-explanation` action stores the agent's explanation on the finding;
+   the page shows it with every number checked against the figures the finding's actions returned.
+   Done when: a test explanation with a number no action returned is shown with that number marked,
+   and one with only returned numbers shows "Every number checked".
+4. **Teamwork Graph.** Read what the graph links to the finding's policy page and exception tickets
+   (curated queries first; a persisted query needs Pim to register it in a browser, Qorren's lesson
+   17), as the user, shown on the finding page and available to the agent.
+   Done when: on the dev site the finding lists related items from the graph, and with the graph
+   unavailable it shows a plain message. If no query returns anything useful by Dec 12, the bonus
+   prize is dropped and requirements-map.md says why.
+5. **Agent test set.** About 10 fixed questions about the synthetic book with the actions and figures
+   each answer must use, run by hand in Rovo on the demo site (Rovo has no API to put a question to an
+   agent; Qorren's lesson 23).
+   Done when: at least 9 of 10 pass, with the failures written up in the PR.
+
+**Feature freeze: end of Mon Dec 14.** After this, only bug fixes and submission material.
+
+### Phase 5: Product readiness (Tue Dec 15 to Thu Dec 17)
+
+1. **Fresh-install test.** Install on a clean site (qorren-dev, which has no Rovo) with only the
+   setup instructions, as a judge would.
+   Done when: every step works with no help, and each problem found is fixed or written into the
+   instructions.
+2. **Reviews.** The `forge-app-review` and `forge-security-review` skills on the whole app, and
+   `forge-cost-optimizer` on the seed and the queries.
+   Done when: every finding is fixed or answered in the PR that closes it.
+3. **Production deploy and sharing link.** With Pim's go-ahead, `forge deploy -e production` and the
+   installation link (Developer console > Distribution > Sharing).
+   Done when: the link installs the production app on the clean site and the book loads there.
+4. **Polish.** Empty, loading and error states, setup progress and admin help text on every screen.
+   Done when: every screen has been opened on the clean site in each state, with a screenshot.
+
+### Phase 6: Video and submission (Thu Dec 17 to Sun Dec 20)
+
+1. **Demo script and recording.** Following the storyboard below, on the production install.
+   Done when: the video is under 5 minutes, public on YouTube, and every shot in the storyboard is in
+   it.
+2. **Submission text.** Description, how Credenza meets the "Forge app plus an Atlassian product"
+   requirement, the category (D3), a write-up for each bonus prize, and setup instructions for judges.
+   Done when: every item in the submission checklist below is ticked.
+3. **Submit on Sun Dec 20.**
+   Done when: Devpost shows the submission as complete.
+
+## Stretch goals
+
+Only after the core demo works end to end, in this order:
+
+1. **Jira issue panel** on a follow-up issue: the finding behind it, its figures and who approved it.
+2. **Teamwork Graph connector (`graph:connector`)** publishing aggregated findings, never loan-level
+   data. Needs an org admin to connect.
+3. **Calibration to Bondora** (CC BY 4.0), with the attribution in the README.
+
+## Risks
+
+| Risk | Fallback |
+| --- | --- |
+| The full book does not fit a development install's 128 MiB of Forge SQL | Measured in Phase 1, task 6. D1's table design, or fewer loans a month (`loansPerMonth`); production installs have 1 GiB |
+| Loading the book takes too long for a judge, or a chunk fails halfway | Chunks are idempotent and resumable; the page shows progress and which chunk failed; the setup instructions say how long it takes |
+| Rovo is not on a judge's site, or uses their Rovo credits | The whole investigation works in the Jira page; the agent is a second way in. The setup instructions say how to turn Rovo on |
+| The policy pages and exception tickets don't exist on a judge's site | D2. Until then the policy step says what it looked for and found nothing, rather than failing |
+| The Teamwork Graph API (Preview) needs an org admin, or returns little on a fresh site | Related items come from plain Jira and Confluence search; the graph adds to them when it answers. Drop the bonus prize by Dec 12 if it gives nothing |
+| A query passes Forge SQL's 5-second `SELECT` limit or 16 MiB of memory | Curves from `cohort_default_agg`; the drill-down reads grouped totals or two cohorts' loan summaries, with indexes and `LIMIT`; tested on TiDB with the full book |
+| The agent quotes a number the engine did not produce | Every figure carries where it came from and the prompt forbids others; the saved explanation is number-checked in code (Phase 4, task 3) |
+| Issue or page text tries to steer the agent | Actions validate their inputs on the server; writes always need a person's approval in the page |
+| A judge's site has no Jira project for follow-ups | The setup instructions say to create one; the admin step maps it, and until then the approve button says what is missing |
+| `asApp()` calls fail just after install (permissions arrive late) | The install trigger retries with back-off |
+| Two submissions in the same week as Qorren | Small tasks, feature freeze on Dec 14, submit on Dec 20, stretch goals kept out of the critical path |
+| Judges see Credenza and Qorren as too alike | Different users, problems, data and engines; keep the descriptions and videos clearly distinct (requirements-map.md) |
+
+## Video storyboard
+
+Under 5 minutes; aim for about 4:30. Recorded on the production install with the synthetic book.
+A first sketch, to be agreed with Pim before Phase 6:
+
+| Time | Shot | What it proves |
+| --- | --- | --- |
+| 0:00–0:40 | The problem, narrated: the newest cohort defaults faster than the last, and today the analyst works it out in a spreadsheet, hunts through Confluence for the policy that changed, and writes the ticket by hand. CDR explained in one sentence | A real problem for a real audience |
+| 0:40–1:10 | Notice: the cohort curves in Jira, 2024 above 2023 from month 6 | Credenza inside Jira, on loan-level data in Forge SQL |
+| 1:10–2:00 | Locate: the drill-down steps to web channel, band C and stated income, each with its share of the change and its z-score | A deterministic engine, not a guess |
+| 2:00–2:40 | Explain: the loans were booked under UL-v3, its Confluence page raised the DTI cap and allowed stated income, and the CRX exception tickets; related work from Teamwork Graph | Context from Confluence, Jira and the graph |
+| 2:40–3:30 | Ask Rovo the same question: the agent answers with the engine's figures, proposes follow-ups, and saves its explanation, "Every number checked" | A Rovo agent with actions, checked in code |
+| 3:30–4:10 | Approve two follow-ups and reject one; the two Jira issues appear, created as the analyst | Human approval before any Jira write |
+| 4:10–4:30 | Close: what the analyst knew when they approved, and the end card | |
+
+Rules for the video: no copyrighted music, no real lender, product or logo, synthetic data only,
+readable text at 1080p, captions on.
+
+## Submission checklist
+
+- [ ] Installation link for judges, made with "Start sharing your app" from the production environment
+- [ ] Setup instructions tested on a clean site (Phase 5, task 1)
+- [ ] Demo video under 5 minutes, public on YouTube, showing every bonus prize feature claimed
+- [ ] Category named (D3)
+- [ ] Bonus prizes selected, each with a short write-up and where to see it: Best Agents, and Best apps
+      with Teamwork Graph if Phase 4, task 4 is met
+- [ ] Explanation of how Credenza meets the "Forge app plus an Atlassian product" requirement
+- [ ] Text description of the features and functionality, in English
+- [ ] Setup instructions covering every configuration step a judge must do (install, Confluence, the
+      follow-up project, the synthetic book, the sample policy pages, Rovo)
+- [ ] Video and materials free of third-party trademarks and copyrighted music
+- [ ] Description and video clearly different from Qorren's
+- [ ] Repository and docs true to what was built ([requirements-map.md](requirements-map.md) up to date)
+- [ ] The app stays installed and working until judging ends on Feb 3, 2027; no breaking deploys before then
+- [ ] Devpost form complete before Tue Dec 22, 12:00 PM Pacific (target Sun Dec 20)
+
+## Open questions
+
+| Question | Who | By |
+| --- | --- | --- |
+| D2 and D3 above | Pim | D2 by Fri Dec 4; D3 by Phase 6 |
+| Which Teamwork Graph query returns the pages and issues linked to a policy page or a CRX ticket? | Phase 4, task 4 | Sat Dec 12 |
+| Does the developer console show Credenza's usage on its own, and is the free allowance per app or shared with Qorren? (forge-setup.md says shared; Forge's pricing page says each app has its own) | Phase 2, task 4 | Fri Dec 4 |

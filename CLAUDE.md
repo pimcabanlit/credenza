@@ -19,6 +19,8 @@ approves. See README.md and docs/.
 The docs in `docs/` are the source of truth, and code follows them. If code and a doc disagree,
 raise it, and update the doc in the same change once agreed.
 
+- `docs/build-plan.md`: decisions already made and still to make, phases with a "Done when" test for
+  each task, stretch goals, risks, video storyboard, submission checklist, open questions.
 - `docs/architecture.md`: the components, the investigation flow (notice, locate, explain, act),
   why each piece is there, open questions.
 - `docs/data-model.md`: the data contract. Every field of the origination, monthly performance and

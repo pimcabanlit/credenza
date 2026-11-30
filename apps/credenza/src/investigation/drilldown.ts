@@ -46,10 +46,14 @@ export interface DrillDownDeps {
   now: () => number;
 }
 
-export async function runDrillDown(payload: unknown, { runner, log, now }: DrillDownDeps): Promise<DrillDownView> {
-  const run = await readLatestSeedRun(runner);
+export async function runDrillDown(payload: unknown, deps: DrillDownDeps): Promise<DrillDownView> {
+  const run = await readLatestSeedRun(deps.runner);
   if (!run || run.status !== 'DONE') return { outcome: 'NO_BOOK' };
+  return drillDownOn(payload, deps);
+}
 
+/** The drill-down on the book loaded now, once the caller has read that its latest load is DONE. */
+export async function drillDownOn(payload: unknown, { runner, log, now }: DrillDownDeps): Promise<DrillDownView> {
   const request = checkRequest(payload);
   if ('reason' in request) return { outcome: 'INVALID', reason: request.reason };
   const { target, baseline, monthsOnBook } = request;

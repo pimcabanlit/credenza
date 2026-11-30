@@ -1,16 +1,20 @@
 // An in-memory stand-in for Forge SQL that answers the investigation's reads for a generated book:
 // the latest seed run, the curves (the whole-cohort rows of cohort_default_agg) and the drill-down's
 // grouped counts, worked out with core's bucketLoans from the statement's own columns and bound
-// values. Core's integration tests hold the real queries on TiDB to the same in-memory figures, so
-// this tests the app's side of the drill-down without a database. Anything else throws.
+// values, and the findings: risk_finding's insert (a duplicate key keeps the first row, as
+// ON DUPLICATE KEY UPDATE does), its reads, and a segment's loan count. Core's integration tests hold
+// the real queries on TiDB to the same in-memory figures, so this tests the app's side without a
+// database. `reload` swaps the book under it, as loading it again does. Anything else throws.
 
 import {
   buildCohortAggregates,
   bucketLoans,
   DIMENSION_COLUMNS,
   matchesFilter,
+  observedMonths,
   type BucketRow,
   type CurveRow,
+  type FindingRow,
   type GeneratorConfig,
   type LoanSummary,
   type SegmentDimension,
@@ -26,10 +30,18 @@ export interface FakeBookDb {
   runner: SqlRunner;
   /** Every read, in order. */
   reads: Statement[];
+  /** Every write, in order. */
+  writes: Statement[];
+  /** risk_finding's rows, by id. */
+  findings: Map<string, FindingRow>;
+  /** Loads another book (or the same one) after the findings were saved: a new run, finished at `finishedAt`. */
+  reload: (book: { config: GeneratorConfig; loans: readonly LoanSummary[] }, finishedAt: string, status?: string) => void;
 }
 
-export function fakeBookDb(config: GeneratorConfig, loans: readonly LoanSummary[], status = 'DONE'): FakeBookDb {
-  const run: SeedRunRow = {
+export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly LoanSummary[], status = 'DONE'): FakeBookDb {
+  let config = firstConfig;
+  let loans = firstLoans;
+  let run: SeedRunRow = {
     run_id: 'run-1',
     seed: config.seed,
     first_origination_period: config.firstOriginationPeriod,
@@ -41,16 +53,61 @@ export function fakeBookDb(config: GeneratorConfig, loans: readonly LoanSummary[
     started_at: '2026-11-30 05:00:00',
     finished_at: status === 'RUNNING' ? null : '2026-11-30 05:05:18',
   };
-  const curveRows: CurveRow[] = buildCohortAggregates(loans, config.asOfPeriod)
-    .filter((r) => r.dimension === 'all')
-    .map((r) => ({
-      cohort: r.cohort,
-      months_on_book: r.monthsOnBook,
-      loans: String(r.loans),
-      exposure: r.exposure.toFixed(2),
-      defaults: String(r.defaults),
-      defaulted_exposure: r.defaultedExposure.toFixed(2),
-    }));
+  const curvesOf = (book: readonly LoanSummary[], asOf: string): CurveRow[] =>
+    buildCohortAggregates(book, asOf)
+      .filter((r) => r.dimension === 'all')
+      .map((r) => ({
+        cohort: r.cohort,
+        months_on_book: r.monthsOnBook,
+        loans: String(r.loans),
+        exposure: r.exposure.toFixed(2),
+        defaults: String(r.defaults),
+        defaulted_exposure: r.defaultedExposure.toFixed(2),
+      }));
+  let curveRows = curvesOf(loans, config.asOfPeriod);
+
+  /** The statement's `o.cohort IN (...)` values and its filter, dimension to value, in the query's order. */
+  function scope(s: Statement, cohortsAt: number, filterAt: number): { cohorts: Set<string>; filter: SegmentFilter } {
+    const cohortCount = (/o\.cohort IN \(([?, ]+)\)/.exec(s.query)?.[1] ?? '').split('?').length - 1;
+    const filterColumns = [...s.query.matchAll(/AND o\.(\w+) = \?/g)].map((m) => DIMENSION_OF.get(m[1]!));
+    if (cohortCount === 0 || filterColumns.some((d) => d === undefined)) throw new Error(`Unexpected query: ${s.query}`);
+    const cohorts = new Set(s.params.slice(cohortsAt, cohortsAt + cohortCount) as string[]);
+    const values = s.params.slice(filterAt + cohortCount) as string[];
+    return { cohorts, filter: Object.fromEntries(filterColumns.map((d, i) => [d!, values[i]!])) };
+  }
+
+  /** segmentLoansQuery: the loans in the cohorts and segment observed for at least m months. */
+  function segmentLoans(s: Statement): { loans: string }[] {
+    const { cohorts, filter } = scope(s, 0, 1);
+    const cohortCount = cohorts.size;
+    const mob = s.params[cohortCount] as number;
+    const n = loans.filter((l) => cohorts.has(l.origination.cohort) && matchesFilter(l.origination, filter) && observedMonths(l, config.asOfPeriod) >= mob).length;
+    return [{ loans: String(n) }];
+  }
+
+  const findings = new Map<string, FindingRow>();
+  const FINDING_COLUMNS = [
+    'finding_id',
+    'target_cohorts',
+    'baseline_cohorts',
+    'as_of_period',
+    'segment_json',
+    'metric',
+    'months_on_book',
+    'baseline',
+    'current_value',
+    'delta',
+    'created_at',
+    'confluence_page_ids',
+    'jira_issue_keys',
+  ] as const;
+  function insertFinding(s: Statement): number {
+    const row = Object.fromEntries(FINDING_COLUMNS.map((c, i) => [c, s.params[i]])) as unknown as FindingRow;
+    if (findings.has(row.finding_id)) return 1;
+    findings.set(row.finding_id, row);
+    return 1;
+  }
+  const newestFirst = (a: FindingRow, b: FindingRow) => (a.created_at === b.created_at ? (a.finding_id < b.finding_id ? -1 : 1) : a.created_at < b.created_at ? 1 : -1);
 
   function buckets(s: Statement): BucketRow[] {
     const segmentColumn = /SELECT o\.(\w+) AS segment/.exec(s.query)?.[1];
@@ -68,18 +125,36 @@ export function fakeBookDb(config: GeneratorConfig, loans: readonly LoanSummary[
       .map(([segment, c]) => ({ segment, loans: String(c.loans), exposure: c.exposure.toFixed(2), defaults: String(c.defaults), defaulted: c.defaulted.toFixed(2) }));
   }
 
+  let runs = 1;
   const reads: Statement[] = [];
+  const writes: Statement[] = [];
   return {
     reads,
+    writes,
+    findings,
+    reload: (book, finishedAt, nextStatus = 'DONE') => {
+      config = book.config;
+      loans = book.loans;
+      curveRows = curvesOf(loans, config.asOfPeriod);
+      run = { ...run, run_id: `run-${(runs += 1)}`, seed: config.seed, as_of_period: config.asOfPeriod, status: nextStatus, finished_at: nextStatus === 'RUNNING' ? null : finishedAt };
+    },
     runner: {
-      write: async () => {
-        throw new Error('The investigation never writes');
+      write: async (s: Statement) => {
+        writes.push(s);
+        if (/^INSERT INTO risk_finding /.test(s.query)) return insertFinding(s);
+        throw new Error(`Unexpected write: ${s.query}`);
       },
       read: async <T>(s: Statement) => {
         reads.push(s);
         if (/FROM seed_run/.test(s.query)) return [run] as T[];
         if (/FROM cohort_default_agg/.test(s.query)) return curveRows as T[];
         if (/FROM loan_origination o JOIN loan_outcome r/.test(s.query) && /AS segment/.test(s.query)) return buckets(s) as T[];
+        if (/^SELECT COUNT\(\*\) AS loans\s+FROM loan_origination o JOIN loan_outcome r/.test(s.query)) return segmentLoans(s) as T[];
+        if (/FROM risk_finding WHERE finding_id = \?/.test(s.query)) {
+          const row = findings.get(s.params[0] as string);
+          return (row ? [row] : []) as T[];
+        }
+        if (/FROM risk_finding ORDER BY created_at DESC/.test(s.query)) return [...findings.values()].sort(newestFirst) as T[];
         throw new Error(`Unexpected read: ${s.query}`);
       },
     },

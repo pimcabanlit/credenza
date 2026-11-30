@@ -2,10 +2,10 @@
 // mismatch between what a page sends and what its resolver returns fails the type check.
 
 import type { BookStatus, LoadBookResult } from './book';
-import type { CurvesView, DrillDownRequest, DrillDownView, Viewer } from './investigation';
+import type { CurvesView, DrillDownRequest, DrillDownView, FindingPage, FindingsList, SaveFindingResult, Viewer } from './investigation';
 import type { RunSetupAgainResult, SetupStatus } from './setup';
 
-/** The Jira global page (Apps > Credenza): read-only. */
+/** The Jira global page (Apps > Credenza). Its one write is saving a finding, to Credenza's own table. */
 export type GlobalPageResolvers = {
   getStatus: () => SetupStatus;
   getBook: () => BookStatus;
@@ -15,6 +15,10 @@ export type GlobalPageResolvers = {
   getViewer: () => Viewer;
   /** The drill-down for two groups of cohorts at one month on book, run when the page asks. */
   drillDown: (request: DrillDownRequest) => DrillDownView;
+  /** Runs the drill-down for these picks again on the server and saves the segment it ends on. */
+  saveFinding: (request: DrillDownRequest) => SaveFindingResult;
+  listFindings: () => FindingsList;
+  getFinding: (request: { findingId: string }) => FindingPage;
 };
 
 /** The admin page (Jira settings > Apps > Credenza admin). Every write checks Administer Jira. */

@@ -1,5 +1,5 @@
 // The global page's sections: the routes the app reads match the sidebar the manifest declares, in the
-// same order, and any other address opens the overview.
+// same order; a finding opens under Findings at its id; and any other address opens the overview.
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -15,9 +15,10 @@ const manifest = parse(readFileSync(new URL('../manifest.yml', import.meta.url),
   modules: { 'jira:globalPage': { layout?: string; sections: { header: string; pages: Page[] }[] }[] };
 };
 const [globalPage] = manifest.modules['jira:globalPage'];
+const ID = '0f3c2a1b-9d8e-8c7b-a6f5-e4d3c2b1a090';
 
 describe("the global page's sections", () => {
-  it("are the manifest's sidebar, one section of three pages, each named as the page names it", () => {
+  it("are the manifest's sidebar, one section of four pages, each named as the page names it", () => {
     expect(globalPage!.layout).toBe('basic');
     expect(globalPage!.sections.map((s) => s.header)).toEqual(['Investigate']);
     const pages = globalPage!.sections.flatMap((s) => s.pages);
@@ -26,13 +27,21 @@ describe("the global page's sections", () => {
   });
 
   it('read the address after the app, and open the overview for anything else', () => {
-    for (const route of ROUTES) expect(parseRoute(routePath(route))).toBe(route);
-    expect(parseRoute('/drivers/')).toBe('drivers');
-    expect(parseRoute('/curves?x=1')).toBe('curves');
-    expect(parseRoute('')).toBe('overview');
-    expect(parseRoute(undefined)).toBe('overview');
-    expect(parseRoute('/drivers/extra')).toBe('overview');
-    expect(parseRoute('/findings')).toBe('overview');
+    for (const section of ROUTES) expect(parseRoute(routePath(section))).toEqual({ section, findingId: null });
+    expect(parseRoute('/drivers/')).toEqual({ section: 'drivers', findingId: null });
+    expect(parseRoute('/curves?x=1')).toEqual({ section: 'curves', findingId: null });
+    expect(parseRoute('/findings')).toEqual({ section: 'findings', findingId: null });
+    for (const path of ['', undefined, '/drivers/extra', '/nowhere', '/findings/a/b']) expect(parseRoute(path)).toEqual({ section: 'overview', findingId: null });
+  });
+
+  it('open a finding under Findings at its id, and nothing else there', () => {
+    const route = { section: 'findings', findingId: ID } as const;
+    expect(routePath(route)).toBe(`/findings/${ID}`);
+    expect(parseRoute(routePath(route))).toEqual(route);
+    expect(parseRoute(`/findings/${ID}?from=list`)).toEqual(route);
+    // Only a lower-case UUID: anything else is not a finding's address.
+    for (const id of [ID.toUpperCase(), 'x', "x' OR '1'='1", `${ID}0`]) expect(parseRoute(`/findings/${id}`)).toEqual({ section: 'overview', findingId: null });
+    expect(parseRoute(`/curves/${ID}`)).toEqual({ section: 'overview', findingId: null });
   });
 
   it('give the section under the pinned header the window less the browser, Jira and the header', () => {

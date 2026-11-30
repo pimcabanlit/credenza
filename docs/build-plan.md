@@ -17,7 +17,7 @@ each task is done, the risks and their fallbacks, the demo video and the submiss
   on the demo site, one-atlas-cfcv, but its page is still the template's "Hello world". CLAUDE.md,
   REVIEW.md, CI, the PR template, the setup log and the requirements map are merged (PRs #1 to #7).
   Pim chose on Nov 30 to keep the earlier thread's unpushed data design (D1, in Decisions already
-  made); D2 and D3 are still open.
+  made), and D2 the same day: an admin step adds the sample policy pages and tickets. D3 is still open.
 
 What Credenza does is in [README.md](../README.md). How it is built is in
 [architecture.md](architecture.md). Every table, field and metric is in [data-model.md](data-model.md).
@@ -49,6 +49,7 @@ its lessons, are in [forge-setup.md](forge-setup.md).
 | Licence | All rights reserved. No open source licence |
 | Tooling | Atlassian's Forge AI plugin (`forge-skills`) and its MCP servers for every Forge fact, as `CLAUDE.md` describes |
 | Data design (D1, Pim, Nov 30) | **Keep the earlier thread's unpushed changes and review them as two small PRs**: first each origination month's own random stream (so one month can be generated alone), then the smaller tables (one outcome row per loan plus monthly totals instead of about 920,000 monthly rows), with the drill-down working from grouped totals out of the database. Today's tables measured about 135 MiB, over a development install's 128 MiB (Phase 1, task 6). The headline CDR12 numbers change (2023 7.13% to 6.21%, 2024 7.83% to 7.88%), so README.md and data-model.md change with them. The review checks that roll rates and events still come out |
+| Sample policy pages and tickets (D2, Pim, Nov 30) | **(a) An admin step adds them.** The admin picks a Confluence space and a Jira project and confirms; Credenza then creates the policy pages (UL-v1 to UL-v3) and the labelled CRX exception tickets of the loans booked under the newest policy, once, marked so a second run creates nothing. Those sample pages and tickets, created after an admin confirms, become the other write outside the app's own tables, so Phase 3, task 5 updates the Approval row and CLAUDE.md when it adds the step |
 | Working with Pim | Plan first, then show the exact files or diff. Pushing, opening or merging a pull request, deploying, installing and accepting Forge terms each need Pim's go-ahead. One step at a time when Pim has to do something |
 
 ## Decisions to make
@@ -57,7 +58,6 @@ Each one is Pim's call. The tasks that depend on it say so.
 
 | # | Question | Options | Recommendation | Blocks |
 | --- | --- | --- | --- | --- |
-| D2 | How do the policy pages (UL-v1 to UL-v3) and the CRX exception tickets get onto a judge's empty site? Without them, step 3 of the investigation finds nothing | (a) An admin step, "Add the sample policy pages and tickets", that creates them after the admin confirms, marked so a second run creates nothing. This changes the decision that a Jira issue is the only outside write, so CLAUDE.md would say so. (b) The setup instructions tell judges to create them by hand. (c) Credenza keeps the policy text in its own tables and links to Confluence only when a page is found | (a): a judge sees the whole story in minutes, and every write still waits for a person | Phase 3, task 5 |
 | D3 | Which category? Qorren is already in Apps for Specialized Industries | (a) Apps for Specialized Industries ("healthcare, finance, manufacturing ..."), next to Qorren. (b) Apps for Business Teams ("marketing, sales, HR, finance ..."), away from Qorren | (a): credit risk at a lender is the insider knowledge that category asks for. The Sponsor may move either app anyway | Submission |
 
 ## Phases
@@ -184,7 +184,10 @@ an admin on an empty install gets a way to the admin page. After Pim's design ru
 (PR #20), the page was reworked as Pim approved from a mock-up on Nov 30: three sections in Jira's
 sidebar (Overview, Cohort curves, What drives it), the pickers pinned at the top, figures as tiles,
 explanations in tooltips, the step table on one line a step, and human dates (version 3.7.0 on the
-dev site).
+dev site). Task 4 saves a finding: "Save as finding" on What drives it runs the drill-down again
+on the server and stores where it ends, once, and the new Findings section lists the findings
+and opens each on its own page, with its figures as saved and what the book loaded now says
+about it (version 3.8.0 on the dev site).
 
 1. **Reads.** The queries behind the page and the actions: curves from `cohort_default_agg`, the
    drill-down's inputs, and the policy versions and exception references of a segment's loans. Bound
@@ -297,7 +300,7 @@ Only after the core demo works end to end, in this order:
 | The full book does not fit a development install's 128 MiB of Forge SQL | Measured in Phase 1, task 6. D1's table design, or fewer loans a month (`loansPerMonth`); production installs have 1 GiB |
 | Loading the book takes too long for a judge, or a chunk fails halfway | Chunks are idempotent and resumable; the page shows progress and which chunk failed; the setup instructions say how long it takes |
 | Rovo is not on a judge's site, or uses their Rovo credits | The whole investigation works in the Jira page; the agent is a second way in. The setup instructions say how to turn Rovo on |
-| The policy pages and exception tickets don't exist on a judge's site | D2. Until then the policy step says what it looked for and found nothing, rather than failing |
+| The policy pages and exception tickets don't exist on a judge's site | D2 (a): the admin step adds them (Phase 3, task 5). Until then the policy step says what it looked for and found nothing, rather than failing |
 | The Teamwork Graph API (Preview) needs an org admin, or returns little on a fresh site | Related items come from plain Jira and Confluence search; the graph adds to them when it answers. Drop the bonus prize by Dec 12 if it gives nothing |
 | A query passes Forge SQL's 5-second `SELECT` limit or 16 MiB of memory | Curves from `cohort_default_agg`; the drill-down reads grouped totals or two cohorts' loan summaries, with indexes and `LIMIT`; tested on TiDB with the full book |
 | The agent quotes a number the engine did not produce | Every figure carries where it came from and the prompt forbids others; the saved explanation is number-checked in code (Phase 4, task 3) |
@@ -348,6 +351,6 @@ readable text at 1080p, captions on.
 
 | Question | Who | By |
 | --- | --- | --- |
-| D2 and D3 above | Pim | D2 by Fri Dec 4; D3 by Phase 6 |
+| D3 above | Pim | D3 by Phase 6 |
 | Which Teamwork Graph query returns the pages and issues linked to a policy page or a CRX ticket? | Phase 4, task 4 | Sat Dec 12 |
 | Does the developer console show Credenza's usage on its own, and is the free allowance per app or shared with Qorren? (forge-setup.md says shared; Forge's pricing page says each app has its own) | Phase 2, task 4 | Fri Dec 4 |

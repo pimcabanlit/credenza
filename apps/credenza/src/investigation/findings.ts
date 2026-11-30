@@ -1,0 +1,163 @@
+// Save a finding (Phase 3, task 4). "Save as finding" sends only the picks; the server checks them,
+// runs the drill-down again on the book loaded now and saves the segment it ends on, with every figure
+// from the engine (REVIEW.md rules 2 and 8). A finding is read back as saved and never recomputed;
+// opening it only checks whether the book loaded now still has its segment.
+
+import { createHash } from 'node:crypto';
+import {
+  cohortsFor,
+  findingKey,
+  findingQuery,
+  insertFindingStatement,
+  isFindingId,
+  listFindingsQuery,
+  parseFinding,
+  parseFindingList,
+  parseSegmentLoans,
+  readLatestSeedRun,
+  segmentLoansQuery,
+  sqlDateTime,
+  type Finding,
+  type FindingInput,
+  type FindingRow,
+  type SegmentFilter,
+  type SqlRunner,
+} from '@credenza/core';
+import { forgeSql } from '../db/forge-sql';
+import { isSetupReady } from '../setup/service';
+import type { DrillDownView, FindingBookCheck, FindingPage, FindingsList, FindingView, SaveFindingResult } from '../shared/investigation';
+import { drillDownOn, type DrillDownDeps } from './drilldown';
+
+/**
+ * A finding's id: its key hashed with SHA-256 and written as a UUID (version 8, made by the app), so
+ * the same finding saved twice has the same id and is stored once, with no transaction needed.
+ */
+export function findingIdFor(input: FindingInput): string {
+  const h = createHash('sha256').update(findingKey(input)).digest('hex');
+  const variant = ((parseInt(h[16]!, 16) & 0x3) | 0x8).toString(16);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/** A group of cohort quarters as the page names it: a year, one quarter, or the quarters listed. */
+export function groupName(cohorts: readonly string[]): string {
+  const year = cohorts[0]?.slice(0, 4);
+  if (year && cohorts.length === 4 && cohortsFor(year).every((c, i) => cohorts[i] === c)) return year;
+  return cohorts.join(', ');
+}
+
+export function findingView(f: Finding): FindingView {
+  return {
+    findingId: f.findingId,
+    target: groupName(f.targetCohorts),
+    baseline: groupName(f.baselineCohorts),
+    targetCohorts: f.targetCohorts,
+    baselineCohorts: f.baselineCohorts,
+    asOfPeriod: f.asOfPeriod,
+    segment: Object.entries(f.segment).map(([dimension, segment]) => ({ dimension, segment: segment! })),
+    metric: f.metric,
+    monthsOnBook: f.monthsOnBook,
+    baselineValue: f.baseline,
+    currentValue: f.current,
+    delta: f.delta,
+    createdAt: f.createdAt,
+  };
+}
+
+/** Why a drill-down that found no segment has nothing to save. */
+function notSaved(view: Exclude<DrillDownView, { outcome: 'FOUND' }>): SaveFindingResult {
+  switch (view.outcome) {
+    case 'NO_BOOK':
+      return { outcome: 'NO_BOOK' };
+    case 'INVALID':
+      return { outcome: 'NOT_SAVED', reason: view.reason };
+    case 'NOT_OBSERVED':
+      return { outcome: 'NOT_SAVED', reason: `Nothing to save: ${view.missing.join(' and ')} ${view.missing.length > 1 ? 'have' : 'has'} no loans observed for ${view.monthsOnBook} months yet.` };
+    case 'NO_RISE':
+      return { outcome: 'NOT_SAVED', reason: `Nothing to save: ${view.headline.target}'s CDR is not above ${view.headline.baseline}'s.` };
+    case 'SPREAD':
+      return { outcome: 'NOT_SAVED', reason: 'Nothing to save: no segment explains the rise on its own.' };
+  }
+}
+
+export interface FindingDeps extends DrillDownDeps {
+  /** The current time, for created_at. */
+  clock: () => Date;
+}
+
+export async function runSaveFinding(payload: unknown, deps: FindingDeps): Promise<SaveFindingResult> {
+  const run = await readLatestSeedRun(deps.runner);
+  if (!run || run.status !== 'DONE') return { outcome: 'NO_BOOK' };
+  const view = await drillDownOn(payload, deps);
+  if (view.outcome !== 'FOUND') return notSaved(view);
+
+  const last = view.steps.at(-1)!;
+  const segment: SegmentFilter = Object.fromEntries(view.steps.map((s) => [s.dimension, s.segment]));
+  const input: FindingInput = {
+    targetCohorts: cohortsFor(view.headline.target),
+    baselineCohorts: cohortsFor(view.headline.baseline),
+    asOfPeriod: run.asOfPeriod,
+    segment,
+    metric: 'CDR',
+    monthsOnBook: view.headline.monthsOnBook,
+    baseline: last.baselineCdr,
+    current: last.targetCdr,
+  };
+  const findingId = findingIdFor(input);
+  const createdAt = sqlDateTime(deps.clock());
+  await deps.runner.write(insertFindingStatement(findingId, input, createdAt));
+  // The row says whether this save made it: a finding saved before keeps its first time.
+  const [row] = await deps.runner.read<FindingRow>(findingQuery(findingId));
+  if (!row) throw new Error(`Finding ${findingId} was not stored`);
+  const alreadySaved = parseFinding(row).createdAt !== createdAt;
+  deps.log(`Finding ${findingId} ${alreadySaved ? 'was already saved' : 'saved'}: ${view.headline.target} vs ${view.headline.baseline} at ${view.headline.monthsOnBook} months, ${view.steps.length} steps`);
+  return { outcome: 'SAVED', findingId, alreadySaved };
+}
+
+export async function readFindings(runner: SqlRunner): Promise<FindingsList> {
+  const { findings, more } = parseFindingList(await runner.read<FindingRow>(listFindingsQuery()));
+  return { state: 'READY', findings: findings.map(findingView), more };
+}
+
+/** The book loaded now against the finding: whether it was loaded again since, and the segment's loans. */
+async function checkBook(runner: SqlRunner, f: Finding): Promise<FindingBookCheck> {
+  const run = await readLatestSeedRun(runner);
+  if (!run) return { state: 'NONE' };
+  if (run.status !== 'DONE') return { state: 'NOT_READY', status: run.status };
+  const count = async (cohorts: string[]) =>
+    f.monthsOnBook === null ? null : parseSegmentLoans(await runner.read<{ loans: number | string }>(segmentLoansQuery(cohorts, f.segment, f.monthsOnBook)));
+  return {
+    state: 'LOADED',
+    asOfPeriod: run.asOfPeriod,
+    // Both are UTC `YYYY-MM-DD HH:MM:SS`, so they compare as text.
+    loadedAfterSaving: run.finishedAt !== null && run.finishedAt > f.createdAt,
+    targetLoans: await count(f.targetCohorts),
+    baselineLoans: await count(f.baselineCohorts),
+  };
+}
+
+export async function readFinding(payload: unknown, runner: SqlRunner): Promise<FindingPage> {
+  const findingId = payload && typeof payload === 'object' ? (payload as Record<string, unknown>).findingId : undefined;
+  if (!isFindingId(findingId)) return { outcome: 'NOT_FOUND' };
+  const [row] = await runner.read<FindingRow>(findingQuery(findingId));
+  if (!row) return { outcome: 'NOT_FOUND' };
+  const finding = parseFinding(row);
+  return { outcome: 'FOUND', finding: findingView(finding), book: await checkBook(runner, finding) };
+}
+
+const log = (line: string) => console.log(`[credenza-findings] ${line}`);
+
+/** What the resolvers call. Before setup is complete there is no table to read or write. */
+export async function saveFinding(payload: unknown): Promise<SaveFindingResult> {
+  if (!(await isSetupReady())) return { outcome: 'NO_BOOK' };
+  return runSaveFinding(payload, { runner: forgeSql, log, now: () => performance.now(), clock: () => new Date() });
+}
+
+export async function listFindings(): Promise<FindingsList> {
+  if (!(await isSetupReady())) return { state: 'NO_SETUP' };
+  return readFindings(forgeSql);
+}
+
+export async function getFinding(payload: unknown): Promise<FindingPage> {
+  if (!(await isSetupReady())) return { outcome: 'NO_SETUP' };
+  return readFinding(payload, forgeSql);
+}

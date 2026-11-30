@@ -90,7 +90,7 @@ Things judges did not ask for, built because they make Credenza trustworthy:
 | Item | Status | Where |
 | --- | --- | --- |
 | Every figure from the engine or a SQL query, never from the language model | In progress (the engine is built; the agent's actions are not) | [CLAUDE.md](../CLAUDE.md), Decisions already made |
-| A finding stores the inputs that produced it (cohorts, segment, metric, baseline, current) | In progress (the `risk_finding` table exists; nothing writes to it yet) | [data-model.md](data-model.md) |
+| A finding stores the inputs that produced it (cohorts, segment, metric, baseline, current) | Done: "Save as finding" stores the cohorts, cut-off, segment in order, metric, month on book and the engine's figures in `risk_finding`, once, and the finding page reads them back as saved (Phase 3, task 4) | [data-model.md](data-model.md) |
 | A planted story the drill-down finds on its own, checked on several seeds | Built (core tests) | [README.md](../README.md), The demo story |
 | Drill-down thresholds that stop false leads (share of change 0.25, lift 1.25, z-score 2) | Built (core) | [README.md](../README.md), The demo story |
 | No protected attribute in the data model or as a drill-down dimension | Built (core) | [CLAUDE.md](../CLAUDE.md), Decisions already made |

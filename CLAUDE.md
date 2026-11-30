@@ -110,13 +110,15 @@ npm run lint        # ESLint for every workspace: core's purity rules (no clock,
                     #   no react-dom or @forge/ui) and React's rules of hooks
 npm run typecheck   # tsc, strict, for every workspace
 npm test            # Vitest for every workspace: core's schema (held to data-model.md's "Stored tables"), stored rows,
-                    #   seed chunks and log, the page's reads, metrics, events, generator, drill-down and planted-story checks; the app's
-                    #   resolvers, setup rules, migration job, install trigger, admin check, the book's load, the cohort curves, the drill-down, the sidebar's routes and manifest
+                    #   seed chunks and log, the page's reads, findings' statements, metrics, events, generator, drill-down and planted-story checks; the app's
+                    #   resolvers, setup rules, migration job, install trigger, admin check, the book's load, the cohort curves, the drill-down,
+                    #   saving and reading a finding, the sidebar's routes and manifest
 npm run check       # lint, typecheck and test
 npm run summary     # generate the book and print the investigation for 2024 vs 2023
 CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration: the schema run
                     #   twice, the full book's drill-down and metrics from the database, the book loaded chunk by
-                    #   chunk as the seed job will, and the page's reads on two seeds), on a local TiDB:
+                    #   chunk as the seed job will, the page's reads on two seeds, and a finding saved twice and read back),
+                    #   on a local TiDB:
                     #   docker run -d --name tidb -p 4000:4000 pingcap/tidb:v8.5.0
 
 # from apps/credenza
@@ -144,12 +146,14 @@ container. It uses no secrets and never deploys.
   query, a year's or quarter's curve added up in code, the years and quarters, and `defaultComparison`, the pair the
   page opens on, taken from the data), `src/sql/seed.ts` (the seed job's writes and log,
   behind a `SqlRunner` the app gives it: one cohort quarter's rows as deletes then batched inserts,
-  `writeChunk`, and the `seed_run` and `seed_chunk` statements), `src/rng.ts` (the seeded random
+  `writeChunk`, and the `seed_run` and `seed_chunk` statements), `src/sql/findings.ts` (`risk_finding`: the input checked,
+  `findingKey`, the insert that keeps a finding saved before, the reads by id and newest first, and a segment's loan count),
+  `src/rng.ts` (the seeded random
   generator; the only randomness allowed), `scripts/portfolio-summary.ts`, `test/` (unit tests;
   `schema.test.ts` reads `docs/data-model.md` and fails if its tables differ from the migrations),
   `test/integration/` (the schema, the full book's drill-down, NPL, recovery and roll rates from the
   database, the seed job's chunks, reruns and log, and `reads.test.ts`: the page's curves, drill-down and policy mix
-  against the engine for two seeds, on a real TiDB; runs only with `CREDENZA_TIDB_URL` set, through
+  against the engine for two seeds, and a finding saved twice and read back, on a real TiDB; runs only with `CREDENZA_TIDB_URL` set, through
   `test/support/tidb.ts`), and `eslint.config.mjs` (the purity rules).
 - `apps/credenza/`: `@credenza/app`, the Forge app. It started from `forge create`'s global full
   page UI Kit template and is now strict TypeScript. `manifest.yml` holds the real `app.id` and the
@@ -175,15 +179,16 @@ container. It uses no secrets and never deploys.
   failure in plain words) and `src/seed/service.ts` (what the resolvers call). The investigation:
   `src/investigation/curves.ts` (`getCurves`: the cohort curves once the latest load is DONE, one read
   of `cohort_default_agg` added up by core; `getViewer`: whether the viewer is a Jira admin). The global
-  page has three sections in Jira's sidebar (manifest `sections`, `layout: basic`; docs/architecture.md,
-  "The global page"): `routing.ts` (the routes, pure), `router.tsx` (`view.createHistory()`, the tab
-  title) and `pinned-height.ts` (from Qorren: how tall a section may be under its pinned header).
+  page has four sections in Jira's sidebar (manifest `sections`, `layout: basic`; docs/architecture.md,
+  "The global page"): `routing.ts` (the routes and `findings/<id>`, pure), `router.tsx` (`view.createHistory()`, the tab
+  title) and `pinned-height.ts` (from Qorren: how tall a section may be under its pinned header, followed by `useSectionHeight.ts`).
   `components/Investigation.tsx` picks the section, holds the picks and the last drill-down, and pins the
   pickers and "Find what drives it" above the section; before the book is loaded it says where things
   stand, and a Jira admin gets "Open Credenza admin" (`router.navigate` to `ADMIN_PAGE_KEY`).
   `components/Overview.tsx` (three figures, where to look first, each year at 12 months; the steps before
   a book), `components/CohortCurves.tsx` (a `LineChart` and the same figures as a table),
-  `components/page.tsx` (cards, figure tiles, a name with an info icon and its tooltip, the section title)
+  `components/page.tsx` (cards, figure tiles, a name with an info icon and its tooltip, link text, the section title
+  with a link back to its section)
   and `components/table-head.tsx` (Qorren's table head band, `End` right-aligns a figure);
   `useInvestigation.ts` and `investigation-text.ts` (the pickers, the pair the page opens on, the chart's
   rows, the tiles, tables and tooltips' words, pure).
@@ -191,13 +196,20 @@ container. It uses no secrets and never deploys.
   server, then NO_BOOK, INVALID, NOT_OBSERVED, NO_RISE, SPREAD or FOUND, and one log line with its
   queries and time), shown by `components/DrillDown.tsx` (three figures, the path as chips and a
   `DynamicTable` of the steps, one line each, with the rate and mix effects in a tooltip; the words in
-  `investigation-text.ts`).
+  `investigation-text.ts`), with "Save as finding" under the table.
+  `src/investigation/findings.ts` (`saveFinding`: the picks checked and the drill-down run again on the server,
+  the segment it ends on stored with the engine's figures, its id the SHA-256 of `findingKey` as a version 8 UUID,
+  saved once; `listFindings`; `getFinding`: the finding as saved, and the book loaded now against it), shown by
+  `components/Findings.tsx` (the list, and a finding's page: its tiles, path, when saved, and the book loaded now)
+  with the words in `findings-text.ts` and the reads in `useInvestigation.ts`.
   `test/` holds its tests, `test/manifest.test.ts` among them (every handler exported, every resource
   there, the admin page's key, the consumer's queue and the scopes), `test/investigation.test.ts` (the curves
   on a stub runner and the page's pure helpers), `test/routing.test.ts` (the routes against the manifest's
   sidebar, and the pinned height), `test/drilldown.test.ts` (every outcome and refusal on
-  `test/support/fake-book-db.ts`, which answers the reads for a generated book in memory, and the table
-  against `npm run summary`), and `test/seed.test.ts`, the load from the click to the
+  `test/support/fake-book-db.ts`, which answers the reads and a finding's writes for a generated book in memory,
+  and the table against `npm run summary`), `test/findings.test.ts` (a finding saved with the engine's figures,
+  once, forged figures ignored, read back after the book is loaded again, a segment the book no longer has, and
+  the page's words), and `test/seed.test.ts`, the load from the click to the
   last chunk on `test/support/fake-seed-db.ts`, an in-memory stand-in for the seed's statements. It is a workspace of the root, so its dependencies
   install at the root. Deployed to the development environment and installed on Pim's dev site.
 - `docs/`: see Key documents.

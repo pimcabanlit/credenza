@@ -1,7 +1,8 @@
 // The investigation page's reads on a real TiDB, for two books: the default seed and seed 7. Each book
 // is loaded chunk by chunk with writeChunk, as the app's seed job loads it, and then the curves from
 // cohort_default_agg, the drill-down from the grouped counts and a segment's policy mix must equal
-// what the in-memory engine gives for the same loans. Each query's time is checked against Forge
+// what the in-memory engine gives for the same loans. A finding saved from the drill-down is stored
+// once and read back as saved, and its segment's loans are counted as the engine counts them. Each query's time is checked against Forge
 // SQL's 5-second SELECT limit, with room to spare because this TiDB is local.
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -14,6 +15,17 @@ import { cdrAt, observedMonths } from '../../src/metrics/cdr';
 import { cohortCurveQuery, cohortGroups, curveFor, defaultComparison, parseCurveRows, pointAt, type CurveRow } from '../../src/sql/curves';
 import { bucketQuery, cohortsFor, parsePolicyMix, policyMixQuery, queryBucketSource, type BucketRow, type PolicyMix, type PolicyMixRow, type Statement } from '../../src/sql/queries';
 import { writeChunk, type SqlRunner } from '../../src/sql/seed';
+import {
+  findingQuery,
+  insertFindingStatement,
+  listFindingsQuery,
+  parseFinding,
+  parseFindingList,
+  parseSegmentLoans,
+  segmentLoansQuery,
+  type FindingInput,
+  type FindingRow,
+} from '../../src/sql/findings';
 import type { LoanSummary } from '../../src/types';
 import { createTestDatabase, TIDB_URL, type TestDatabase } from '../support/tidb';
 
@@ -21,6 +33,7 @@ describe.skipIf(!TIDB_URL).each([DEFAULT_CONFIG.seed, 7])('the page reads on TiD
   const config = { ...DEFAULT_CONFIG, seed };
   const asOf = config.asOfPeriod;
   let db: TestDatabase;
+  let runner: SqlRunner;
   let loans: LoanSummary[] = [];
   /** Each read's time, for the last test. */
   const times: { ms: number; query: string }[] = [];
@@ -41,7 +54,7 @@ describe.skipIf(!TIDB_URL).each([DEFAULT_CONFIG.seed, 7])('the page reads on TiD
     loans = [...generatePortfolio(config)].map((l) => l.summary);
     db = await createTestDatabase();
     await db.migrate();
-    const runner: SqlRunner = {
+    runner = {
       write: async (s) => ((await db.connection.execute(s.query, s.params as never[]))[0] as { affectedRows: number }).affectedRows,
       read,
     };
@@ -110,6 +123,43 @@ describe.skipIf(!TIDB_URL).each([DEFAULT_CONFIG.seed, 7])('the page reads on TiD
     const stepLoans = fromDb.reduce((n, p) => n + p.loans, 0);
     const counted = cdrAt(segment, 12, asOf)!.loans;
     expect(stepLoans).toBe(counted);
+  });
+
+  it("saves the drill-down's last segment as a finding once, reads it back as saved, and counts its loans as the engine does", async () => {
+    const steps = await drillDown(inGroup('2024'), inGroup('2023'), 12, asOf);
+    const last = steps.at(-1)!;
+    const input: FindingInput = {
+      targetCohorts: cohortsFor('2024'),
+      baselineCohorts: cohortsFor('2023'),
+      asOfPeriod: asOf,
+      segment: last.filter,
+      metric: 'CDR',
+      monthsOnBook: 12,
+      baseline: last.driver.baselineCdr,
+      current: last.driver.targetCdr,
+    };
+    const id = '6e1d6a8c-3f2b-4d5e-8a9b-0c1d2e3f4a5b';
+    await runner.write(insertFindingStatement(id, input, '2026-11-30 07:50:12'));
+    // The same finding again changes nothing: one row, as saved first. (Drivers count the row the
+    // duplicate key found differently, so the row itself is what's checked, not the count.)
+    await runner.write(insertFindingStatement(id, input, '2026-11-30 08:00:00'));
+
+    const stored = parseFinding((await read<FindingRow>(findingQuery(id)))[0]!);
+    expect(stored).toMatchObject({ findingId: id, segment: last.filter, monthsOnBook: 12, createdAt: '2026-11-30 07:50:12', jiraIssueKeys: [] });
+    expect(Object.keys(stored.segment)).toEqual(Object.keys(last.filter));
+    expect(stored.baseline).toBeCloseTo(last.driver.baselineCdr, 6);
+    expect(stored.current).toBeCloseTo(last.driver.targetCdr, 6);
+    expect(stored.delta).toBeCloseTo(stored.current - stored.baseline, 6);
+    expect(parseFindingList(await read<FindingRow>(listFindingsQuery())).findings.map((f) => f.findingId)).toEqual([id]);
+
+    for (const group of ['2024', '2023']) {
+      const counted = parseSegmentLoans(await read<{ loans: string }>(segmentLoansQuery(cohortsFor(group), last.filter, 12)));
+      const expected = inGroup(group).filter((l) => observedMonths(l, asOf) >= 12 && matchesFilter(l.origination, last.filter)).length;
+      expect(counted, group).toBe(expected);
+      expect(counted, group).toBeGreaterThan(0);
+    }
+    // A segment the book doesn't have counts none.
+    expect(parseSegmentLoans(await read<{ loans: string }>(segmentLoansQuery(cohortsFor('2024'), { ...last.filter, region: 'NOWHERE' }, 12)))).toBe(0);
   });
 
   it('answers each read, run alone, in well under the 5-second limit', async () => {

@@ -37,7 +37,7 @@ egress.
 
 The global page follows `docs/design-preferences.md`: one view at a time, chosen from Jira's
 sidebar (the manifest's `sections`, with `layout: basic`), the way Qorren does it. Under
-Apps > Credenza > Investigate are three sections:
+Apps > Credenza > Investigate are four sections:
 
 - **Overview**: the book in three figures (loans, data to, the comparison the page opens on),
   where to look first with "Find what drives it", and each year's CDR at 12 months. Before the
@@ -45,7 +45,12 @@ Apps > Credenza > Investigate are three sections:
 - **Cohort curves**: the two cohorts picked as two lines, and beside them the same figures as a
   table, the month on book picked in bold.
 - **What drives it**: the drill-down's answer as three figures, the path as chips, and the steps
-  as a table.
+  as a table, with "Save as finding" under it.
+- **Findings**: the saved findings, newest first (segment, cohorts, CDR before and after, change,
+  when saved), each opening its own page at `findings/<id>`: the segment as its title, the three
+  figures as saved, the path, when it was saved and the data's cut-off, and what the book loaded
+  now says about it (loaded again since, and the segment's loans in each cohort; a warning when a
+  cohort has none). Findings need no book, only setup: a finding is read back as saved.
 
 The cohorts and the month on book are picked once, at the top of Cohort curves and What drives
 it, and carry over between the sections, as does the last drill-down. That header stays put while
@@ -72,7 +77,9 @@ on the figure, and dates are written for people, in the viewer's time zone.
    z-score, one line a step; the rate and mix effects are in the tooltip on
    the share of the change. When there is no rise, when a cohort has not
    reached that month, or when no segment passes the thresholds, the page
-   says so in a sentence.
+   says so in a sentence. "Save as finding" sends the picks again; the
+   server runs the drill-down once more and stores the segment it ends on in
+   `risk_finding`, with the engine's figures and the inputs, once.
 3. **Explain.** For the loans in the final segment, the context service reads
    which `policyVersion` they were booked under and how many carry an
    `exceptionRef`, then searches Confluence for that policy page (UL-v3, which

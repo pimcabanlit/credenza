@@ -1,0 +1,23 @@
+modules:
+  global:fullPage:
+    - key: credenza-hello-world-global-full-page-ui-kit
+      resource: main
+      render: native
+      resolver:
+        function: resolver
+      routePrefix: hello-world
+  function:
+    - key: resolver
+      handler: index.handler
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/ed117224-50ac-4f22-8886-b8d41091d33f
+  compatibility:
+    jira:
+      required: true

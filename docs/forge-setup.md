@@ -1,43 +1,230 @@
 # Forge setup
 
-The Forge app has to be registered by its owner. An app ID is issued by
-`forge create` and must never be made up or copied from somewhere else.
+The log of Credenza's Atlassian and Forge setup: what exists, how to set it up again, what was
+checked, what went wrong and how it was fixed, and what is still to do. **No secrets here:** tokens
+and emails are placeholders, and real values live only in environment variables outside the repo.
+Dates are Manila time (UTC+8), where Pim works.
 
-## One-time steps for the app owner
+New to Atlassian? Three terms used throughout:
 
-1. Install the Forge CLI: `npm install -g @forge/cli`.
-2. Log in: `forge login`. This asks for your Atlassian email and an API token
-   from https://id.atlassian.com/manage-profile/security/api-tokens. Type them
-   into the CLI only. Never paste a token into a chat, an issue, a commit or a
-   file in this repository.
-3. Create the app in a new folder at the repository root:
-   ```sh
-   forge create        # name: credenza, template: a blank Jira UI Kit app
+- **Forge** is Atlassian's platform for apps that run inside Jira and Confluence. Atlassian hosts the
+  code, the database and the logs ("Runs on Atlassian"), so there is no server of our own.
+- **A site** (for example `one-atlas-cfcv.atlassian.net`) is one Atlassian cloud account with its own
+  Jira and Confluence. An app is *installed* on a site.
+- **An environment** is one copy of the deployed app: `development`, `staging` or `production`. Each
+  install uses one environment, and each environment has its own data.
+
+## Current state (2026-11-30)
+
+| Item | Value |
+| --- | --- |
+| Developer Space | **Qorren**, the space Pim's other Codegeist app already uses, picked at `forge create`. A space can hold several apps, and they don't share data. They do share the space's free usage allowance and its billing |
+| Site | `one-atlas-cfcv.atlassian.net`, the Forge demo site Qorren also uses: Jira, Confluence and Rovo with sample data, free, expires Feb 13, 2027 (after judging ends Feb 3). Credenza's development environment is installed in its Jira. `qorren-dev.atlassian.net`, a free developer site without Rovo, is a spare for the fresh-install test |
+| App | `credenza`, registered with `forge create` on Nov 30 from the Jira > UI Kit > `global-full-page` template, in `apps/credenza`. The App ID is in `apps/credenza/manifest.yml`. `forge create` made three environments: development, staging and production |
+| Manifest | One `jira:globalPage` (`credenza-global-page`, titled Credenza, under Jira > Apps) and its resolver function. Jira required; no scopes, no `sql`, no egress. Code in strict TypeScript, UI Kit only. The template's `global:fullPage` was replaced in PR #1 (lesson 4) |
+| Forge terms | Accepted by Pim at the `forge create` prompt on Nov 30. They include agreeing to be billed for usage beyond the free allowance, for the whole Developer Space |
+| Deployed | Development environment, version 2.2.0 (strict TypeScript in the root workspaces, PR #4), deployed by Pim on Nov 30. Before that 2.1.0 (`jira:globalPage`, PR #1) and 2.0.0 (the template). Both later versions were minor, so the install updated without a reinstall. Staging and production: nothing deployed |
+| Runtime in the manifest | `nodejs24.x`, 256 MB, arm64 (from the template) |
+| Forge CLI | 16.0.0 on Pim's PC, installed with `--ignore-scripts` (lesson 1). 15.1.0 in cloud sessions, installed by the environment's setup script |
+| Node.js | 24 in the repo (`.nvmrc`, and `engines` in both `package.json` files), matching the `nodejs24.x` runtime. Pim's PC has 24.22.3 with npm 11 (lesson 3). Cloud sessions have 22.23.5 with npm 10, so `npm ci` there prints an `EBADENGINE` warning, which is harmless (lesson 6) |
+| CLI sign-in | `FORGE_EMAIL` and `FORGE_API_TOKEN` environment variables. On Pim's PC they are set by hand in each PowerShell window, because `forge login` can't save them (lesson 2). Cloud sessions get them from the environment's settings |
+| CLI analytics | Off: Pim answered No at the first prompt; the cloud setup script turns them off |
+| Forge AI plugin | `forge-skills@atlassian-forge-skills`, enabled in `.claude/settings.json` |
+| Design System MCP | `ads-mcp`, declared again in `.mcp.json` as an http server |
+| Rovo MCP (live site access) | Not committed; added per machine by hand |
+| Desktop | Repo cloned to `%USERPROFILE%\code\credenza` on Pim's Windows on ARM PC |
+| CI | `.github/workflows/ci.yml`: lint, type check and tests for every workspace, and the integration tests against a TiDB v8.5.0 service container. No secrets, never deploys |
+| Cost so far | Not checked yet for Credenza (follow-ups) |
+
+## Network access (cloud sessions)
+
+What a cloud session has needed so far:
+
+| Host | Why |
+| --- | --- |
+| `*.atlassian.com` | Forge CLI (`forge whoami` and `forge lint` work from a cloud session), developer console, Forge and Design System MCP servers |
+| `registry.npmjs.org` | Installing the Forge CLI and the repo's dependencies |
+| `mirror.gcr.io` | The TiDB image for running the integration tests in a session, because Docker Hub rate-limits the sessions (lesson 10) |
+
+Deploys run on Pim's PC so far. Deploying from a cloud session would also need
+`forge-node-runtime.prod-east.frontend.public.atl-paas.net` and `NODE_USE_ENV_PROXY=1` (see Qorren's
+`docs/forge-setup.md`, lesson 15).
+
+## Set it up again
+
+### 1. Atlassian account, site and Developer Space
+
+1. Credenza uses Pim's existing Developer Space (**Qorren**) and demo site. For a new setup, create a
+   Developer Space in the [developer console](https://developer.atlassian.com/console); apps belong to
+   one.
+2. Use a site with Rovo for the agent: `forge site provision` gives a free demo site with Jira,
+   Confluence and Rovo for 90 days. A free developer site from
+   [go.atlassian.com/cloud-dev](https://go.atlassian.com/cloud-dev) has no Rovo chat. Never use a site
+   that other people work in.
+
+### 2. API token for the Forge CLI
+
+1. At [id.atlassian.com/manage-profile/security/api-tokens](https://id.atlassian.com/manage-profile/security/api-tokens),
+   signed in as the account that owns the site, choose **Create API token**. Give it an expiry after
+   judging ends (Feb 3, 2027). One token covers both of Pim's apps, because the sign-in is per
+   account, not per app.
+2. Copy it at once; Atlassian shows it only once. Type it only into a terminal prompt: never into the
+   repo, a `.env` file that is committed, or a chat.
+
+### 3. Node.js and the Forge CLI
+
+**Windows on ARM (Pim's PC).** Each step was needed; the lessons say why.
+
+1. Install Node.js 24.22.1 or later (24.22.3 on Pim's PC) from
+   [nodejs.org/en/download](https://nodejs.org/en/download): choose v24, the **ARM64** architecture and
+   the **Windows Installer (.msi)**. It brings npm 11. Then open a new PowerShell window.
+2. Install the CLI without its setup scripts (lesson 1):
+
    ```
-   This registers the app and writes `manifest.yml` with the real `app.id`.
-4. Merge in the modules from [forge/manifest.draft.yml](forge/manifest.draft.yml),
-   checking each one against the current manifest reference, then run
-   `forge lint` until it is clean.
-5. Deploy to the development environment and install on your own site:
-   ```sh
-   forge deploy
-   forge install       # pick your Jira site
+   npm install -g @forge/cli@latest --ignore-scripts
+   forge --version
    ```
-   Rovo chat is not available on free developer sites, so use a site with Rovo
-   enabled for the agent.
-6. For the Codegeist submission, deploy to production and set Distribution to
-   "Sharing" in the developer console to get an install link.
 
-Steps 5 and 6 change live sites, so they are done by the app owner, or by an
-assistant only with the owner's explicit go-ahead and a confirmed target.
+3. Sign in for this window (lesson 2). The first line asks for the token with the input hidden, so it
+   stays out of the command history. Run these again in every new window:
 
-## Where the code will go
+   ```
+   $s = Read-Host "Forge API token" -AsSecureString
+   $env:FORGE_API_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
+   $env:FORGE_EMAIL = "<your Atlassian account email>"
+   forge whoami
+   ```
+
+4. On the first Forge command, the CLI asks whether to share usage analytics. Either answer works;
+   Pim chose No.
+
+**macOS, Linux or a cloud session.**
 
 ```
-apps/credenza/          created by forge create
-  manifest.yml
-  src/resolvers/        page resolver functions, calling @credenza/core
-  src/actions/          Rovo actions, calling the same functions
-  src/seed/             async consumer that loads the synthetic book
-  src/frontend/         UI Kit page
+nvm use                                    # Node 24, from .nvmrc
+npm install -g @forge/cli
+forge settings set usage-analytics false   # before any non-interactive run, or the CLI stops to ask
+forge whoami                               # needs FORGE_EMAIL and FORGE_API_TOKEN set
 ```
+
+In a cloud session, the environment's setup script installs the CLI and sets the analytics, and the
+environment's settings hold the two variables.
+
+### 4. Forge AI plugin and MCP servers
+
+The repo enables the plugin in `.claude/settings.json`. Claude Code asks once per machine to install
+it and to approve the project's MCP servers; check with `/mcp`.
+
+- **Desktop or laptop:** `/plugin install forge-skills@atlassian-forge-skills` if it is not offered.
+- **Rovo MCP** (reads and writes the live site, needs a browser sign-in, so laptop only):
+  `claude mcp add --transport http atlassian https://mcp.atlassian.com/v2/mcp`.
+
+### 5. The repo
+
+```
+git clone https://github.com/pimcabanlit/credenza
+cd credenza
+npm ci              # every workspace; the app's dependencies install at the root
+npm run check       # lint, type check and tests
+```
+
+A copy made before PR #4 still has the template's own install in the app folder. Delete it once
+before `npm ci` (lesson 7):
+
+```
+Remove-Item -Recurse -Force apps\credenza\node_modules, apps\credenza\package-lock.json -ErrorAction SilentlyContinue
+```
+
+### 6. The app (already done; for a new app only)
+
+From an `apps` folder at the repository root, run `forge create`, pick the Developer Space, name the
+app `credenza`, and choose Jira > UI Kit > `global-full-page`. The terms prompt accepts the Atlassian
+Developer Terms on the account's behalf, so it needs Pim's yes. Then replace the template's
+`global:fullPage` with `jira:globalPage` (lesson 4).
+
+### 7. Deploy and install (each needs Pim's go-ahead)
+
+```
+cd apps\credenza
+forge lint
+forge deploy -e development
+forge install -e development --site one-atlas-cfcv.atlassian.net --product jira
+```
+
+Run `npm ci` at the root first: the deploy bundles the app from the root `node_modules`. The install
+warns "You are about to install a development app to a production site", because the demo site is a
+paid-tier site (lesson 5). After the install, Credenza appears under Jira > Apps > Your apps with a
+Dev badge. A later deploy that adds no scope is a minor version and updates the install by itself;
+one that adds a scope is a major version and needs `forge install --upgrade` on each site.
+
+### 8. Production and the judges' link (before submitting)
+
+1. `forge deploy -e production`, then install on a second, clean site and follow the setup
+   instructions written for judges.
+2. Developer console > the app > **Distribution** > **Sharing**: turn on sharing to get the
+   installation link (not "Sharing within organization", which judges can't use). Whoever installs
+   from it must be a site admin.
+
+## Verified
+
+| Date | Check | Result |
+| --- | --- | --- |
+| 2026-11-22 | `npm test` on the core (`packages/core`) | 51 tests pass, including the planted story on three seeds |
+| 2026-11-30 | `npm install -g @forge/cli` on Pim's Windows on ARM PC | Failed in `cloudflared`'s install script: "Unsupported architecture: arm64" (lesson 1) |
+| 2026-11-30 | The same with `--ignore-scripts` | Installed, version 14.2.0 |
+| 2026-11-30 | `forge login` | Could not save the credentials (lesson 2). With the two environment variables set in PowerShell, `forge whoami` showed Pim's account |
+| 2026-11-30 | `npm install -g @forge/cli@latest --ignore-scripts` on Node 24.22.0 | Installed 16.0.0, but every command stopped: it requires Node `^22.23.4 \|\| ^24.22.1 \|\| >=26.12.1` (lesson 3). After installing Node 24.22.3 (ARM64), `forge --version` printed 16.0.0 |
+| 2026-11-30 | `forge create` (Jira > UI Kit > `global-full-page`, Developer Space Qorren) | App registered with three environments; Pim committed the files to `apps/credenza` |
+| 2026-11-30 | `forge deploy -e development` | `forge lint` no issues; version 2.0.0, "eligible for the Runs on Atlassian program" |
+| 2026-11-30 | `forge install -e development` on one-atlas-cfcv (Jira) | Installed after the production-site warning (lesson 5). `forge install list`: development, Jira, "Up-to-date" |
+| 2026-11-30 | The `global:fullPage` page in Jira, by Pim | Not under Apps nor in the app switcher; opened only from a direct `/apps/full-page/<installation id>/hello-world` link, where it showed "Hello world!" and "Hello, world!" (lesson 4) |
+| 2026-11-30 | PR #1 (`jira:globalPage`): `forge lint`, `forge deploy -e development` | No issues; version 2.1.0, a minor version. Credenza appeared under Jira > Apps > Your apps with the Dev badge |
+| 2026-11-30 | PR #4 (strict TypeScript, root workspaces) on Pim's PC: `npm ci`, `npm run check`, `forge lint`, `forge deploy -e development` | All green; `forge lint` no issues (after signing in again in a new window); version 2.2.0, a minor version. Jira > Apps > Credenza showed "Hello world!" and "Hello, world!", so Forge bundles the app from hoisted workspace dependencies |
+| 2026-11-30 | CI on PR #5 | Both jobs green; the TiDB job created the six tables of the schema and dropped them |
+| 2026-11-30 | The integration tests against a local TiDB v8.5.0 in a cloud session (`CREDENZA_TIDB_URL=... npm test`) | 5 tests pass |
+| 2026-11-30 | `forge whoami` and `forge lint` in a cloud session (CLI 15.1.0) | Signed in; no issues |
+
+## Lessons learned
+
+| # | Symptom | Cause | Fix |
+| --- | --- | --- | --- |
+| 1 | `npm install -g @forge/cli` failed on Windows on ARM: "Unsupported architecture: arm64", after a run of `EPERM ... rmdir` cleanup warnings | The CLI's `cloudflared` dependency downloads a binary in its install script, and there is none for Windows ARM64. `cloudflared` is only used by `forge tunnel`. The EPERM lines are npm failing to tidy up the failed install | `npm install -g @forge/cli --ignore-scripts`. Don't use `forge tunnel`; deploy to the development environment instead. The fallback, not needed so far, is the x64 Node.js, which runs on ARM Windows |
+| 2 | `forge login` failed to save the credentials, and later `forge lint` said "Not logged in" in a new window | With the install scripts skipped, the CLI has no way to store the login in the Windows keychain | Set `FORGE_EMAIL` and `FORGE_API_TOKEN` in each new PowerShell window with the lines in step 3. The token is read with `Read-Host -AsSecureString`, so it is neither shown nor kept in the history |
+| 3 | After updating to CLI 16.0.0, every command stopped: "Unsupported Node.js version" | CLI 16 needs Node `^22.23.4 \|\| ^24.22.1 \|\| >=26.12.1`; the PC had 24.22.0 | Node 24.22.3, ARM64 Windows installer from nodejs.org, then a new window |
+| 4 | Credenza was not in Jira's menus or the app switcher | The template's `global:fullPage` module is in Preview and opens only from a direct link | `jira:globalPage` (PR #1), as Qorren uses: listed under Jira > Apps by its `title`. No new scopes, so a minor version and no reinstall |
+| 5 | `forge install` warned "You are about to install a development app to a production site" | The demo site from `forge site provision` is a paid-tier site, not a free developer site | It is Pim's own sandbox, as for Qorren, so the answer is yes. Other users of a site would see a "(Development)" app |
+| 6 | `npm install` of a new package crashed with "Cannot read properties of null (reading 'edgesOut')" | npm 10 (Node 22) can't resolve Vitest 5 again; `npm ci` from the lockfile works on npm 10 and 11 | Use Node 24 with its npm 11. In a cloud session, which has Node 22, run `npx -y npm@11 install ...` |
+| 7 | After the workspace move, the app could pick up stale packages | `forge create` had installed the template's dependencies and lockfile inside `apps/credenza`; they now come from the root | Delete `apps\credenza\node_modules` and `apps\credenza\package-lock.json` once (step 5). Neither is in the repo: the root `package-lock.json` is the only lockfile |
+| 8 | `npm ci` on the PC warned "2 packages have install scripts not yet covered by allowScripts" (esbuild and iframe-resizer) | npm 11 lists install scripts it hasn't been told to allow | Nothing needed: `npm run check` and the deploy pass without them |
+| 9 | The page's `invoke<string>(...)` from the template failed the strict type check | `@forge/bridge` 7.4 types the reply as a union | `makeResolver` and `makeInvoke` with one contract type (`src/shared/resolvers.ts`), so a mismatch between the page and the resolvers fails the type check |
+| 10 | Pulling `pingcap/tidb:v8.5.0` in a cloud session failed with 429 Too Many Requests, and the tiup mirror answered 403 | Docker Hub rate-limits anonymous pulls from shared addresses | Start `dockerd` by hand and pull `mirror.gcr.io/pingcap/tidb:v8.5.0`. CI's GitHub runner pulls from Docker Hub without trouble |
+| 11 | typescript-eslint would not accept TypeScript 7 | typescript-eslint 8.72 supports TypeScript below 6.1 | TypeScript stays on 6.0.x (CLAUDE.md, Conventions) |
+
+## Observed cost
+
+| Period | Forge usage | Cost |
+| --- | --- | --- |
+| Nov 30, 2026 | A hello-world page in development; no SQL or storage | Not checked |
+
+Check it in the developer console before the first data load and at each deploy after that. The
+allowance is shared with Qorren, which is in the same Developer Space.
+
+## Follow-ups
+
+- [x] Node.js 24 everywhere in the repo (`.nvmrc`, `engines`; PR #2)
+- [x] Show Credenza under Jira > Apps (`jira:globalPage`, PR #1)
+- [x] Strict TypeScript and root workspaces, deployed from hoisted dependencies (PR #4, version 2.2.0)
+- [x] CI for lint, type check, tests and the TiDB integration tests (never deploys): PR #5
+- [ ] Check usage and billing in the developer console before the book is loaded; the full synthetic
+      book is about 920,000 monthly rows, so lower `loansPerMonth` if the free allowance is tight
+- [ ] The first data deploy: `sql`, the install and upgrade trigger and the seed queue together.
+      Adding `sql` is expected to add the `storage:app` scope, which makes it a major version that
+      needs `forge install --upgrade` on each site
+- [ ] Rovo agent and actions, tried on the demo site
+- [ ] Fresh-install test on a clean site (qorren-dev, or a new one)
+- [ ] Production deploy and the sharing link (needs Pim's go-ahead)
+- [ ] Cloud sessions still run Node 22 (lesson 6). Node 24 there needs a change to the environment's
+      setup script, which Qorren's sessions share
+- [ ] `npm audit` lists 12 findings (18 with dev dependencies), all in Atlassian's Forge packages and the
+      same as in the `forge create` template; check again when Forge releases new versions
+- [ ] The API token expires after Feb 3, 2027; revoke it once judging ends

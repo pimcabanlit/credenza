@@ -20,4 +20,4 @@ npm run check       # lint, typecheck and test, for every workspace
 
 Forge commands run from this folder: `forge lint` after every manifest change, and `forge deploy`
 and `forge install` only with Pim's go-ahead. See [docs/forge-setup.md](../../docs/forge-setup.md)
-and [Global full page](https://developer.atlassian.com/platform/forge/manifest-reference/modules/global-full-page/).
+and [Jira global page](https://developer.atlassian.com/platform/forge/manifest-reference/modules/jira-global-page/).

@@ -1,11 +1,11 @@
 # Architecture
 
-Credenza is one Forge app with two front doors, a Jira full page and a Rovo
+Credenza is one Forge app with two front doors, a Jira global page and a Rovo
 agent, over the same backend functions. Everything runs on Atlassian (Forge
 functions and Forge SQL); there is no external server and no egress.
 
 ```
-            Jira full page (UI Kit)            Rovo agent (chat, Jira, Confluence)
+          Jira global page (UI Kit)            Rovo agent (chat, Jira, Confluence)
                      |  resolver calls                  |  Rovo actions
                      +----------------+-----------------+
                                       v

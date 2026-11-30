@@ -10,8 +10,8 @@ import type { Loaded } from '../useInvestigation';
 import { Card, CardHeading, Hinted } from './page';
 import { End, tableHead } from './table-head';
 
-/** About five rows, then the list scrolls inside its box. */
-const fiveRows = xcss({ maxHeight: '290px', overflowY: 'auto' });
+/** The head band and five rows (about 42px and 28px each on the dev site), then the list scrolls inside its box. */
+const fiveRows = xcss({ maxHeight: '186px', overflowY: 'auto' });
 
 /** The words for an Explain that can't show its parts, or null when it can. */
 function notReady(explain: Loaded<ExplainView>): React.ReactNode | null {

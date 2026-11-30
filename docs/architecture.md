@@ -21,7 +21,8 @@ functions and Forge SQL); there is no external server and no egress.
              v                                                      v
    +---------------------------------------------------------------------------+
    | Forge SQL: loan_origination, loan_outcome, cohort_default_agg,            |
-   | portfolio_month_agg, roll_rate_agg, risk_finding, finding_action          |
+   | portfolio_month_agg, roll_rate_agg, risk_finding, finding_action,         |
+   | seed_run, seed_chunk                                                      |
    +---------------------------------------------------------------------------+
              ^
              |  async event queue, one cohort quarter per event
@@ -73,8 +74,10 @@ action, and the finding stores the inputs that produced it.
 - **Seed as async events.** Each origination month has its own random stream,
   so the seed job is a queue of chunks, one cohort quarter each, that can run
   in any order and still give the same book. Every stored row is keyed to one
-  cohort, so a chunk writes its own aggregates too. `loansPerMonth` can be
-  lowered if storage or time is tight.
+  cohort, so a chunk writes its own aggregates too. `seed_run` records each
+  load with its generator settings, and `seed_chunk` one row per chunk, which a
+  retry replaces, so the page can tell a finished load from a failed one.
+  `loansPerMonth` can be lowered if storage or time is tight.
 - **Human approval before writes.** Creating Jira issues is the only write
   outside the app's own tables, and it always goes through an approved
   `finding_action`.

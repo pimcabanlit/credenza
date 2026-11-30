@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MIGRATIONS, TABLES, DATA_TABLES } from '../src/sql/schema';
 import {
@@ -12,13 +13,73 @@ import { origination } from './fixtures';
 const snake = (s: string): string => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 const tableSql = (name: string): string => MIGRATIONS.find((m) => m.sql.includes(`EXISTS ${name} (`))!.sql;
 
-/** Column names of a CREATE TABLE, in order (lines that start with a name and a type, not keys). */
-const columnsOf = (name: string): string[] =>
-  tableSql(name)
-    .split('\n')
-    .slice(1)
-    .map((line) => /^ {2}([a-z0-9_]+) [A-Z]/.exec(line)?.[1])
-    .filter((c): c is string => c !== undefined);
+interface Column {
+  name: string;
+  type: string;
+  nullable: boolean;
+}
+
+interface TableShape {
+  columns: Column[];
+  primaryKey: string[];
+  indexes: string[][];
+}
+
+const list = (cols: string): string[] => cols.split(',').map((c) => c.trim());
+
+/** A CREATE TABLE's columns in order (lines that start with a name and a type), primary key and indexes. */
+function migrationTable(name: string): TableShape {
+  const lines = tableSql(name).split('\n').slice(1);
+  const columns: Column[] = [];
+  const indexes: string[][] = [];
+  let primaryKey: string[] = [];
+  for (const line of lines) {
+    const column = /^ {2}([a-z0-9_]+) ([A-Z].*?) (NOT NULL|NULL)( PRIMARY KEY)?,?$/.exec(line);
+    if (column) {
+      columns.push({ name: column[1]!, type: column[2]!, nullable: column[3] === 'NULL' });
+      if (column[4]) primaryKey = [column[1]!];
+      continue;
+    }
+    const pk = /^ {2}PRIMARY KEY \(([^)]+)\),?$/.exec(line);
+    if (pk) primaryKey = list(pk[1]!);
+    const key = /^ {2}KEY [a-z0-9_]+ \(([^)]+)\),?$/.exec(line);
+    if (key) indexes.push(list(key[1]!));
+  }
+  return { columns, primaryKey, indexes };
+}
+
+/** Column names of a CREATE TABLE, in order. */
+const columnsOf = (name: string): string[] => migrationTable(name).columns.map((c) => c.name);
+
+/**
+ * The tables docs/data-model.md lists under "## Stored tables": each `### \`table\`` heading, the
+ * primary key and indexes its text names, and the rows of its | Column | Type | Meaning | table.
+ */
+function documentedTables(): Map<string, TableShape> {
+  const doc = readFileSync(new URL('../../../docs/data-model.md', import.meta.url), 'utf8');
+  const start = doc.indexOf('\n## Stored tables\n');
+  const end = doc.indexOf('\n## ', start + 1);
+  expect(start).toBeGreaterThan(-1);
+  const section = doc.slice(start, end === -1 ? undefined : end);
+  const tables = new Map<string, TableShape>();
+  for (const part of section.split('\n### `').slice(1)) {
+    const name = part.slice(0, part.indexOf('`'));
+    const text = part.replace(/\s+/g, ' ');
+    const keys = (re: RegExp): string[][] =>
+      [...text.matchAll(re)].map((m) => list(m[1]!.replace(/^\(|\)$/g, '')));
+    const columns = part
+      .split('\n')
+      .map((line) => /^\| `([a-z0-9_]+)` \| ([^|]+?)(, null)? \|/.exec(line))
+      .filter((m) => m !== null)
+      .map((m) => ({ name: m[1]!, type: m[2]!, nullable: m[3] !== undefined }));
+    tables.set(name, {
+      columns,
+      primaryKey: keys(/Primary key `([^`]+)`/g)[0] ?? [],
+      indexes: keys(/index on `([^`]+)`/g),
+    });
+  }
+  return tables;
+}
 
 describe('Forge SQL migrations', () => {
   it('have unique, ordered names', () => {
@@ -27,15 +88,31 @@ describe('Forge SQL migrations', () => {
     expect([...names].sort()).toEqual(names);
   });
 
-  it('create every table once and use no foreign keys', () => {
+  it('create every table once, idempotently, and use no foreign keys or JSON columns', () => {
     for (const t of TABLES) expect(MIGRATIONS.filter((m) => m.sql.includes(`EXISTS ${t} (`))).toHaveLength(1);
     expect(MIGRATIONS).toHaveLength(TABLES.length);
-    for (const m of MIGRATIONS) expect(m.sql).not.toMatch(/FOREIGN KEY|REFERENCES/i);
+    for (const m of MIGRATIONS) {
+      expect(m.sql).toMatch(/^CREATE TABLE IF NOT EXISTS /);
+      expect(m.sql).not.toMatch(/FOREIGN KEY|REFERENCES/i);
+    }
+    for (const t of TABLES) for (const c of migrationTable(t).columns) expect(c.type).not.toMatch(/JSON/i);
   });
 
-  it('keep findings and actions out of what a reseed empties', () => {
-    expect(DATA_TABLES).not.toContain('risk_finding' as never);
-    expect(DATA_TABLES).not.toContain('finding_action' as never);
+  it('give every table a primary key, and parse every line of each CREATE TABLE', () => {
+    for (const t of TABLES) {
+      const shape = migrationTable(t);
+      expect(shape.primaryKey.length, t).toBeGreaterThan(0);
+      // One line for the header and one for the closing parenthesis; every other line was read.
+      const parsed = shape.columns.length + shape.indexes.length + (shape.primaryKey.length > 1 ? 1 : 0);
+      expect(parsed, t).toBe(tableSql(t).split('\n').length - 2);
+    }
+  });
+
+  it('keep findings, actions and the seed log out of what a reseed empties', () => {
+    for (const t of ['risk_finding', 'finding_action', 'seed_run', 'seed_chunk']) {
+      expect(DATA_TABLES).not.toContain(t as never);
+      expect(TABLES).toContain(t as never);
+    }
   });
 
   it('have exactly the columns the row builders write, in order', () => {
@@ -48,5 +125,21 @@ describe('Forge SQL migrations', () => {
 
   it('store every field of the origination record', () => {
     for (const field of Object.keys(origination())) expect(columnsOf('loan_origination')).toContain(snake(field));
+  });
+});
+
+describe('docs/data-model.md, "Stored tables"', () => {
+  const documented = documentedTables();
+
+  it('lists exactly the tables the migrations create', () => {
+    expect([...documented.keys()].sort()).toEqual([...TABLES].sort());
+  });
+
+  it.each([...TABLES])('lists exactly the columns, types, nulls, primary key and indexes of %s', (table) => {
+    const doc = documented.get(table)!;
+    const sql = migrationTable(table);
+    expect(doc.columns).toEqual(sql.columns);
+    expect(doc.primaryKey).toEqual(sql.primaryKey);
+    expect(doc.indexes).toEqual(sql.indexes);
   });
 });

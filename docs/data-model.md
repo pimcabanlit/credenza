@@ -71,15 +71,48 @@ its month (`loan_outcome`), defaults and recoveries by month
 
 ## Stored tables
 
-Forge SQL has no foreign keys. Every table below keys its rows to a loan or a
+These are exactly the tables and columns the migrations create;
+`packages/core/test/schema.test.ts` reads this section and fails if the two
+differ. Types are as written in the migrations; "null" means the column may be
+empty.
+
+Forge SQL has no foreign keys. Every book table keys its rows to a loan or a
 cohort, and the seed writes them from the same generated loans, so they stay in
-step; `finding_action.finding_id` is checked in code before an action is
-written. A reseed empties the first five tables (`DATA_TABLES`) and keeps the
-findings and actions.
+step; `finding_action.finding_id` and `seed_chunk.run_id` are checked in code
+before a row is written. JSON is stored as `TEXT` and parsed in code, because
+Forge warns that the `JSON` type may not be supported later. A reseed empties
+the five book tables (`DATA_TABLES`) and keeps the findings, actions and the
+seed log.
 
 ### `loan_origination`
 
-One row per loan, as above. Primary key `loan_id`; index on `cohort`.
+One row per loan, as booked (the fields above). Primary key `loan_id`; index on
+`cohort`.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `loan_id` | VARCHAR(16) | `loanId` |
+| `cohort` | VARCHAR(6) | `cohort` |
+| `origination_date` | DATE | `originationDate` |
+| `first_payment_period` | CHAR(6) | `firstPaymentPeriod` |
+| `maturity_period` | CHAR(6) | `maturityPeriod` |
+| `product` | VARCHAR(12) | `product` |
+| `original_principal` | DECIMAL(14,2) | `originalPrincipal` |
+| `interest_rate` | DECIMAL(6,4) | `interestRate` |
+| `term_months` | SMALLINT | `termMonths` |
+| `risk_band` | CHAR(1) | `riskBand` |
+| `pd_at_origination` | DECIMAL(6,4) | `pdAtOrigination` |
+| `credit_score` | SMALLINT | `creditScore` |
+| `dti` | DECIMAL(5,2) | `dti` |
+| `dti_band` | VARCHAR(8) | DTI band of `dti`: `<30%`, `30-40%`, `40-50%`, `50%+` |
+| `monthly_income` | DECIMAL(12,2) | `monthlyIncome` |
+| `income_verified` | CHAR(4) | `incomeVerified` |
+| `employment_status` | VARCHAR(16) | `employmentStatus` |
+| `channel` | CHAR(4) | `channel` |
+| `region` | VARCHAR(32) | `region` |
+| `customer_type` | VARCHAR(10) | `customerType` |
+| `policy_version` | VARCHAR(16) | `policyVersion` |
+| `exception_ref` | VARCHAR(32), null | `exceptionRef` |
 
 ### `loan_outcome`
 
@@ -159,14 +192,78 @@ defaulted, paid off or 90+ days past due last month are left out, as in
 
 ### `risk_finding`
 
-A quantitative finding (cohort, segment, metric, baseline, current) with the
-Confluence pages and Jira issues that explain it. Primary key `finding_id`.
+A quantitative finding with every input that produced it, and the Confluence
+pages and Jira issues that explain it. Written once; the investigation never
+recomputes a stored finding's figures. Primary key `finding_id`; index on
+`created_at`.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `finding_id` | VARCHAR(36) | A UUID made by the app |
+| `target_cohorts` | TEXT | JSON list of the cohort quarters examined, such as the four of 2024 |
+| `baseline_cohorts` | TEXT | JSON list of the cohort quarters compared against |
+| `as_of_period` | CHAR(6) | The data cut-off the figures were computed at |
+| `segment_json` | TEXT | JSON object of the segment filter, dimension to value; `{}` for the whole group |
+| `metric` | VARCHAR(16) | CDR, PD12, NPL, RECOVERY_RATE or ROLL_RATE |
+| `months_on_book` | SMALLINT, null | *m* for a CDR; empty for metrics without one |
+| `baseline` | DECIMAL(10,6) | The metric for the baseline group, as a decimal |
+| `current_value` | DECIMAL(10,6) | The metric for the target group |
+| `delta` | DECIMAL(10,6) | `current_value − baseline` |
+| `created_at` | DATETIME | When it was saved, UTC |
+| `confluence_page_ids` | TEXT | JSON list of the policy pages linked to it |
+| `jira_issue_keys` | TEXT | JSON list of the related Jira issues |
 
 ### `finding_action`
 
 A proposed follow-up. Status goes PROPOSED, then APPROVED or REJECTED by a
 person; only an APPROVED action becomes a Jira issue (CREATED, with its key).
 Primary key `action_id`; index on `finding_id`.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `action_id` | VARCHAR(36) | A UUID made by the app |
+| `finding_id` | VARCHAR(36) | The finding (`risk_finding.finding_id`), checked in code |
+| `description` | TEXT | The follow-up as drafted, then as approved |
+| `owner_account_id` | VARCHAR(128), null | Atlassian account proposed as owner |
+| `status` | VARCHAR(10) | PROPOSED, APPROVED, REJECTED or CREATED |
+| `jira_key` | VARCHAR(32), null | The issue created, once CREATED |
+| `approved_by` | VARCHAR(128), null | Account that approved or rejected it |
+| `approved_at` | DATETIME, null | When, UTC |
+
+### `seed_run`
+
+One row per load of the synthetic book, with the generator settings it used,
+so the same book can be told apart from another and a failed load stays
+visible. The current run is the one started last. Primary key `run_id`; index
+on `started_at`.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `run_id` | VARCHAR(36) | A UUID made by the app |
+| `seed` | INT UNSIGNED | The generator's seed |
+| `first_origination_period` | CHAR(6) | First origination month |
+| `last_origination_period` | CHAR(6) | Last origination month |
+| `as_of_period` | CHAR(6) | The data cut-off |
+| `loans_per_month` | INT | Loans booked a month |
+| `chunks_total` | SMALLINT | Chunks the run needs: one per cohort quarter, 15 for the default book |
+| `status` | VARCHAR(10) | RUNNING, DONE or FAILED |
+| `started_at` | DATETIME | When the load was asked for, UTC |
+| `finished_at` | DATETIME, null | When the last chunk finished; empty until then |
+
+### `seed_chunk`
+
+One row per chunk of a run, written when the chunk finishes or fails; a chunk
+that runs again replaces its row, so a retry never adds one. Primary key
+`(run_id, cohort)`.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `run_id` | VARCHAR(36) | The run (`seed_run.run_id`), checked in code |
+| `cohort` | VARCHAR(6) | The cohort quarter the chunk loads |
+| `status` | VARCHAR(10) | DONE or FAILED |
+| `loans` | INT | Loans written |
+| `error` | VARCHAR(512), null | What went wrong, for a FAILED chunk |
+| `finished_at` | DATETIME | When it finished or failed, UTC |
 
 ## Metrics
 

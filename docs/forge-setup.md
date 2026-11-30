@@ -160,6 +160,10 @@ forge install --upgrade -e development --site one-atlas-cfcv.atlassian.net --pro
 forge install -e development --site one-atlas-cfcv.atlassian.net --product confluence
 ```
 
+Such a deploy stops at `forge lint`'s approval "This deployment triggers a major version upgrade …
+MAJOR_VERSION_RULE" (lesson 12). Pim's go-ahead for the deploy covers acknowledging it:
+`forge deploy -e development --approve MAJOR_VERSION_RULE`.
+
 The upgrade fires `avi:forge:upgraded:app`, which queues the schema migration. A later minor version
 that adds a migration gets no such event, so the first page opened queues it (the admin page also
 has "Run setup again"). Setup is done when the admin page says "Credenza is set up" with 9 of 9
@@ -203,6 +207,8 @@ one that adds a scope is a major version and needs `forge install --upgrade` on 
 | 2026-11-30 | The same for the smaller tables (Phase 2, task 2), measured the same way | `loan_origination` 67,500 rows (4.25 + 1.29 MiB of indexes), `loan_outcome` 67,500 (3.73 + 1.80), `cohort_default_agg` 1,583 (0.14), `roll_rate_agg` 1,014 (0.09), `portfolio_month_agg` 360 (0.03): **11.3 MiB** in all, about 9% of a development install. 346 statements, 5.8 s of insert time. TiDB's estimate from row sizes, not a disk measurement; the developer console gives Forge's own figure after the first load |
 | 2026-11-30 | The drill-down from the database on that book (`test/integration/drilldown.test.ts`) | The same path and figures as the in-memory engine for 2024 against 2023 and 2023 against 2022. Each grouped query took 50 to 200 ms run alone; the 44 queries of one drill-down took about 7 s of query time together, against Forge SQL's 62.5 s a minute |
 | 2026-11-30 | Memory to generate one cohort quarter and build its rows (`node --expose-gc`, `process.memoryUsage()`) | 4,500 loans and up to 81,000 monthly rows: about 35 to 60 MiB of heap, against the function's 256 MB |
+| 2026-11-30 | The first data deploy (PRs #12 to #14) from a cloud session, CLI 15.1.0: `forge deploy -e development --approve MAJOR_VERSION_RULE`, `forge install --upgrade` (Jira), `forge install` (Confluence) on one-atlas-cfcv | Version 3.0.0. The upgrade granted `storage:app` and `read:jira-work`; `forge install list` shows one installation, version 3, connected to Jira (required) and Confluence. The upgrade event queued the migration, which applied all 9 in about 7 s (05:34:34 to 05:34:41 UTC); the Confluence install fired the install event, and that run applied nothing. The admin page said "Credenza is set up", 9 of 9 tables |
+| 2026-11-30 | "Load the synthetic book" on the admin page, by Pim | Done in 5 min 18 s (05:39:50 to 05:45:08 UTC): 15 chunks, none retried or failed, one at a time. Each chunk wrote in 3.6 to 9.0 s (94 s in all, against about 0.5 s on a local TiDB); the queue waited 8 to 73 s between chunks. The page showed 67,500 loans in 15 quarters, data to October 2025, and `loan_origination` 67,500, `loan_outcome` 67,500, `cohort_default_agg` 1,583, `portfolio_month_agg` 360, `roll_rate_agg` 1,014: the counts of task 5. The developer console's table viewer showed 2022Q1's CDR12 as 0.067483. The same load into a local TiDB, measured as above, is 11.3 MiB |
 
 ## Lessons learned
 
@@ -219,12 +225,15 @@ one that adds a scope is a major version and needs `forge install --upgrade` on 
 | 9 | The page's `invoke<string>(...)` from the template failed the strict type check | `@forge/bridge` 7.4 types the reply as a union | `makeResolver` and `makeInvoke` with one contract type (`src/shared/resolvers.ts`), so a mismatch between the page and the resolvers fails the type check |
 | 10 | Pulling `pingcap/tidb:v8.5.0` in a cloud session failed with 429 Too Many Requests, and the tiup mirror answered 403 | Docker Hub rate-limits anonymous pulls from shared addresses | Start `dockerd` by hand and pull `mirror.gcr.io/pingcap/tidb:v8.5.0`. CI's GitHub runner pulls from Docker Hub without trouble |
 | 11 | typescript-eslint would not accept TypeScript 7 | typescript-eslint 8.72 supports TypeScript below 6.1 | TypeScript stays on 6.0.x (CLAUDE.md, Conventions) |
+| 12 | `forge deploy` stopped: "The deploy failed due to 1 approval requested" (MAJOR_VERSION_RULE) | A deploy that adds a scope is a major version, and the CLI asks for it to be acknowledged | `forge deploy -e development --approve MAJOR_VERSION_RULE`, once the deploy itself is agreed; then `forge install --upgrade` on each site |
+| 13 | The developer console's SQL > Manage > Schema details said "Database size 0" seven minutes after the book loaded, while its table viewer showed the rows | The size is not live; usage under Usage and costs refreshes once a day at 12:00 UTC (8 PM Manila) | Read the size and that day's usage after the refresh; meanwhile the local TiDB measurement (Verified) is the estimate |
 
 ## Observed cost
 
 | Period | Forge usage | Cost |
 | --- | --- | --- |
 | Nov 30, 2026 | A hello-world page in development; no SQL or storage | Not checked |
+| Nov 30, 2026 | Version 3.0.0, the schema (9 tables) and one load of the synthetic book in development | Waiting for the 12:00 UTC refresh (lesson 13) |
 
 Check it in the developer console before the first data load and at each deploy after that. The
 allowance is shared with Qorren, which is in the same Developer Space.
@@ -238,13 +247,12 @@ allowance is shared with Qorren, which is in the same Developer Space.
 - [ ] Check usage and billing in the developer console before the book is loaded; the full synthetic
       book stores about 11 MiB in about 350 statements, so lower `loansPerMonth` if the free allowance
       is tight
-- [ ] The first data deploy: `sql`, the install and upgrade trigger and the jobs queue together, built
-      in Phase 2, task 4. It adds `storage:app` and `read:jira-work`, so it is a major version that
-      needs `forge install --upgrade` on each site (step 7); waits for Pim's go-ahead
-- [ ] Load the synthetic book on one-atlas-cfcv from the admin page (Phase 2, task 6) and write down
-      the row counts, how long it took (`forge logs` has each chunk's time) and that day's SQL usage
-      from the developer console. On a local TiDB the app's load path takes about 7 seconds for the
-      15 chunks; Forge adds a network round trip to each of about 40 statements a chunk
+- [x] The first data deploy: `sql`, the install and upgrade trigger and the jobs queue together
+      (Phase 2, task 4), version 3.0.0, upgraded in Jira and installed in Confluence on Nov 30
+- [x] Load the synthetic book on one-atlas-cfcv from the admin page (Phase 2, task 6): the row counts
+      and timings are in Verified
+- [ ] That day's SQL usage and the database size from the developer console, after the 12:00 UTC
+      refresh (lesson 13), in Observed cost
 - [ ] Rovo agent and actions, tried on the demo site
 - [ ] Fresh-install test on a clean site (qorren-dev, or a new one)
 - [ ] Production deploy and the sharing link (needs Pim's go-ahead)

@@ -180,7 +180,11 @@ and the fresh-install test will show it on a site. Task 3 is done (PR #18, versi
 what drives it" runs the drill-down on the server, and on the dev site 2024 against 2023 gives the
 table of `npm run summary` in about 1.2 s, while 2023 against 2022 says there is no rise. Tasks 2 and 3 follow the plan Pim approved on
 Nov 30: the drill-down runs on a click, the page opens on a comparison taken from the data, and
-an admin on an empty install gets a way to the admin page.
+an admin on an empty install gets a way to the admin page. After Pim's design rules
+(PR #20), the page was reworked as Pim approved from a mock-up on Nov 30: three sections in Jira's
+sidebar (Overview, Cohort curves, What drives it), the pickers pinned at the top, figures as tiles,
+explanations in tooltips, the step table on one line a step, and human dates (version 3.7.0 on the
+dev site).
 
 1. **Reads.** The queries behind the page and the actions: curves from `cohort_default_agg`, the
    drill-down's inputs, and the policy versions and exception references of a segment's loans. Bound

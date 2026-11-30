@@ -18,9 +18,20 @@ export function periodText(period: string): string {
   return month >= 1 && month <= 12 ? `${names[month - 1]} ${period.slice(0, 4)}` : period;
 }
 
+/**
+ * A time the server wrote in UTC (`2026-11-30 05:45:07`) as people read it, in the viewer's time zone
+ * unless one is given: `Nov 30, 2026, 1:45 PM` in Manila. Anything else is returned as it came.
+ */
+export function whenText(utc: string, timeZone?: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(utc);
+  if (!m) return utc;
+  const date = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])));
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone }).format(date);
+}
+
 export const progressLine = (b: BookStatus) => `${b.chunksDone} of ${b.chunksTotal} quarters, ${n(b.loansWritten)} of ${n(b.loansTotal)} loans`;
 
-export function bookMessage(book: BookStatus, audience: Audience): BookMessage {
+export function bookMessage(book: BookStatus, audience: Audience, timeZone?: string): BookMessage {
   switch (book.state) {
     case 'EMPTY':
       return {
@@ -40,7 +51,7 @@ export function bookMessage(book: BookStatus, audience: Audience): BookMessage {
         title: 'The synthetic book is loaded',
         lines: [
           `${n(book.loansWritten)} loans in ${book.chunksTotal} quarters, with data to ${periodText(book.asOfPeriod ?? '')}.`,
-          ...(book.finishedAt ? [`Finished ${book.finishedAt} UTC.`] : []),
+          ...(book.finishedAt ? [`Loaded ${whenText(book.finishedAt, timeZone)}.`] : []),
         ],
       };
     default:

@@ -10,7 +10,7 @@ import { runSeedChunk, MAX_CHUNK_RETRIES, type SeedChunkBody } from '../src/seed
 import { plainSeedError } from '../src/seed/errors';
 import { bookStatus, loansTotal, readBook, tableRows } from '../src/seed/progress';
 import { RUN_STALE_AFTER_MS, startLoad, type StartDeps } from '../src/seed/start';
-import { bookMessage, periodText, progressLine } from '../src/frontend/book-text';
+import { bookMessage, periodText, progressLine, whenText } from '../src/frontend/book-text';
 import { FakeSeedDb } from './support/fake-seed-db';
 
 const small: GeneratorConfig = { ...DEFAULT_CONFIG, loansPerMonth: 20 };
@@ -154,6 +154,16 @@ describe('what the pages show', () => {
     expect(bookMessage(empty, 'admin').lines[0]).toContain('67,500 made-up loans in 15 quarters');
     expect(bookMessage(empty, 'page').lines[0]).toBe('A Jira admin can load it from Jira settings > Apps > Credenza admin.');
     expect(periodText('202510')).toBe('October 2025');
+  });
+
+  it('gives the time a load finished as people read it, in their time zone', () => {
+    expect(whenText('2026-11-30 05:45:07', 'Asia/Manila')).toBe('Nov 30, 2026, 1:45 PM');
+    expect(whenText('2026-11-30 23:05:00', 'Asia/Manila')).toBe('Dec 1, 2026, 7:05 AM');
+    expect(whenText('2026-11-30 05:45:07', 'UTC')).toBe('Nov 30, 2026, 5:45 AM');
+    expect(whenText('not a time')).toBe('not a time');
+    const run = { runId: 'r', seed: DEFAULT_CONFIG.seed, firstOriginationPeriod: '202201', lastOriginationPeriod: '202509', asOfPeriod: '202510', loansPerMonth: 1500, chunksTotal: 15, status: 'DONE' as const, startedAt: '2026-11-30 05:39:50', finishedAt: '2026-11-30 05:45:07' };
+    const done = bookStatus({ run, chunks: [], chunksDone: 15, loansWritten: 67_500, failed: null });
+    expect(bookMessage(done, 'admin', 'Asia/Manila').lines).toEqual(['67,500 loans in 15 quarters, with data to October 2025.', 'Loaded Nov 30, 2026, 1:45 PM.']);
   });
 
   it('puts a failure in plain words, never the driver message', () => {

@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Text } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import { makeInvoke } from '@forge/bridge';
+import type { PageResolvers } from '../shared/resolvers';
+
+const invoke = makeInvoke<PageResolvers>();
 
 const App = () => {
-  const [data, setData] = useState(null);
+  const [data, setData] = useState<string | null>(null);
 
   useEffect(() => {
     invoke('getText', { example: 'my-invoke-variable' }).then(setData);

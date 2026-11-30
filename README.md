@@ -33,7 +33,7 @@ docs/forge/              draft manifest (not validated; see the file header)
 
 ## Quick start
 
-Needs Node 22 or later.
+Needs Node 24 or later (the Forge app runs on `nodejs24.x`).
 
 ```sh
 npm install
@@ -99,5 +99,6 @@ when it is done, uses only the Bondora public dataset (CC BY 4.0). See
 
 ## Licence
 
-Not chosen yet. Until a licence file is added, all rights are reserved by the
-author.
+All rights reserved. The code may be viewed and evaluated, including by the
+Codegeist 2026 judges, but not used or copied without permission. See
+[LICENSE](LICENSE).

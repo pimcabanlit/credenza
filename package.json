@@ -2,12 +2,13 @@
   "name": "credenza",
   "version": "0.1.0",
   "private": true,
+  "license": "UNLICENSED",
   "description": "Credit risk investigation on Atlassian Forge: connects portfolio analytics to policies, decisions and remediation work.",
   "workspaces": [
     "packages/*"
   ],
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "scripts": {
     "typecheck": "npm run typecheck --workspaces --if-present",

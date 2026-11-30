@@ -5,7 +5,7 @@
   "link": "https://developer.atlassian.com/platform/forge/manifest-reference/modules/global-full-page/",
   "version": "1.2.26-next.4",
   "main": "index.js",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "private": true,
   "scripts": {
     "lint": "eslint src/**/*"

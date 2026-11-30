@@ -1,0 +1,170 @@
+// A small in-memory Jira and Confluence behind the app's `Atlassian` seam, after Qorren's
+// test/support/fake-atlassian.ts: projects with issue types, issues with labels, the JQL label search
+// (paged, and blind to new issues while `indexed` is false, as Jira's index lags a write), bulk
+// create; Confluence spaces, the CQL title search (with the same lag) and page create, which refuses
+// a second page with the same title in a space as Confluence does. Every request is recorded, so a
+// test can say exactly what was written. Anything else answers 404.
+
+import type { Route } from '@forge/api';
+import type { Atlassian, ProductResponse } from '../../src/atlassian/client';
+
+export interface Call {
+  product: 'jira' | 'confluence';
+  method: string;
+  path: string;
+  body: unknown;
+}
+
+interface FakeIssue {
+  key: string;
+  projectId: string;
+  summary: string;
+  labels: string[];
+  description: unknown;
+  issueTypeId: string;
+  /** Visible to JQL: false until the index catches up. */
+  indexed: boolean;
+}
+
+interface FakePage {
+  id: string;
+  spaceId: string;
+  title: string;
+  body: string;
+  indexed: boolean;
+}
+
+const respond = (status: number, body?: unknown): ProductResponse => ({
+  ok: status >= 200 && status < 300,
+  status,
+  text: async () => (body === undefined ? '' : JSON.stringify(body)),
+});
+
+export class FakeAtlassian implements Atlassian {
+  calls: Call[] = [];
+  projects = [
+    {
+      id: '10000',
+      key: 'RISK',
+      name: 'Credit risk',
+      issueTypes: [
+        { id: '10003', name: 'Subtask', subtask: true, hierarchyLevel: -1 },
+        { id: '10001', name: 'Task', subtask: false, hierarchyLevel: 0 },
+        { id: '10002', name: 'Epic', subtask: false, hierarchyLevel: 1 },
+      ],
+    },
+    { id: '10010', key: 'OPS', name: 'Operations', issueTypes: [{ id: '10011', name: 'Story', subtask: false, hierarchyLevel: 0 }] },
+  ];
+  spaces = [
+    { id: '98305', key: 'POL', name: 'Credit policy', type: 'global' },
+    { id: '98306', key: 'ENG', name: 'Engineering', type: 'global' },
+  ];
+  issues: FakeIssue[] = [];
+  pages: FakePage[] = [];
+  /** Whether new issues and pages are visible to search at once. */
+  indexed = true;
+  /** Refuse issues in a bulk call at these positions (0-based), with this message. */
+  refuse: { at: number[]; message: string } | null = null;
+  /** Answer the next call to a path containing this with an error status. */
+  failNext: { path: string; status: number; body?: unknown } | null = null;
+  private next = 20_000;
+
+  jira = async (path: Route, init?: { method?: string; body?: string }) => this.handle('jira', path, init);
+  confluence = async (path: Route, init?: { method?: string; body?: string }) => this.handle('confluence', path, init);
+
+  writes(product?: 'jira' | 'confluence'): Call[] {
+    return this.calls.filter((c) => c.method !== 'GET' && !c.path.includes('/search/jql') && (!product || c.product === product));
+  }
+
+  /** The index catches up: everything made so far is searchable. */
+  catchUp(): void {
+    for (const i of this.issues) i.indexed = true;
+    for (const p of this.pages) p.indexed = true;
+  }
+
+  private id(): string {
+    this.next += 1;
+    return String(this.next);
+  }
+
+  private async handle(product: 'jira' | 'confluence', path: Route, init?: { method?: string; body?: string }): Promise<ProductResponse> {
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
+    this.calls.push({ product, method, path: path.value, body });
+    if (this.failNext && path.value.includes(this.failNext.path)) {
+      const { status, body: errorBody } = this.failNext;
+      this.failNext = null;
+      return respond(status, errorBody ?? { errorMessages: ['Something went wrong'] });
+    }
+    const [p = '', q = ''] = path.value.split('?');
+    const query = new URLSearchParams(q);
+    return product === 'jira' ? this.jiraCall(method, p, query, body) : this.confluenceCall(method, p, query, body);
+  }
+
+  private jiraCall(method: string, p: string, query: URLSearchParams, body?: Record<string, unknown>): ProductResponse {
+    if (method === 'GET' && p === '/rest/api/3/project/search') return respond(200, { values: this.projects, isLast: true });
+    const projectPath = /^\/rest\/api\/3\/project\/([A-Z0-9_]+)$/.exec(p);
+    if (method === 'GET' && projectPath) {
+      const project = this.projects.find((x) => x.key === projectPath[1]);
+      return project ? respond(200, project) : respond(404, { errorMessages: ['No project could be found'] });
+    }
+    if (method === 'POST' && p === '/rest/api/3/search/jql') return this.search(body ?? {});
+    if (method === 'POST' && p === '/rest/api/3/issue/bulk') {
+      const updates = (body?.issueUpdates ?? []) as Array<{ fields: { project: { id: string }; issuetype: { id: string }; summary: string; labels: string[]; description: unknown } }>;
+      const issues: Array<{ id: string; key: string }> = [];
+      const errors: unknown[] = [];
+      updates.forEach((u, index) => {
+        if (this.refuse?.at.includes(index)) {
+          errors.push({ status: 400, failedElementNumber: index, elementErrors: { errorMessages: [], errors: { labels: this.refuse.message } } });
+          return;
+        }
+        const project = this.projects.find((x) => x.id === u.fields.project.id)!;
+        const key = `${project.key}-${this.issues.filter((i) => i.projectId === project.id).length + 1}`;
+        this.issues.push({ key, projectId: project.id, summary: u.fields.summary, labels: u.fields.labels, description: u.fields.description, issueTypeId: u.fields.issuetype.id, indexed: this.indexed });
+        issues.push({ id: this.id(), key });
+      });
+      return respond(201, { issues, errors });
+    }
+    void query;
+    return respond(404, { errorMessages: [`No fake for ${method} ${p}`] });
+  }
+
+  /** `project = "KEY" AND labels = "label" ORDER BY key ASC`, 100 at most a page, with a page token. */
+  private search(body: Record<string, unknown>): ProductResponse {
+    const m = /^project = "([A-Z0-9_]+)" AND labels = "([a-z0-9-]+)" ORDER BY key ASC$/.exec(String(body.jql));
+    if (!m) return respond(400, { errorMessages: [`Unexpected JQL: ${String(body.jql)}`] });
+    const project = this.projects.find((x) => x.key === m[1]);
+    const found = this.issues.filter((i) => i.projectId === project?.id && i.labels.includes(m[2]!) && i.indexed);
+    const size = Math.min(Number(body.maxResults ?? 50), 100);
+    const start = Number(body.nextPageToken ?? 0);
+    const page = found.slice(start, start + size);
+    const isLast = start + size >= found.length;
+    return respond(200, { issues: page.map((i) => ({ key: i.key, fields: { labels: i.labels } })), isLast, ...(isLast ? {} : { nextPageToken: String(start + size) }) });
+  }
+
+  private confluenceCall(method: string, p: string, query: URLSearchParams, body?: Record<string, unknown>): ProductResponse {
+    if (method === 'GET' && p === '/wiki/api/v2/spaces') {
+      const keys = query.get('keys');
+      const spaces = this.spaces.filter((s) => !keys || keys.split(',').includes(s.key));
+      return respond(200, { results: spaces, _links: {} });
+    }
+    if (method === 'GET' && p === '/wiki/rest/api/search') {
+      const m = /^space = "([^"]+)" AND type = page AND title = "((?:[^"\\]|\\.)*)"$/.exec(query.get('cql') ?? '');
+      if (!m) return respond(400, { message: `Unexpected CQL: ${query.get('cql')}` });
+      const space = this.spaces.find((s) => s.key === m[1]);
+      const title = m[2]!.replace(/\\(.)/g, '$1');
+      const hits = this.pages.filter((x) => x.spaceId === space?.id && x.title === title && x.indexed);
+      return respond(200, { results: hits.map((x) => ({ content: { id: x.id, type: 'page', title: x.title }, title: x.title })) });
+    }
+    if (method === 'POST' && p === '/wiki/api/v2/pages') {
+      const { spaceId, title, body: content } = body as { spaceId: string; title: string; body: { value: string } };
+      if (this.pages.some((x) => x.spaceId === spaceId && x.title === title)) {
+        return respond(400, { errors: [{ status: 400, code: 'BAD_REQUEST', title: 'A page with this title already exists: A page already exists with the same TITLE in this space' }] });
+      }
+      const page = { id: this.id(), spaceId, title, body: content.value, indexed: this.indexed };
+      this.pages.push(page);
+      return respond(200, { id: page.id, title, spaceId });
+    }
+    return respond(404, { message: `No fake for ${method} ${p}` });
+  }
+}

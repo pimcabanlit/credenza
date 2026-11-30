@@ -2,7 +2,8 @@
 // the latest seed run, the curves (the whole-cohort rows of cohort_default_agg) and the drill-down's
 // grouped counts, worked out with core's bucketLoans from the statement's own columns and bound
 // values, and the findings: risk_finding's insert (a duplicate key keeps the first row, as
-// ON DUPLICATE KEY UPDATE does), its reads, and a segment's loan count. Core's integration tests hold
+// ON DUPLICATE KEY UPDATE does), its reads, and a segment's loan count; and the exceptions under a
+// policy version, for the sample tickets. Core's integration tests hold
 // the real queries on TiDB to the same in-memory figures, so this tests the app's side without a
 // database. `reload` swaps the book under it, as loading it again does. Anything else throws.
 
@@ -14,6 +15,7 @@ import {
   observedMonths,
   type BucketRow,
   type CurveRow,
+  type ExceptionLoanRow,
   type FindingRow,
   type GeneratorConfig,
   type LoanSummary,
@@ -125,6 +127,24 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
       .map(([segment, c]) => ({ segment, loans: String(c.loans), exposure: c.exposure.toFixed(2), defaults: String(c.defaults), defaulted: c.defaulted.toFixed(2) }));
   }
 
+  /** exceptionLoansQuery: the loans under a version with an exception, by exception number. */
+  const exceptions = (version: string): ExceptionLoanRow[] =>
+    loans
+      .map((l) => l.origination)
+      .filter((o) => o.policyVersion === version && o.exceptionRef !== null)
+      .sort((a, b) => (String(a.exceptionRef) < String(b.exceptionRef) ? -1 : 1))
+      .map((o) => ({
+        loan_id: o.loanId,
+        origination_date: o.originationDate,
+        risk_band: o.riskBand,
+        channel: o.channel,
+        dti: o.dti.toFixed(2),
+        income_verified: o.incomeVerified,
+        original_principal: o.originalPrincipal.toFixed(2),
+        policy_version: o.policyVersion,
+        exception_ref: o.exceptionRef,
+      }));
+
   let runs = 1;
   const reads: Statement[] = [];
   const writes: Statement[] = [];
@@ -147,6 +167,8 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
       read: async <T>(s: Statement) => {
         reads.push(s);
         if (/FROM seed_run/.test(s.query)) return [run] as T[];
+        if (/FROM seed_chunk/.test(s.query)) return [] as T[];
+        if (/FROM loan_origination\s+WHERE policy_version = \? AND exception_ref IS NOT NULL/.test(s.query)) return exceptions(s.params[0] as string) as T[];
         if (/FROM cohort_default_agg/.test(s.query)) return curveRows as T[];
         if (/FROM loan_origination o JOIN loan_outcome r/.test(s.query) && /AS segment/.test(s.query)) return buckets(s) as T[];
         if (/^SELECT COUNT\(\*\) AS loans\s+FROM loan_origination o JOIN loan_outcome r/.test(s.query)) return segmentLoans(s) as T[];

@@ -4,6 +4,7 @@ import {
   annuityPayment,
   cohortMonths,
   cohortsOf,
+  exceptionRefFor,
   generateOriginationMonth,
   generatePortfolio,
   monthSeed,
@@ -88,8 +89,16 @@ describe('generatePortfolio', () => {
   it('respects the DTI cap except for documented exceptions', () => {
     for (const { origination: o } of loans) {
       const cap = policyFor(o.originationDate.slice(0, 4) + o.originationDate.slice(5, 7)).dtiCap(o.riskBand, o.channel);
-      if (o.dti > cap + 0.005) expect(o.exceptionRef).toMatch(/^CRX-\d+$/);
+      if (o.dti > cap + 0.005) expect(o.exceptionRef).toMatch(/^CRX-\d{2}Q[1-4]-\d{7}$/);
     }
+  });
+
+  it('numbers each exception after its loan, so no two loans share one', () => {
+    const refs = loans.flatMap(({ origination: o }) => (o.exceptionRef ? [o.exceptionRef] : []));
+    expect(refs.length).toBeGreaterThan(0);
+    expect(new Set(refs).size).toBe(refs.length);
+    for (const { origination: o } of loans) if (o.exceptionRef) expect(o.exceptionRef).toBe(exceptionRefFor(o.loanId));
+    expect(exceptionRefFor('C24Q20000153')).toBe('CRX-24Q2-0000153');
   });
 
   it('derives at most one default per loan and matches the summary', () => {

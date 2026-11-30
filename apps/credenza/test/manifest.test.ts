@@ -1,9 +1,10 @@
 // The manifest against the code: every handler it names is exported, every resource exists, the
-// consumer listens on the queue the code pushes to, and the scopes are the two this phase needs.
+// consumer listens on the queue the code pushes to, and the scopes are the ones the code checks for (src/atlassian/client.ts).
 
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { CONFLUENCE_SCOPES, JIRA_WRITE_SCOPES } from '../src/atlassian/client';
 import * as entry from '../src/index';
 import { JOBS_QUEUE_KEY } from '../src/jobs/queue';
 import { ADMIN_PAGE_KEY } from '../src/shared/investigation';
@@ -55,7 +56,9 @@ describe('manifest.yml', () => {
   });
 
   it('asks for exactly the scopes this phase uses, keeps Jira required and adds Confluence as optional', () => {
-    expect(manifest.permissions.scopes).toEqual(['storage:app', 'read:jira-work']);
+    expect(manifest.permissions.scopes).toEqual(['storage:app', 'read:jira-work', 'write:jira-work', 'read:space:confluence', 'search:confluence', 'write:page:confluence']);
+    // Every scope the code checks before it offers the sample content is one the manifest asks for.
+    for (const scope of [...JIRA_WRITE_SCOPES, ...CONFLUENCE_SCOPES]) expect(manifest.permissions.scopes).toContain(scope);
     expect(manifest.app.compatibility).toEqual({ jira: { required: true }, confluence: { required: false } });
     expect(manifest.app.runtime.name).toBe('nodejs24.x');
     expect(manifest.modules.sql).toEqual([{ key: 'main', engine: 'mysql' }]);

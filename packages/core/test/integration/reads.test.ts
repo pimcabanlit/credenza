@@ -26,6 +26,8 @@ import {
   type FindingInput,
   type FindingRow,
 } from '../../src/sql/findings';
+import { exceptionLoansQuery, parseExceptionLoans, type ExceptionLoanRow } from '../../src/sql/sample';
+import { newestPolicy } from '../../src/generator/sample-content';
 import type { LoanSummary } from '../../src/types';
 import { createTestDatabase, TIDB_URL, type TestDatabase } from '../support/tidb';
 
@@ -160,6 +162,19 @@ describe.skipIf(!TIDB_URL).each([DEFAULT_CONFIG.seed, 7])('the page reads on TiD
     }
     // A segment the book doesn't have counts none.
     expect(parseSegmentLoans(await read<{ loans: string }>(segmentLoansQuery(cohortsFor('2024'), { ...last.filter, region: 'NOWHERE' }, 12)))).toBe(0);
+  });
+
+  it("reads the newest policy's exceptions for the sample tickets, each once, as the engine books them", async () => {
+    const version = newestPolicy().version;
+    const exceptions = parseExceptionLoans(await read<ExceptionLoanRow>(exceptionLoansQuery(version)));
+    const expected = loans
+      .map((l) => l.origination)
+      .filter((o) => o.policyVersion === version && o.exceptionRef !== null)
+      .map((o) => ({ ref: o.exceptionRef, loanId: o.loanId, dti: o.dti, date: o.originationDate }))
+      .sort((a, b) => String(a.ref).localeCompare(String(b.ref)));
+    expect(exceptions.map((e) => ({ ref: e.exceptionRef, loanId: e.loanId, dti: e.dti, date: e.originationDate }))).toEqual(expected);
+    expect(new Set(exceptions.map((e) => e.exceptionRef)).size).toBe(exceptions.length);
+    if (seed === DEFAULT_CONFIG.seed) expect(exceptions).toHaveLength(339);
   });
 
   it('answers each read, run alone, in well under the 5-second limit', async () => {

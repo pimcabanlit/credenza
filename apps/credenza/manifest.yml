@@ -68,9 +68,19 @@ permissions:
     # Forge KVS, for the setup record (src/setup/record.ts): when the migration was queued and how it
     # ended. It can't live in Forge SQL, because the tables it describes may not exist yet.
     - storage:app
-    # One read, as the signed-in user: GET /rest/api/3/mypermissions?permissions=ADMINISTER, so the
-    # admin page's writes refuse anyone who is not a Jira admin (src/atlassian/admin.ts).
+    # Reads as the signed-in user: GET /rest/api/3/mypermissions?permissions=ADMINISTER, so the admin
+    # page's writes refuse anyone who is not a Jira admin (src/atlassian/admin.ts); and for the sample
+    # content, the projects the admin can create issues in and the sample tickets already there (JQL).
     - read:jira-work
+    # The sample exception tickets, created as the Jira admin who confirmed, 50 a call
+    # (POST /rest/api/3/issue/bulk, src/sample/). Phase 3, task 7's approved follow-up issues need it too.
+    - write:jira-work
+    # Confluence, when it is connected: the spaces the admin can pick (GET /wiki/api/v2/spaces), a
+    # sample policy page found by its title (CQL, GET /wiki/rest/api/search) and created
+    # (POST /wiki/api/v2/pages), all as the admin. The finding page's Explain step searches with CQL too.
+    - read:space:confluence
+    - search:confluence
+    - write:page:confluence
 app:
   runtime:
     name: nodejs24.x

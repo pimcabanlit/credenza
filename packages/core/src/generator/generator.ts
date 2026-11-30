@@ -65,6 +65,14 @@ function loanIdFor(originationPeriod: Period, seq: number): string {
   return `C${yy}${cohort.slice(4)}${String(seq).padStart(7, '0')}`;
 }
 
+/**
+ * The exception's number, from the loan's own id: C24Q20000153 has CRX-24Q2-0000153. Loan ids are
+ * unique, so every exception number is too, and each one can label its own Jira ticket.
+ */
+export function exceptionRefFor(loanId: string): string {
+  return `CRX-${loanId.slice(1, 5)}-${loanId.slice(5)}`;
+}
+
 export function originateLoan(rng: Rng, originationPeriod: Period, seq: number): LoanOrigination {
   const riskBand = rng.weighted(
     Object.fromEntries(Object.entries(BAND_PARAMS).map(([band, p]) => [band, p.weight])) as Record<RiskBand, number>,
@@ -82,7 +90,7 @@ export function originateLoan(rng: Rng, originationPeriod: Period, seq: number):
   let exceptionRef: string | null = null;
   if (dti > cap) {
     if (rng.bool(BEHAVIOUR.exceptionRate)) {
-      exceptionRef = `CRX-${1000 + (seq % 9000)}`;
+      exceptionRef = exceptionRefFor(loanIdFor(originationPeriod, seq));
     } else {
       dti = clamp(cap - rng.uniform(0, 0.08), 0.05, cap);
     }

@@ -59,9 +59,10 @@ raise it, and update the doc in the same change once agreed.
   append-only; never edit one that has shipped.
 - Curves come from the precomputed `cohort_default_agg`, because Forge SQL limits a SELECT to
   5 seconds. The seed job loads the book as a queue of async events, one chunk per event.
-- Creating a Jira issue is the only write outside the app's own tables, and it always goes
-  through a `finding_action` that a person approved (PROPOSED, then APPROVED or REJECTED; only
-  APPROVED becomes an issue, created as that user).
+- A follow-up Jira issue always goes through a `finding_action` that a person approved (PROPOSED,
+  then APPROVED or REJECTED; only APPROVED becomes an issue, created as that user). The only other
+  write outside the app's own tables is the sample content (D2): the policy pages and exception
+  tickets a Jira admin confirms on the admin page, created as that admin.
 - Everything runs on Atlassian (Forge functions and Forge SQL): no external server, no egress.
 - The repo is all rights reserved (see `LICENSE`).
 
@@ -110,14 +111,16 @@ npm run lint        # ESLint for every workspace: core's purity rules (no clock,
                     #   no react-dom or @forge/ui) and React's rules of hooks
 npm run typecheck   # tsc, strict, for every workspace
 npm test            # Vitest for every workspace: core's schema (held to data-model.md's "Stored tables"), stored rows,
-                    #   seed chunks and log, the page's reads, findings' statements, metrics, events, generator, drill-down and planted-story checks; the app's
+                    #   seed chunks and log, the page's reads, findings' statements, the sample pages and tickets' content and read,
+                    #   metrics, events, generator, drill-down and planted-story checks; the app's
                     #   resolvers, setup rules, migration job, install trigger, admin check, the book's load, the cohort curves, the drill-down,
-                    #   saving and reading a finding, the sidebar's routes and manifest
+                    #   saving and reading a finding, the sample content on a fake Jira and Confluence, the sidebar's routes and manifest
 npm run check       # lint, typecheck and test
 npm run summary     # generate the book and print the investigation for 2024 vs 2023
 CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration: the schema run
                     #   twice, the full book's drill-down and metrics from the database, the book loaded chunk by
-                    #   chunk as the seed job will, the page's reads on two seeds, and a finding saved twice and read back),
+                    #   chunk as the seed job will, the page's reads on two seeds, a finding saved twice and read back,
+                    #   and the newest policy's exceptions for the sample tickets),
                     #   on a local TiDB:
                     #   docker run -d --name tidb -p 4000:4000 pingcap/tidb:v8.5.0
 
@@ -133,8 +136,9 @@ container. It uses no secrets and never deploys.
 
 - `packages/core/`: `@credenza/core`, no Forge dependencies. `src/types.ts` (the loan data model),
   `src/generator/` (the seeded synthetic book: `config.ts` holds the parameters and the
-  underwriting policies, including UL-v3, the demo story; `generator.ts`, `events.ts`,
-  `summary.ts`), `src/metrics/` (`cdr.ts`, `pd.ts`, `portfolio.ts`: CDR, observed PD12, NPL, EAD,
+  underwriting policies, including UL-v3, the demo story; `generator.ts` (each exception numbered
+  after its loan, `exceptionRefFor`), `events.ts`, `summary.ts`, and `sample-content.ts`: the sample
+  policy pages written from `POLICIES` in Confluence's storage format and the exception tickets, pure), `src/metrics/` (`cdr.ts`, `pd.ts`, `portfolio.ts`: CDR, observed PD12, NPL, EAD,
   recovery and LGD, roll rates), `src/analysis/` (`segments.ts`, `drilldown.ts`: rate and mix
   decomposition, driver ranking, the drill-down and its thresholds, `DRILL_DEFAULTS`; `aggregates.ts`: the cohort
   aggregates and `HEADLINE_MOB`, 12), `src/sql/schema.ts` (the Forge SQL migrations, JSON stored as TEXT, and the seed run log),
@@ -148,12 +152,13 @@ container. It uses no secrets and never deploys.
   behind a `SqlRunner` the app gives it: one cohort quarter's rows as deletes then batched inserts,
   `writeChunk`, and the `seed_run` and `seed_chunk` statements), `src/sql/findings.ts` (`risk_finding`: the input checked,
   `findingKey`, the insert that keeps a finding saved before, the reads by id and newest first, and a segment's loan count),
+  `src/sql/sample.ts` (`exceptionLoansQuery`: the loans with an exception under one policy version, capped at 1,000),
   `src/rng.ts` (the seeded random
   generator; the only randomness allowed), `scripts/portfolio-summary.ts`, `test/` (unit tests;
   `schema.test.ts` reads `docs/data-model.md` and fails if its tables differ from the migrations),
   `test/integration/` (the schema, the full book's drill-down, NPL, recovery and roll rates from the
   database, the seed job's chunks, reruns and log, and `reads.test.ts`: the page's curves, drill-down and policy mix
-  against the engine for two seeds, and a finding saved twice and read back, on a real TiDB; runs only with `CREDENZA_TIDB_URL` set, through
+  against the engine for two seeds, a finding saved twice and read back, and the newest policy's exceptions, on a real TiDB; runs only with `CREDENZA_TIDB_URL` set, through
   `test/support/tidb.ts`), and `eslint.config.mjs` (the purity rules).
 - `apps/credenza/`: `@credenza/app`, the Forge app. It started from `forge create`'s global full
   page UI Kit template and is now strict TypeScript. `manifest.yml` holds the real `app.id` and the
@@ -169,7 +174,15 @@ container. It uses no secrets and never deploys.
   retries), `src/setup/record.ts` (the setup record in Forge KVS), `src/setup/status.ts` (the pure
   rules: READY, SETTING_UP or FAILED, when to queue again), `src/setup/service.ts` (what the
   resolvers call), `src/db/forge-sql.ts` (Forge SQL behind core's `SqlRunner`, and `SHOW TABLES`) and
-  `src/atlassian/admin.ts` (the Administer Jira check, as the user). The UI Kit pages are
+  `src/atlassian/admin.ts` (the Administer Jira check, as the user). Jira and Confluence as the user:
+  `src/atlassian/client.ts` (after Qorren's: the `Atlassian` seam, errors in plain words, `hasScopes`,
+  whether Confluence is connected), `confluence.ts` (spaces, a page by exact title through CQL, page
+  create) and `jira.ts` (projects, the labels already there through JQL, bulk create 50 at a time).
+  The sample content (D2): `src/sample/run.ts` (what a run makes, and one step as the admin: the pages,
+  then 50 tickets, nothing made twice), `src/sample/record.ts` (its record in Forge KVS, with the
+  exception numbers made) and `src/sample/service.ts`, shown by `components/SampleContent.tsx` on the
+  admin page (the pickers, the confirmation dialog, the steps and progress) with the words in
+  `sample-text.ts`. The UI Kit pages are
   `src/frontend/global-page.tsx` and `src/frontend/admin-page.tsx`, with `components/SetupStatus.tsx`,
   `useSetupStatus.ts` (polls every 5 seconds while setup runs) and `setup-text.ts` (the words, pure),
   and for the book `components/BookStatus.tsx`, `useBookStatus.ts` and `book-text.ts`. The synthetic
@@ -209,7 +222,10 @@ container. It uses no secrets and never deploys.
   `test/support/fake-book-db.ts`, which answers the reads and a finding's writes for a generated book in memory,
   and the table against `npm run summary`), `test/findings.test.ts` (a finding saved with the engine's figures,
   once, forged figures ignored, read back after the book is loaded again, a segment the book no longer has, and
-  the page's words), and `test/seed.test.ts`, the load from the click to the
+  the page's words), `test/sample.test.ts` (the sample content on `test/support/fake-atlassian.ts`, an
+  in-memory Jira and Confluence: 2 pages and 339 tickets in batches of 50, nothing made twice even before
+  the search catches up, refused for anyone but an admin, a stopped run picked up, and the words), and
+  `test/seed.test.ts`, the load from the click to the
   last chunk on `test/support/fake-seed-db.ts`, an in-memory stand-in for the seed's statements. It is a workspace of the root, so its dependencies
   install at the root. Deployed to the development environment and installed on Pim's dev site.
 - `docs/`: see Key documents.

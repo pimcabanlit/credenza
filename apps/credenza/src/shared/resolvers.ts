@@ -3,6 +3,7 @@
 
 import type { BookStatus, LoadBookResult } from './book';
 import type { CurvesView, DrillDownRequest, DrillDownView, FindingPage, FindingsList, SaveFindingResult, Viewer } from './investigation';
+import type { AddSampleRequest, AddSampleResult, SampleView } from './sample';
 import type { RunSetupAgainResult, SetupStatus } from './setup';
 
 /** The Jira global page (Apps > Credenza). Its one write is saving a finding, to Credenza's own table. */
@@ -27,4 +28,8 @@ export type AdminPageResolvers = {
   getBook: () => BookStatus;
   runSetupAgain: () => RunSetupAgainResult;
   loadBook: () => LoadBookResult;
+  /** The sample policy pages and tickets: what a run makes, where it can go, what was added before. */
+  getSampleContent: () => SampleView;
+  /** One step of adding them, as the admin: the pages, or the next 50 tickets. The page calls it until done. */
+  addSampleContent: (request: AddSampleRequest) => AddSampleResult;
 };

@@ -5,6 +5,12 @@ import { segmentValue } from './segments';
 /** Months on book the cohort table precomputes. */
 export const AGGREGATE_MOBS = [3, 6, 9, 12, 18, 24] as const;
 
+/**
+ * The headline horizon: CDR at 12 months on book (CDR12), the figure the investigation opens on and
+ * the month the page compares cohorts at unless the analyst picks another.
+ */
+export const HEADLINE_MOB = 12;
+
 /** Dimensions the cohort table precomputes, besides the whole cohort ('all'). */
 export const AGGREGATE_DIMENSIONS: readonly SegmentDimension[] = [
   'riskBand',

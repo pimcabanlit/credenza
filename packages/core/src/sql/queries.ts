@@ -38,6 +38,46 @@ function column(dimension: string): string {
 
 const placeholders = (n: number): string => Array.from({ length: n }, () => '?').join(', ');
 
+/**
+ * The most segments one dimension may have. The grouped queries ask for one row more, so a result
+ * the limit cut short is refused instead of splitting the change over part of the segments. The
+ * synthetic book's largest dimension has 8.
+ */
+export const MAX_SEGMENTS = 64;
+
+/**
+ * `LIMIT n` for a cap that is a constant in this code, never an input. It is written into the text
+ * rather than bound, because drivers send a bound number as a DOUBLE and TiDB refuses one in LIMIT
+ * ("Incorrect arguments to LIMIT").
+ */
+export function limitClause(cap: number): string {
+  if (!Number.isSafeInteger(cap) || cap < 1) throw new Error('A limit must be a positive whole number');
+  return `LIMIT ${cap + 1}`;
+}
+
+/** Too many rows for one of the read queries: the result would be cut short. */
+export class TooManyRowsError extends Error {
+  constructor(what: string, limit: number) {
+    super(`More than ${limit} ${what}: the result would be cut short`);
+    this.name = 'TooManyRowsError';
+  }
+}
+
+/** The filter's `AND` clauses on `loan_origination o`, with their values to bind. */
+function filterClauses(filter: SegmentFilter): { where: string[]; params: SqlValue[] } {
+  const where: string[] = [];
+  const params: SqlValue[] = [];
+  for (const [d, value] of Object.entries(filter) as [SegmentDimension, string][]) {
+    where.push(`o.${column(d)} = ?`);
+    params.push(value);
+  }
+  return { where, params };
+}
+
+function checkMonthsOnBook(monthsOnBook: number): void {
+  if (!Number.isInteger(monthsOnBook) || monthsOnBook < 1) throw new Error('monthsOnBook must be a positive integer');
+}
+
 /** A group of cohort quarters (such as the four of 2024), checked. */
 export function validCohorts(cohorts: readonly string[]): string[] {
   if (cohorts.length === 0) throw new Error('A group needs at least one cohort');
@@ -63,15 +103,12 @@ export function bucketQuery(
   filter: SegmentFilter,
   monthsOnBook: number,
 ): Statement {
-  if (!Number.isInteger(monthsOnBook) || monthsOnBook < 1) throw new Error('monthsOnBook must be a positive integer');
+  checkMonthsOnBook(monthsOnBook);
   const cs = validCohorts(cohorts);
   const segment = column(dimension);
-  const where = [`o.cohort IN (${placeholders(cs.length)})`, 'r.observed_months >= ?'];
-  const params: SqlValue[] = [monthsOnBook, monthsOnBook, ...cs, monthsOnBook];
-  for (const [d, value] of Object.entries(filter) as [SegmentDimension, string][]) {
-    where.push(`o.${column(d)} = ?`);
-    params.push(value);
-  }
+  const filters = filterClauses(filter);
+  const where = [`o.cohort IN (${placeholders(cs.length)})`, 'r.observed_months >= ?', ...filters.where];
+  const params: SqlValue[] = [monthsOnBook, monthsOnBook, ...cs, monthsOnBook, ...filters.params];
   const defaulted = 'r.default_loan_age IS NOT NULL AND r.default_loan_age <= ?';
   return {
     query: `SELECT o.${segment} AS segment, COUNT(*) AS loans, SUM(o.original_principal) AS exposure,
@@ -80,7 +117,8 @@ export function bucketQuery(
 FROM loan_origination o JOIN loan_outcome r ON r.loan_id = o.loan_id
 WHERE ${where.join(' AND ')}
 GROUP BY o.${segment}
-ORDER BY o.${segment}`,
+ORDER BY o.${segment}
+${limitClause(MAX_SEGMENTS)}`,
     params,
   };
 }
@@ -94,21 +132,27 @@ export interface BucketRow {
   defaulted: number | string;
 }
 
-function toNumber(value: number | string, what: string): number {
-  const n = typeof value === 'number' ? value : Number(value);
+/**
+ * A number from SQL. Forge SQL returns DECIMAL, and TiDB returns COUNT and SUM, as text. Anything
+ * that is not a finite number is refused, so a bad row never becomes NaN in a figure.
+ */
+export function sqlNumber(value: number | string, what: string): number {
+  // Number(null) and Number('') are 0, so a missing value would pass as a zero without this check.
+  const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
   if (!Number.isFinite(n)) throw new Error(`${what} is not a number: "${value}"`);
   return n;
 }
 
 /** `bucketQuery` rows to the drill-down's buckets. */
 export function parseBuckets(rows: readonly BucketRow[]): SegmentBuckets {
+  if (rows.length > MAX_SEGMENTS) throw new TooManyRowsError('segments in one dimension', MAX_SEGMENTS);
   const out: SegmentBuckets = new Map();
   for (const r of rows) {
     out.set(String(r.segment), {
-      loans: toNumber(r.loans, 'loans'),
-      exposure: toNumber(r.exposure, 'exposure'),
-      defaults: toNumber(r.defaults, 'defaults'),
-      defaulted: toNumber(r.defaulted, 'defaulted'),
+      loans: sqlNumber(r.loans, 'loans'),
+      exposure: sqlNumber(r.exposure, 'exposure'),
+      defaults: sqlNumber(r.defaults, 'defaults'),
+      defaulted: sqlNumber(r.defaulted, 'defaulted'),
     });
   }
   return out;
@@ -130,4 +174,52 @@ export function queryBucketSource(
       return parseBuckets(await run(bucketQuery(groups[side], dimension, filter, monthsOnBook)));
     },
   };
+}
+
+/** Loans in one policy version: how many, their original principal, and how many carry an exception. */
+export interface PolicyMix {
+  policyVersion: string;
+  loans: number;
+  exposure: number;
+  exceptions: number;
+}
+
+/**
+ * Which policy versions a segment's loans were booked under, and how many carry an exception
+ * reference: the loans in `cohorts` that match `filter` and were observed for at least
+ * `monthsOnBook` months, the same loans a drill-down step counts. The investigation's Explain step
+ * reads it to find the policy pages and exception tickets.
+ */
+export function policyMixQuery(cohorts: readonly string[], filter: SegmentFilter, monthsOnBook: number): Statement {
+  checkMonthsOnBook(monthsOnBook);
+  const cs = validCohorts(cohorts);
+  const filters = filterClauses(filter);
+  return {
+    query: `SELECT o.policy_version AS policy_version, COUNT(*) AS loans, SUM(o.original_principal) AS exposure,
+  SUM(CASE WHEN o.exception_ref IS NOT NULL THEN 1 ELSE 0 END) AS exceptions
+FROM loan_origination o JOIN loan_outcome r ON r.loan_id = o.loan_id
+WHERE ${[`o.cohort IN (${placeholders(cs.length)})`, 'r.observed_months >= ?', ...filters.where].join(' AND ')}
+GROUP BY o.policy_version
+ORDER BY o.policy_version
+${limitClause(MAX_SEGMENTS)}`,
+    params: [...cs, monthsOnBook, ...filters.params],
+  };
+}
+
+/** A row of `policyMixQuery`, as Forge SQL returns it. */
+export interface PolicyMixRow {
+  policy_version: string;
+  loans: number | string;
+  exposure: number | string;
+  exceptions: number | string;
+}
+
+export function parsePolicyMix(rows: readonly PolicyMixRow[]): PolicyMix[] {
+  if (rows.length > MAX_SEGMENTS) throw new TooManyRowsError('policy versions', MAX_SEGMENTS);
+  return rows.map((r) => ({
+    policyVersion: String(r.policy_version),
+    loans: sqlNumber(r.loans, 'loans'),
+    exposure: sqlNumber(r.exposure, 'exposure'),
+    exceptions: sqlNumber(r.exceptions, 'exceptions'),
+  }));
 }

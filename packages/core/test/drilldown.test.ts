@@ -5,6 +5,7 @@ import {
   decomposeChange,
   drillDown,
   drillDownFrom,
+  DRILL_DEFAULTS,
   memorySource,
   NoObservedLoansError,
   rankDrivers,
@@ -134,6 +135,21 @@ describe('planted story: UL-v3 relaxed band C web lending in April 2024', () => 
       expect(s.driver.zScore).toBeGreaterThanOrEqual(2);
       expect(s.driver.lift).toBeGreaterThanOrEqual(1.25);
     }
+  });
+
+  it("splits each step's contribution into its rate and mix effects", async () => {
+    const steps = await drillDown(year(main, 2024), year(main, 2023), 12, asOf);
+    for (const { driver } of steps) {
+      expect(driver.rateEffect + driver.mixEffect).toBeCloseTo(driver.contribution, 15);
+    }
+    // Web lending grew, so its first step carries a mix effect as well as a rate effect.
+    expect(Math.abs(steps[0]!.driver.mixEffect)).toBeGreaterThan(0);
+  });
+
+  it('uses the thresholds it exports when none are given', async () => {
+    const loans = [year(main, 2024), year(main, 2023)] as const;
+    expect(await drillDown(...loans, 12, asOf)).toEqual(await drillDown(...loans, 12, asOf, { ...DRILL_DEFAULTS }));
+    expect(DRILL_DEFAULTS).toEqual({ depth: 3, minShare: 0.25, minBaselineWeight: 0.02, minZ: 2, minLift: 1.25 });
   });
 
   it('finds nothing to drill into when the two groups behave the same', async () => {

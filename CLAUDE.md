@@ -108,13 +108,13 @@ npm run lint        # ESLint for every workspace: core's purity rules (no clock,
                     #   no react-dom or @forge/ui) and React's rules of hooks
 npm run typecheck   # tsc, strict, for every workspace
 npm test            # Vitest for every workspace: core's schema (held to data-model.md's "Stored tables"), stored rows,
-                    #   seed chunks and log, metrics, events, generator, drill-down and planted-story checks; the app's
+                    #   seed chunks and log, the page's reads, metrics, events, generator, drill-down and planted-story checks; the app's
                     #   resolvers, setup rules, migration job, install trigger, admin check, the book's load and manifest
 npm run check       # lint, typecheck and test
 npm run summary     # generate the book and print the investigation for 2024 vs 2023
 CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration: the schema run
-                    #   twice, the full book's drill-down and metrics from the database, and the book loaded chunk by
-                    #   chunk as the seed job will), on a local TiDB:
+                    #   twice, the full book's drill-down and metrics from the database, the book loaded chunk by
+                    #   chunk as the seed job will, and the page's reads on two seeds), on a local TiDB:
                     #   docker run -d --name tidb -p 4000:4000 pingcap/tidb:v8.5.0
 
 # from apps/credenza
@@ -132,18 +132,22 @@ container. It uses no secrets and never deploys.
   underwriting policies, including UL-v3, the demo story; `generator.ts`, `events.ts`,
   `summary.ts`), `src/metrics/` (`cdr.ts`, `pd.ts`, `portfolio.ts`: CDR, observed PD12, NPL, EAD,
   recovery and LGD, roll rates), `src/analysis/` (`segments.ts`, `drilldown.ts`: rate and mix
-  decomposition, driver ranking, the drill-down and its thresholds; `aggregates.ts`: the cohort
-  aggregates), `src/sql/schema.ts` (the Forge SQL migrations, JSON stored as TEXT, and the seed run log),
+  decomposition, driver ranking, the drill-down and its thresholds, `DRILL_DEFAULTS`; `aggregates.ts`: the cohort
+  aggregates and `HEADLINE_MOB`, 12), `src/sql/schema.ts` (the Forge SQL migrations, JSON stored as TEXT, and the seed run log),
   `src/sql/rows.ts` (each table's columns and the rows
   built from the generated book: origination, outcome, cohort, portfolio and roll-rate rows),
   `src/sql/queries.ts` (read statements with bound parameters and a whitelist of dimension columns:
-  the drill-down's grouped counts, `queryBucketSource`), `src/sql/seed.ts` (the seed job's writes and log,
+  the drill-down's grouped counts, `queryBucketSource`, and a segment's policy mix, `policyMixQuery`; each asks for one
+  row past its cap and is refused past it), `src/sql/curves.ts` (the cohort curves from `cohort_default_agg`: one
+  query, a year's or quarter's curve added up in code, the years and quarters, and `defaultComparison`, the pair the
+  page opens on, taken from the data), `src/sql/seed.ts` (the seed job's writes and log,
   behind a `SqlRunner` the app gives it: one cohort quarter's rows as deletes then batched inserts,
   `writeChunk`, and the `seed_run` and `seed_chunk` statements), `src/rng.ts` (the seeded random
   generator; the only randomness allowed), `scripts/portfolio-summary.ts`, `test/` (unit tests;
   `schema.test.ts` reads `docs/data-model.md` and fails if its tables differ from the migrations),
   `test/integration/` (the schema, the full book's drill-down, NPL, recovery and roll rates from the
-  database, and the seed job's chunks, reruns and log, on a real TiDB; runs only with `CREDENZA_TIDB_URL` set, through
+  database, the seed job's chunks, reruns and log, and `reads.test.ts`: the page's curves, drill-down and policy mix
+  against the engine for two seeds, on a real TiDB; runs only with `CREDENZA_TIDB_URL` set, through
   `test/support/tidb.ts`), and `eslint.config.mjs` (the purity rules).
 - `apps/credenza/`: `@credenza/app`, the Forge app. It started from `forge create`'s global full
   page UI Kit template and is now strict TypeScript. `manifest.yml` holds the real `app.id` and the

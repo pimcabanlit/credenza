@@ -247,6 +247,10 @@ export interface Driver {
   dimension: SegmentDimension;
   segment: string;
   contribution: number;
+  /** The part of `contribution` from the segment's default rate moving (see `SegmentContribution`). */
+  rateEffect: number;
+  /** The part of `contribution` from the segment's share of the book moving. */
+  mixEffect: number;
   /** Share of the total change this one segment explains. */
   shareOfChange: number;
   targetCdr: number;
@@ -277,6 +281,8 @@ function toDriver(dimension: SegmentDimension, seg: SegmentContribution, delta: 
     dimension,
     segment: seg.segment,
     contribution: seg.contribution,
+    rateEffect: seg.rateEffect,
+    mixEffect: seg.mixEffect,
     shareOfChange,
     targetCdr: seg.targetCdr,
     baselineCdr: seg.baselineCdr,
@@ -347,6 +353,18 @@ export interface DrillOptions {
 }
 
 /**
+ * The thresholds `drillDownFrom` uses when none are given, so a page can say what a segment had to
+ * pass. Changing one changes every drill-down.
+ */
+export const DRILL_DEFAULTS = {
+  depth: 3,
+  minShare: 0.25,
+  minBaselineWeight: 0.02,
+  minZ: 2,
+  minLift: 1.25,
+} as const;
+
+/**
  * Where the drill-down gets its grouped counts. `memorySource` groups loans in
  * memory; `queryBucketSource` (`sql/queries.ts`) asks the database for a GROUP
  * BY, so the app never has to load the loans themselves.
@@ -404,11 +422,11 @@ export async function drillDownFrom(
   options: DrillOptions = {},
 ): Promise<DrillStep[]> {
   const {
-    depth = 3,
-    minShare = 0.25,
-    minBaselineWeight = 0.02,
-    minZ = 2,
-    minLift = 1.25,
+    depth = DRILL_DEFAULTS.depth,
+    minShare = DRILL_DEFAULTS.minShare,
+    minBaselineWeight = DRILL_DEFAULTS.minBaselineWeight,
+    minZ = DRILL_DEFAULTS.minZ,
+    minLift = DRILL_DEFAULTS.minLift,
     dimensions = DRILL_DIMENSIONS,
   } = options;
   const steps: DrillStep[] = [];

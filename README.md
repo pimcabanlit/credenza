@@ -11,10 +11,12 @@ Jira.
 
 It is being built for [Codegeist 2026](https://community.developer.atlassian.com/t/heads-up-developers-codegeist-2026-is-officially-open/103506).
 
-> **Status:** early. This repository holds the platform-free core (data model,
-> synthetic data generator, risk metrics, drill-down and the Forge SQL schema).
-> The Forge app itself is not created yet: it has to be registered with
-> `forge create` by the app owner (see [docs/forge-setup.md](docs/forge-setup.md)).
+> **Status:** early. The platform-free core (data model, synthetic data
+> generator, risk metrics, drill-down and the Forge SQL schema) is built and
+> tested. The Forge app is registered, deployed to the development environment
+> and listed under Jira > Apps, but its page is still the template's example.
+> See [docs/forge-setup.md](docs/forge-setup.md) and
+> [docs/requirements-map.md](docs/requirements-map.md).
 
 ## What is here
 
@@ -26,8 +28,10 @@ packages/core            @credenza/core: no Forge dependencies, runs anywhere No
   src/analysis/          rate/mix decomposition, driver ranking, greedy drill-down, cohort aggregates
   src/sql/schema.ts      Forge SQL migrations
   scripts/               portfolio-summary.ts prints the headline numbers
-  test/                  vitest suite
-docs/                    data model, data sources and licensing, architecture, Forge setup
+  test/                  vitest suite (test/integration: the schema on a real TiDB)
+apps/credenza            @credenza/app: the Forge app (manifest, resolvers, UI Kit page)
+docs/                    data model, data sources and licensing, architecture, Forge setup,
+                         requirements map
 docs/forge/              draft manifest (not validated; see the file header)
 ```
 
@@ -36,9 +40,8 @@ docs/forge/              draft manifest (not validated; see the file header)
 Needs Node 24 or later (the Forge app runs on `nodejs24.x`).
 
 ```sh
-npm install
-npm test            # unit tests, including the planted-story checks
-npm run typecheck
+npm ci
+npm run check       # lint, typecheck and tests, including the planted-story checks
 npm run summary     # generate the book and print the investigation for 2024 vs 2023
 ```
 

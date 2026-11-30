@@ -26,7 +26,10 @@ raise it, and update the doc in the same change once agreed.
   in the same PR.
 - `docs/data-sources.md`: the public datasets the schema follows, what each one's terms allow, and
   what is never used.
-- `docs/forge-setup.md`: the Atlassian and Forge setup. No secrets.
+- `docs/forge-setup.md`: the Atlassian and Forge setup as it is, how to set it up again (including the
+  Windows on ARM workarounds), what was verified, lessons learned, follow-ups. No secrets.
+- `docs/requirements-map.md`: every Codegeist rule, judging criterion and bonus prize against what is
+  built. Update a row when its status changes.
 - `docs/forge/manifest.draft.yml`: a draft of the modules Credenza needs. Not validated; check each
   block against the current manifest reference before it goes into `apps/credenza/manifest.yml`.
 

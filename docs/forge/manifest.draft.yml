@@ -8,8 +8,9 @@
 # There is deliberately no `app.id` here: it comes from `forge create` only.
 
 modules:
-  # Jira full page: the investigation workspace (UI Kit).
-  global:fullPage:
+  # Jira global page, under Jira > Apps: the investigation workspace (UI Kit).
+  # The real manifest already has this module (PR #1); global:fullPage opens only from a direct link.
+  jira:globalPage:
     - key: credenza-workspace
       resource: workspace
       render: native

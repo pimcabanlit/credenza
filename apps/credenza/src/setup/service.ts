@@ -46,3 +46,8 @@ export async function runSetupAgain(): Promise<RunSetupAgainResult> {
   log('An admin asked to run setup again: schema migration queued');
   return { queued: true };
 }
+
+/** True once a migration run reached this version's last migration. One KVS read, no SQL. */
+export async function isSetupReady(): Promise<boolean> {
+  return (await readSetupRecord()).schemaVersion === LATEST_MIGRATION;
+}

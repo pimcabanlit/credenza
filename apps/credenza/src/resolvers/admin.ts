@@ -2,10 +2,13 @@
 // admins; each write checks Administer Jira again on the server.
 
 import { makeResolver } from '@forge/resolver';
+import { getBook, loadBook } from '../seed/service';
 import { getSetupStatus, runSetupAgain } from '../setup/service';
 import type { AdminPageResolvers } from '../shared/resolvers';
 
 export const adminHandler = makeResolver<AdminPageResolvers>({
   getStatus: getSetupStatus,
+  getBook: () => getBook({ withTableRows: true }),
   runSetupAgain,
+  loadBook,
 });

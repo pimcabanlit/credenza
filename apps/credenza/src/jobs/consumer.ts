@@ -5,6 +5,8 @@ import { InvocationError, InvocationErrorCode, type AsyncEvent } from '@forge/ev
 import { updateRunRecord } from '../setup/record';
 import { applyMigrations, schemaRunner, type RunnerLike } from '../setup/migrate';
 import { describeError, LATEST_MIGRATION, type SetupRecord } from '../setup/status';
+import { forgeSql } from '../db/forge-sql';
+import { runSeedChunk } from '../seed/chunk';
 import type { JobBody } from './queue';
 
 /**
@@ -42,6 +44,8 @@ export async function handler(event: AsyncEvent<JobBody>): Promise<InvocationErr
   switch (body.type) {
     case 'MIGRATE_SCHEMA':
       return migrateSchema(event, forgeDeps);
+    case 'SEED_CHUNK':
+      return runSeedChunk(event, body, { runner: forgeSql, now: forgeDeps.now, log: (line) => console.log(`[credenza-seed] ${line}`) });
     default:
       // A type this version does not know (pushed by a newer version just before a rollback, say).
       // Retrying would not help, so it is logged and dropped.
@@ -51,7 +55,8 @@ export async function handler(event: AsyncEvent<JobBody>): Promise<InvocationErr
 
 export async function migrateSchema(event: AsyncEvent<JobBody>, deps: MigrationDeps): Promise<InvocationError | void> {
   const retryCount = event.retryContext?.retryCount ?? 0;
-  deps.log(`Schema migration started (reason ${event.body.reason}, retry ${retryCount})`);
+  const reason = event.body.type === 'MIGRATE_SCHEMA' ? event.body.reason : 'unknown';
+  deps.log(`Schema migration started (reason ${reason}, retry ${retryCount})`);
   try {
     // Inside the try, so a KVS failure is retried like any other.
     await deps.updateRun({ startedAt: deps.now().toISOString() });

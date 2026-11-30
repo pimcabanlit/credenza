@@ -13,6 +13,8 @@ the workspace.
 - `src/shared/`: the contract between the resolvers and the pages.
 - `src/lifecycle.ts`, `src/jobs/`, `src/setup/`: the schema migration, from the trigger or a page to
   the queue and its consumer, and the setup record in Forge KVS.
+- `src/seed/`: "Load the synthetic book" on the admin page, its chunks on the queue (one cohort
+  quarter each, one at a time) and the progress both pages show.
 - `src/db/forge-sql.ts`: Forge SQL behind core's `SqlRunner`.
 - `src/atlassian/admin.ts`: the Administer Jira check every admin write makes, as the user.
 - `src/frontend/`: the UI Kit pages, `global-page.tsx` and `admin-page.tsx`.

@@ -109,7 +109,7 @@ npm run lint        # ESLint for every workspace: core's purity rules (no clock,
 npm run typecheck   # tsc, strict, for every workspace
 npm test            # Vitest for every workspace: core's schema (held to data-model.md's "Stored tables"), stored rows,
                     #   seed chunks and log, metrics, events, generator, drill-down and planted-story checks; the app's
-                    #   resolvers, setup rules, migration job, install trigger, admin check and manifest
+                    #   resolvers, setup rules, migration job, install trigger, admin check, the book's load and manifest
 npm run check       # lint, typecheck and test
 npm run summary     # generate the book and print the investigation for 2024 vs 2023
 CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration: the schema run
@@ -161,9 +161,15 @@ container. It uses no secrets and never deploys.
   resolvers call), `src/db/forge-sql.ts` (Forge SQL behind core's `SqlRunner`, and `SHOW TABLES`) and
   `src/atlassian/admin.ts` (the Administer Jira check, as the user). The UI Kit pages are
   `src/frontend/global-page.tsx` and `src/frontend/admin-page.tsx`, with `components/SetupStatus.tsx`,
-  `useSetupStatus.ts` (polls every 5 seconds while setup runs) and `setup-text.ts` (the words, pure).
+  `useSetupStatus.ts` (polls every 5 seconds while setup runs) and `setup-text.ts` (the words, pure),
+  and for the book `components/BookStatus.tsx`, `useBookStatus.ts` and `book-text.ts`. The synthetic
+  book: `src/seed/start.ts` ("Load the synthetic book": the checks, the run, one `SEED_CHUNK` event per
+  quarter), `src/seed/chunk.ts` (one event: core's `writeChunk`, the chunk's row, the run's end, the
+  retries), `src/seed/progress.ts` (the latest run as the pages show it), `src/seed/errors.ts` (a
+  failure in plain words) and `src/seed/service.ts` (what the resolvers call).
   `test/` holds its tests, `test/manifest.test.ts` among them (every handler exported, every resource
-  there, the consumer's queue and the scopes). It is a workspace of the root, so its dependencies
+  there, the consumer's queue and the scopes), and `test/seed.test.ts`, the load from the click to the
+  last chunk on `test/support/fake-seed-db.ts`, an in-memory stand-in for the seed's statements. It is a workspace of the root, so its dependencies
   install at the root. Deployed to the development environment and installed on Pim's dev site.
 - `docs/`: see Key documents.
 

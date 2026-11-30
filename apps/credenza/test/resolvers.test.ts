@@ -6,6 +6,11 @@ vi.mock('../src/setup/service', () => ({
   runSetupAgain: vi.fn(async () => ({ queued: true })),
 }));
 
+vi.mock('../src/seed/service', () => ({
+  getBook: vi.fn(async (options: { withTableRows: boolean }) => ({ state: 'DONE', withTableRows: options.withTableRows })),
+  loadBook: vi.fn(async () => ({ started: true })),
+}));
+
 const { adminHandler, handler } = await import('../src/index');
 
 // The manifest's resolver functions are `index.handler` and `index.adminHandler`; these call them
@@ -30,5 +35,15 @@ describe('resolvers', () => {
     await expect(handler({ call: { functionKey: 'runSetupAgain', payload: {} }, context: {} })).rejects.toThrow(
       "Resolver has no definition for 'runSetupAgain'.",
     );
+  });
+
+  it('reads the book on both pages, with the table counts on the admin page only', async () => {
+    expect(await handler({ call: { functionKey: 'getBook', payload: {} }, context: {} })).toEqual({ state: 'DONE', withTableRows: false });
+    expect(await adminHandler({ call: { functionKey: 'getBook', payload: {} }, context: {} })).toEqual({ state: 'DONE', withTableRows: true });
+  });
+
+  it('offers "Load the synthetic book" on the admin page only', async () => {
+    expect(await adminHandler({ call: { functionKey: 'loadBook', payload: {} }, context: {} })).toEqual({ started: true });
+    await expect(handler({ call: { functionKey: 'loadBook', payload: {} }, context: {} })).rejects.toThrow("Resolver has no definition for 'loadBook'.");
   });
 });

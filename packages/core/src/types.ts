@@ -158,7 +158,11 @@ export interface LoanSummary {
 /** A quantitative finding the investigation produced; shared by the Jira page, the agent and the connector. */
 export interface RiskFinding {
   findingId: string;
-  cohort: Cohort;
+  /** The cohort quarters compared: for example the four of 2024 against the four of 2023. */
+  targetCohorts: Cohort[];
+  baselineCohorts: Cohort[];
+  /** The data cut-off the figures were computed at. */
+  asOfPeriod: Period;
   segment: Partial<Record<SegmentDimension, string>>;
   metric: 'CDR' | 'PD12' | 'NPL' | 'RECOVERY_RATE' | 'ROLL_RATE';
   monthsOnBook: number | null;

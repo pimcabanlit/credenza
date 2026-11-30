@@ -2,9 +2,11 @@
  * Forge SQL schema, as ordered migrations.
  *
  * Forge SQL is MySQL-compatible (TiDB) and has no foreign keys, so the
- * relationships below are enforced in code. Each migration runs once; add new
- * ones at the end and never edit one that has shipped. In the Forge app these
- * are enqueued with `migrationRunner.enqueue(name, sql)` from `@forge/sql`.
+ * relationships below are enforced in code. JSON is stored as TEXT and parsed
+ * in code, because Forge warns that the JSON type may not be supported later.
+ * Each migration runs once; add new ones at the end and never edit one that has
+ * shipped. In the Forge app these are enqueued with
+ * `migrationRunner.enqueue(name, sql)` from `@forge/sql`.
  *
  * The app stores what the investigation reads, not the monthly tape: one
  * origination row and one outcome row per loan, CDR by cohort and segment,
@@ -112,17 +114,19 @@ export const MIGRATIONS: readonly Migration[] = [
     name: 'v006_create_risk_finding',
     sql: `CREATE TABLE IF NOT EXISTS risk_finding (
   finding_id VARCHAR(36) NOT NULL PRIMARY KEY,
-  cohort VARCHAR(6) NOT NULL,
-  segment_json JSON NOT NULL,
+  target_cohorts TEXT NOT NULL,
+  baseline_cohorts TEXT NOT NULL,
+  as_of_period CHAR(6) NOT NULL,
+  segment_json TEXT NOT NULL,
   metric VARCHAR(16) NOT NULL,
   months_on_book SMALLINT NULL,
   baseline DECIMAL(10,6) NOT NULL,
   current_value DECIMAL(10,6) NOT NULL,
   delta DECIMAL(10,6) NOT NULL,
   created_at DATETIME NOT NULL,
-  confluence_page_ids JSON NOT NULL,
-  jira_issue_keys JSON NOT NULL,
-  KEY idx_finding_cohort (cohort, created_at)
+  confluence_page_ids TEXT NOT NULL,
+  jira_issue_keys TEXT NOT NULL,
+  KEY idx_finding_created (created_at)
 )`,
   },
   {
@@ -139,6 +143,34 @@ export const MIGRATIONS: readonly Migration[] = [
   KEY idx_action_finding (finding_id)
 )`,
   },
+  {
+    name: 'v008_create_seed_run',
+    sql: `CREATE TABLE IF NOT EXISTS seed_run (
+  run_id VARCHAR(36) NOT NULL PRIMARY KEY,
+  seed INT UNSIGNED NOT NULL,
+  first_origination_period CHAR(6) NOT NULL,
+  last_origination_period CHAR(6) NOT NULL,
+  as_of_period CHAR(6) NOT NULL,
+  loans_per_month INT NOT NULL,
+  chunks_total SMALLINT NOT NULL,
+  status VARCHAR(10) NOT NULL,
+  started_at DATETIME NOT NULL,
+  finished_at DATETIME NULL,
+  KEY idx_seed_run_started (started_at)
+)`,
+  },
+  {
+    name: 'v009_create_seed_chunk',
+    sql: `CREATE TABLE IF NOT EXISTS seed_chunk (
+  run_id VARCHAR(36) NOT NULL,
+  cohort VARCHAR(6) NOT NULL,
+  status VARCHAR(10) NOT NULL,
+  loans INT NOT NULL,
+  error VARCHAR(512) NULL,
+  finished_at DATETIME NOT NULL,
+  PRIMARY KEY (run_id, cohort)
+)`,
+  },
 ];
 
 /** Tables a reseed empties: the book and everything built from it. Findings and actions are kept. */
@@ -150,5 +182,5 @@ export const DATA_TABLES = [
   'roll_rate_agg',
 ] as const;
 
-/** Every table the migrations create. */
-export const TABLES = [...DATA_TABLES, 'risk_finding', 'finding_action'] as const;
+/** Every table the migrations create. The seed run log is kept across reseeds, like the findings. */
+export const TABLES = [...DATA_TABLES, 'risk_finding', 'finding_action', 'seed_run', 'seed_chunk'] as const;

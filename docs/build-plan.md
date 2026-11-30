@@ -329,9 +329,10 @@ A first sketch, to be agreed with Pim before Phase 6:
 | 0:40–1:10 | Notice: the cohort curves in Jira, 2024 above 2023 from month 6 | Credenza inside Jira, on loan-level data in Forge SQL |
 | 1:10–2:00 | Locate: the drill-down steps to web channel, band C and stated income, each with its share of the change and its z-score | A deterministic engine, not a guess |
 | 2:00–2:40 | Explain: the loans were booked under UL-v3, its Confluence page raised the DTI cap and allowed stated income, and the CRX exception tickets; related work from Teamwork Graph | Context from Confluence, Jira and the graph |
-| 2:40–3:30 | Ask Rovo the same question: the agent answers with the engine's figures, proposes follow-ups, and saves its explanation, "Every number checked" | A Rovo agent with actions, checked in code |
-| 3:30–4:10 | Approve two follow-ups and reject one; the two Jira issues appear, created as the analyst | Human approval before any Jira write |
-| 4:10–4:30 | Close: what the analyst knew when they approved, and the end card | |
+| 2:40–3:00 | What questions can Credenza answer: the questions on one screen, each with where its answer comes from (which cohort defaults faster and since when; what drives it; which policy and exceptions explain it; what to do about it). Pim, Nov 30: the demo must include this scene | What the app is for, at a glance |
+| 3:00–3:40 | Ask Rovo the same question: the agent answers with the engine's figures, proposes follow-ups, and saves its explanation, "Every number checked" | A Rovo agent with actions, checked in code |
+| 3:40–4:15 | Approve two follow-ups and reject one; the two Jira issues appear, created as the analyst | Human approval before any Jira write |
+| 4:15–4:30 | Close: what the analyst knew when they approved, and the end card | |
 
 Rules for the video: no copyrighted music, no real lender, product or logo, synthetic data only,
 readable text at 1080p, captions on.

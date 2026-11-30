@@ -280,6 +280,7 @@ Only after the core demo works end to end, in this order:
 | Issue or page text tries to steer the agent | Actions validate their inputs on the server; writes always need a person's approval in the page |
 | A judge's site has no Jira project for follow-ups | The setup instructions say to create one; the admin step maps it, and until then the approve button says what is missing |
 | `asApp()` calls fail just after install (permissions arrive late) | The install trigger retries with back-off |
+| The planted story's third step, stated income, passes the lift test narrowly on the default seed (1.39 against 1.25; measured Nov 30). Another way of seeding the months tipped it to product=PERSONAL | Leave the generator's draws as they are. A change to the generator states the margin in its PR and runs the planted-story tests on three seeds; the thresholds are never loosened (REVIEW.md rule 2) |
 | Two submissions in the same week as Qorren | Small tasks, feature freeze on Dec 14, submit on Dec 20, stretch goals kept out of the critical path |
 | Judges see Credenza and Qorren as too alike | Different users, problems, data and engines; keep the descriptions and videos clearly distinct (requirements-map.md) |
 

@@ -48,10 +48,12 @@ npm run summary     # generate the book and print the investigation for 2024 vs 
 ## The demo story
 
 The generator books 1,500 loans a month from January 2022 to September 2025
-(67,500 loans, about 920,000 monthly rows) and runs each one month by month to
-an October 2025 cut-off. One thing changes along the way: underwriting policy
-UL-v3, effective April 2024, raised the debt-to-income cap for band C web
-applications from 40% to 50% and let them through on stated income.
+(67,500 loans, 918,690 monthly rows) and runs each one month by month to an
+October 2025 cut-off. Each origination month has its own random stream, so any
+month can be generated on its own and comes out the same as in the whole book.
+One thing changes along the way: underwriting policy UL-v3, effective April
+2024, raised the debt-to-income cap for band C web applications from 40% to 50%
+and let them through on stated income.
 
 No default rate is hard-coded for those loans. Their extra risk comes only
 from the mechanism every loan follows: a hazard multiplier for DTI above 40%
@@ -60,22 +62,23 @@ lowers cures. With the default seed, `npm run summary` shows:
 
 | | 2023 cohort | 2024 cohort |
 |---|---|---|
-| 12-month CDR, whole book | 7.13% | 7.83% |
-| Band C | 6.22% | 9.63% |
-| Web channel | 7.07% | 9.54% |
+| 12-month CDR, whole book | 6.21% | 7.88% |
+| Band C | 5.64% | 9.93% |
+| Web channel | 6.22% | 9.18% |
 
 and the drill-down finds the path on its own:
 
 ```
-channel=WEBI        7.07% -> 9.54%   explains 159% of the change
-riskBand=C          5.39% -> 13.63%  explains 102% of the change
-incomeVerified=NVRF 17.47% -> 27.50% explains 52% of the change
+channel=WEBI        6.22% -> 9.18%   explains 80% of the change
+riskBand=C          5.99% -> 14.81%  explains 87% of the change
+incomeVerified=NVRF 18.17% -> 27.75% explains 46% of the change
 ```
 
-Shares above 100% are expected: the other channels improved slightly, so the
-web channel explains more than the whole net change. The tests check that the
-same path comes out for other seeds too, so the story is not an accident of one
-random draw.
+Each step's share is of the change left at that step: band C explains 87% of
+the web channel's rise, and stated income 46% of band C web's. A share can go
+above 100% when the other segments move the other way. The tests check that
+the same path comes out for other seeds too, so the story is not an accident
+of one random draw.
 
 The drill-down only steps into a segment when it explains at least a quarter of
 the remaining change, more than its size alone would (lift of 1.25 or more),

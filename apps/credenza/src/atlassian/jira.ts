@@ -1,0 +1,148 @@
+// Jira, as the user: the projects an admin can create issues in, the sample tickets already there
+// (by label), and the tickets created 50 at a time. Scopes: read:jira-work (projects, the JQL
+// search) and write:jira-work (the bulk create).
+
+import { route } from '@forge/api';
+import { jiraCall, type Atlassian } from './client';
+
+export interface Project {
+  id: string;
+  key: string;
+  name: string;
+  /** The issue type the sample tickets are made as: Task when the project has it. */
+  issueTypeId: string | null;
+}
+
+export const PROJECT_KEY = /^[A-Z][A-Z0-9_]{1,30}$/;
+const ID = /^\d{1,20}$/;
+/** Jira's bulk create takes at most 50 issues a call. */
+export const BULK_MAX = 50;
+/** At most this many pages of 100 are read for the labels already there. */
+const MAX_SEARCH_PAGES = 20;
+
+interface IssueType {
+  id?: unknown;
+  name?: unknown;
+  subtask?: unknown;
+  hierarchyLevel?: unknown;
+}
+
+/** Task when the project has it, otherwise its first standard (not sub-task, not epic) type. */
+export function ticketType(types: readonly IssueType[]): string | null {
+  const standard = types.filter((t) => t.subtask !== true && (t.hierarchyLevel === undefined || t.hierarchyLevel === 0) && ID.test(String(t.id)));
+  return String((standard.find((t) => t.name === 'Task') ?? standard[0])?.id ?? '') || null;
+}
+
+function project(p: { id?: unknown; key?: unknown; name?: unknown; issueTypes?: IssueType[] }): Project | null {
+  const id = String(p.id ?? '');
+  const key = String(p.key ?? '');
+  return ID.test(id) && PROJECT_KEY.test(key) ? { id, key, name: String(p.name ?? key), issueTypeId: ticketType(p.issueTypes ?? []) } : null;
+}
+
+/** The projects the user can create issues in, by name; `truncated` when there are more than 50. */
+export async function listProjects(atl: Atlassian): Promise<{ projects: Project[]; truncated: boolean }> {
+  const query = new URLSearchParams({ action: 'create', expand: 'issueTypes', orderBy: 'name', maxResults: '50' });
+  const body = (await jiraCall(atl, route`/rest/api/3/project/search?${query}`)) as { values?: Array<Parameters<typeof project>[0]>; isLast?: unknown } | null;
+  return { projects: (body?.values ?? []).map(project).filter((p): p is Project => p !== null), truncated: body?.isLast === false };
+}
+
+/** One project by key, with its issue types, or null when the user can't see it. */
+export async function projectByKey(atl: Atlassian, key: string): Promise<Project | null> {
+  if (!PROJECT_KEY.test(key)) return null;
+  try {
+    const body = (await jiraCall(atl, route`/rest/api/3/project/${key}?${new URLSearchParams({ expand: 'issueTypes' })}`)) as Parameters<typeof project>[0] | null;
+    const found = body ? project(body) : null;
+    return found?.key === key ? found : null;
+  } catch (error) {
+    if ((error as { status?: unknown }).status === 404) return null;
+    throw error;
+  }
+}
+
+/**
+ * Every label on the project's issues that also carry `marker`: the exception numbers already made.
+ * Jira's index can lag a create by a few seconds, so the caller adds what it made itself.
+ */
+export async function labelsWith(atl: Atlassian, projectKey: string, marker: string): Promise<Set<string>> {
+  if (!PROJECT_KEY.test(projectKey)) throw new Error(`Not a project key: "${projectKey}"`);
+  if (!/^[a-z0-9-]{1,64}$/.test(marker)) throw new Error(`Not a label: "${marker}"`);
+  const labels = new Set<string>();
+  let nextPageToken: string | undefined;
+  for (let page = 0; page < MAX_SEARCH_PAGES; page += 1) {
+    const body = (await jiraCall(atl, route`/rest/api/3/search/jql`, 'POST', {
+      jql: `project = "${projectKey}" AND labels = "${marker}" ORDER BY key ASC`,
+      fields: ['labels'],
+      maxResults: 100,
+      ...(nextPageToken ? { nextPageToken } : {}),
+    })) as { issues?: Array<{ fields?: { labels?: unknown } }>; nextPageToken?: unknown; isLast?: unknown } | null;
+    for (const issue of body?.issues ?? []) {
+      const own = issue.fields?.labels;
+      if (Array.isArray(own)) for (const l of own) if (typeof l === 'string' && l !== marker) labels.add(l);
+    }
+    if (body?.isLast !== false || typeof body.nextPageToken !== 'string') return labels;
+    nextPageToken = body.nextPageToken;
+  }
+  throw new Error(`More than ${MAX_SEARCH_PAGES * 100} issues are labelled ${marker} in ${projectKey}`);
+}
+
+export interface NewTicket {
+  summary: string;
+  /** Paragraphs separated by a blank line. */
+  description: string;
+  labels: string[];
+}
+
+/** Atlassian Document Format: one paragraph per blank-line-separated block. */
+export function adf(text: string): unknown {
+  const blocks = text
+    .split(/\n{2,}/)
+    .map((b) => b.trim())
+    .filter((b) => b !== '');
+  return { type: 'doc', version: 1, content: blocks.map((b) => ({ type: 'paragraph', content: [{ type: 'text', text: b.slice(0, 30_000) }] })) };
+}
+
+export interface BulkResult {
+  /** The tickets Jira made, in the order sent: their index in `tickets` and their key. */
+  created: Array<{ index: number; key: string }>;
+  /** The first refusal, in Jira's words, when one or more were not made. */
+  failure: string | null;
+}
+
+/** Up to 50 tickets in one call. Jira makes what it can and says which ones it refused. */
+export async function createTickets(atl: Atlassian, projectId: string, issueTypeId: string, tickets: readonly NewTicket[]): Promise<BulkResult> {
+  if (!ID.test(projectId) || !ID.test(issueTypeId)) throw new Error('Not a project or issue type id');
+  if (tickets.length === 0) return { created: [], failure: null };
+  if (tickets.length > BULK_MAX) throw new Error(`At most ${BULK_MAX} tickets a call`);
+  const body = (await jiraCall(atl, route`/rest/api/3/issue/bulk`, 'POST', {
+    issueUpdates: tickets.map((t) => ({
+      fields: {
+        project: { id: projectId },
+        issuetype: { id: issueTypeId },
+        summary: t.summary.replace(/\s+/g, ' ').trim().slice(0, 255),
+        description: adf(t.description),
+        labels: t.labels,
+      },
+    })),
+  })) as {
+    issues?: Array<{ key?: unknown }>;
+    errors?: Array<{ failedElementNumber?: unknown; elementErrors?: { errorMessages?: unknown; errors?: unknown } }>;
+  } | null;
+  const failed = new Set((body?.errors ?? []).map((e) => Number(e.failedElementNumber)));
+  // Jira lists the issues it made in the order sent, leaving out the refused ones.
+  const made = (body?.issues ?? []).map((i) => String(i.key ?? ''));
+  const created: BulkResult['created'] = [];
+  let next = 0;
+  tickets.forEach((_, index) => {
+    if (failed.has(index)) return;
+    const key = made[next++];
+    if (key && /^[A-Z][A-Z0-9_]+-\d+$/.test(key)) created.push({ index, key });
+  });
+  const first = body?.errors?.[0]?.elementErrors;
+  const words = first
+    ? [
+        ...(Array.isArray(first.errorMessages) ? first.errorMessages.filter((m): m is string => typeof m === 'string') : []),
+        ...(first.errors && typeof first.errors === 'object' ? Object.entries(first.errors).map(([k, v]) => `${k}: ${String(v)}`) : []),
+      ].join(' ')
+    : '';
+  return { created, failure: failed.size > 0 ? words.slice(0, 300) || 'Jira did not say why.' : null };
+}

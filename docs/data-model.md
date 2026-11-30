@@ -36,7 +36,7 @@ Written at booking, never updated.
 | `channel` | WEBI (web), BRCH (branch), ADLR (dealer), TLSL (telesales) | EU template CMRL24 |
 | `region`, `customerType` | Philippine region; NEW or EXISTING | |
 | `policyVersion` | Underwriting policy in force; links to a Confluence page | Credenza |
-| `exceptionRef` | Approved exception above the DTI cap; links to a Jira issue | Credenza |
+| `exceptionRef` | Approved exception above the DTI cap, `CRX-` then the loan's quarter and sequence (`CRX-24Q2-0000153` for loan `C24Q20000153`), so no two loans share one; links to the Jira issue labelled with it | Credenza |
 
 The stored row adds `dti_band` (`<30%`, `30-40%`, `40-50%`, `50%+`), worked
 out from `dti` at booking, so SQL can group by it as the drill-down does.

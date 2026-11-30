@@ -155,9 +155,28 @@ action, and the finding stores the inputs that produced it.
   (`/rest/api/3/mypermissions`, `read:jira-work`), because a resolver can be
   called without the page. Confluence is an optional product of the same
   installation, so it shares the database.
-- **Human approval before writes.** Creating Jira issues is the only write
-  outside the app's own tables, and it always goes through an approved
-  `finding_action`.
+- **Human approval before writes.** A follow-up Jira issue always goes
+  through an approved `finding_action`. The only other write outside the
+  app's own tables is the sample content below, which a Jira admin confirms.
+- **Sample policy pages and tickets (D2).** On a demo site the Explain step
+  needs something to find, so Credenza admin has "Sample policy pages and
+  tickets". The admin picks a Confluence space (or leaves the pages out when
+  Confluence isn't connected) and a Jira project, reads what will be made,
+  and confirms. Credenza writes one page per policy version from the
+  generator's `POLICIES` (when it took effect, what it changed, the
+  debt-to-income caps by band and channel, the expected income verification),
+  titled `Underwriting policy UL-v3`, and one Task per exception booked under
+  the newest policy (339 on the default book), labelled with its exception
+  number and `credenza-sample`. Everything is created as the admin
+  (`asUser`), so Jira's and Confluence's own permissions apply. The page
+  calls the resolver a step at a time, the pages first, then 50 tickets a
+  step (Jira's bulk create), so no call nears the resolver's 25 seconds and a
+  stopped run picks up where it was. Nothing is made twice: a page is looked
+  up by its exact title (CQL), and Confluence refuses a second page with the
+  same title; a ticket by its label, and the exception numbers already made
+  are kept in Forge KVS, because Jira's search lags a create by seconds. The
+  pages aren't labelled, because a label needs a fifth scope; the title
+  carries the version.
 
 ## Open questions
 

@@ -1,55 +1,104 @@
-// The admin page (Jira settings > Apps > Credenza admin), shown to Jira admins only. Phase 2: setup,
-// and "Run setup again", which the resolver allows only for a Jira admin and at most once a minute.
+// The admin page (Jira settings > Apps > Credenza admin), shown to Jira admins only. Setup, with
+// "Run setup again", and the synthetic book, with "Load the synthetic book". Both writes are
+// checked on the server: Administer Jira, and at most one at a time.
 
 import React, { useState } from 'react';
 import ForgeReconciler, { Button, Heading, SectionMessage, Stack, Text } from '@forge/react';
 import { makeInvoke } from '@forge/bridge';
 import type { AdminPageResolvers } from '../shared/resolvers';
+import { BookStatus } from './components/BookStatus';
 import { SetupStatus } from './components/SetupStatus';
+import { useBookStatus } from './useBookStatus';
 import { useSetupStatus } from './useSetupStatus';
 
 const invoke = makeInvoke<AdminPageResolvers>();
 
-const App = () => {
-  const view = useSetupStatus();
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ appearance: 'information' | 'warning' | 'error'; text: string }>();
+type Note = { appearance: 'information' | 'warning' | 'error'; text: string };
 
-  const runAgain = () => {
-    setBusy(true);
-    setNote(undefined);
+function NoteMessage({ note }: { note?: Note }) {
+  if (!note) return null;
+  return (
+    <SectionMessage appearance={note.appearance}>
+      <Text>{note.text}</Text>
+    </SectionMessage>
+  );
+}
+
+const App = () => {
+  const setup = useSetupStatus();
+  const ready = setup.status?.state === 'READY';
+  const book = useBookStatus(ready);
+  const [busy, setBusy] = useState<'setup' | 'book'>();
+  const [setupNote, setSetupNote] = useState<Note>();
+  const [bookNote, setBookNote] = useState<Note>();
+
+  const runSetupAgain = () => {
+    setBusy('setup');
+    setSetupNote(undefined);
     invoke('runSetupAgain')
       .then((result) => {
-        setNote(
+        setSetupNote(
           result.queued
             ? { appearance: 'information', text: 'Setup is queued. This page updates when it finishes.' }
             : { appearance: 'warning', text: result.message ?? 'Setup was not queued.' },
         );
-        view.reload();
+        setup.reload();
       })
       .catch((error: unknown) => {
         console.error('Could not run setup again', error);
-        setNote({ appearance: 'error', text: 'Credenza could not queue setup. Reload the page and try again.' });
+        setSetupNote({ appearance: 'error', text: 'Credenza could not queue setup. Reload the page and try again.' });
       })
-      .finally(() => setBusy(false));
+      .finally(() => setBusy(undefined));
   };
 
+  const loadBook = () => {
+    setBusy('book');
+    setBookNote(undefined);
+    invoke('loadBook')
+      .then((result) => {
+        if (!result.started) setBookNote({ appearance: 'warning', text: result.message ?? 'The load did not start.' });
+        book.reload();
+      })
+      .catch((error: unknown) => {
+        console.error('Could not load the book', error);
+        setBookNote({ appearance: 'error', text: 'Credenza could not start the load. Reload the page and try again.' });
+      })
+      .finally(() => setBusy(undefined));
+  };
+
+  const loading = book.book?.state === 'LOADING';
   return (
     <Stack space="space.200">
       <Heading as="h1">Credenza admin</Heading>
+
       <Heading as="h2">Setup</Heading>
-      <SetupStatus view={view} audience="admin" />
+      <SetupStatus view={setup} audience="admin" />
       <Text>Running setup again is safe: it creates only the tables that are missing and changes no data.</Text>
       <Stack space="space.100" alignInline="start">
-        <Button onClick={runAgain} isDisabled={busy || view.status?.state === 'SETTING_UP'}>
+        <Button onClick={runSetupAgain} isDisabled={busy !== undefined || setup.status?.state === 'SETTING_UP'}>
           Run setup again
         </Button>
       </Stack>
-      {note ? (
-        <SectionMessage appearance={note.appearance}>
-          <Text>{note.text}</Text>
-        </SectionMessage>
-      ) : null}
+      <NoteMessage note={setupNote} />
+
+      <Heading as="h2">Synthetic book</Heading>
+      {ready ? (
+        <Stack space="space.200">
+          <BookStatus view={book} audience="admin" />
+          <Text>
+            Every loan is made up by Credenza&apos;s generator; none comes from a real lender. Loading again replaces the book quarter by
+            quarter and keeps findings and actions.
+          </Text>
+          <Stack space="space.100" alignInline="start">
+            <Button appearance="primary" onClick={loadBook} isDisabled={busy !== undefined || loading || !book.book}>
+              {book.book?.state === 'EMPTY' ? 'Load the synthetic book' : 'Load the synthetic book again'}
+            </Button>
+          </Stack>
+          <NoteMessage note={bookNote} />
+        </Stack>
+      ) : (
+        <Text>The book can be loaded once setup is complete.</Text>
+      )}
     </Stack>
   );
 };

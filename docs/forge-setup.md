@@ -241,6 +241,10 @@ allowance is shared with Qorren, which is in the same Developer Space.
 - [ ] The first data deploy: `sql`, the install and upgrade trigger and the jobs queue together, built
       in Phase 2, task 4. It adds `storage:app` and `read:jira-work`, so it is a major version that
       needs `forge install --upgrade` on each site (step 7); waits for Pim's go-ahead
+- [ ] Load the synthetic book on one-atlas-cfcv from the admin page (Phase 2, task 6) and write down
+      the row counts, how long it took (`forge logs` has each chunk's time) and that day's SQL usage
+      from the developer console. On a local TiDB the app's load path takes about 7 seconds for the
+      15 chunks; Forge adds a network round trip to each of about 40 statements a chunk
 - [ ] Rovo agent and actions, tried on the demo site
 - [ ] Fresh-install test on a clean site (qorren-dev, or a new one)
 - [ ] Production deploy and the sharing link (needs Pim's go-ahead)

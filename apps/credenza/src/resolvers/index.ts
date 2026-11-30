@@ -1,6 +1,7 @@
 // The global page's resolver (Apps > Credenza): read-only.
 
 import { makeResolver } from '@forge/resolver';
+import { getBook } from '../seed/service';
 import { getSetupStatus } from '../setup/service';
 import type { GlobalPageResolvers } from '../shared/resolvers';
 
@@ -11,4 +12,5 @@ export const handler = makeResolver<GlobalPageResolvers>({
     const { state, tablesReady, tablesTotal } = await getSetupStatus();
     return { state, tablesReady, tablesTotal };
   },
+  getBook: () => getBook({ withTableRows: false }),
 });

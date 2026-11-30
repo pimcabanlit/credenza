@@ -83,6 +83,17 @@ action, and the finding stores the inputs that produced it.
   `seed_run` records each load with its generator settings, and `seed_chunk`
   one row per chunk, which a retry replaces; the run ends DONE only once every
   chunk is DONE, so the page can tell a finished load from a failed one.
+  A Jira admin starts a load from the admin page ("Load the synthetic book",
+  Administer Jira checked on the server, refused while a run younger than 20
+  minutes is RUNNING). The resolver writes the run and pushes one `SEED_CHUNK`
+  event per quarter to `credenza-jobs`, with concurrency key `credenza-seed`
+  and limit 1, so chunks run one at a time. Each event writes only if its run
+  is still the latest and RUNNING, so an older run's late retry can't write
+  over a newer book. A chunk that throws is retried twice after 30 seconds,
+  then it and the run are FAILED with a plain reason (the raw error goes to the
+  logs only) and the quarters still waiting skip. A Forge SQL timeout can
+  leave its statement running; the retry's deletes and the primary keys make
+  that safe. Both pages poll every 5 seconds while a load runs.
   `loansPerMonth` can be lowered if storage or time is tight.
 - **Setup on install, from a queue.** A resolver has 25 seconds and Forge SQL
   allows 25 DDL statements a minute, so the install and upgrade trigger only

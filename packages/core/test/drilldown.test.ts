@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { cdrChangeBySegment, drillDown, rankDrivers, segmentCdr, twoProportionZ } from '../src/analysis/drilldown';
+import {
+  bucketLoans,
+  cdrChangeBySegment,
+  decomposeChange,
+  drillDown,
+  drillDownFrom,
+  memorySource,
+  NoObservedLoansError,
+  rankDrivers,
+  segmentCdr,
+  twoProportionZ,
+  type BucketSource,
+} from '../src/analysis/drilldown';
+import { parseBuckets } from '../src/sql/queries';
 import { buildCohortAggregates } from '../src/analysis/aggregates';
 import { dtiBand, matchesFilter } from '../src/analysis/segments';
 import { DEFAULT_CONFIG } from '../src/generator/config';
@@ -66,7 +79,36 @@ describe('cdrChangeBySegment', () => {
   });
 
   it('throws when a group has no loans observed that long', () => {
-    expect(() => cdrChangeBySegment(year(main, 2025), year(main, 2023), 'riskBand', 12, asOf)).toThrow();
+    expect(() => cdrChangeBySegment(year(main, 2025), year(main, 2023), 'riskBand', 12, asOf)).toThrow(NoObservedLoansError);
+  });
+
+  it('gives the same result from counts as a database returns them (strings, any row order)', () => {
+    const asRows = (loans: LoanSummary[]) =>
+      [...bucketLoans(loans, 'channel', 12, asOf)]
+        .map(([segment, c]) => ({ segment, loans: String(c.loans), exposure: c.exposure.toFixed(2), defaults: String(c.defaults), defaulted: c.defaulted.toFixed(2) }))
+        .reverse();
+    const fromRows = decomposeChange(parseBuckets(asRows(year(main, 2024))), parseBuckets(asRows(year(main, 2023))), 'channel', 12);
+    expect(fromRows).toEqual(cdrChangeBySegment(year(main, 2024), year(main, 2023), 'channel', 12, asOf));
+  });
+});
+
+describe('drillDownFrom', () => {
+  it('stops with no steps when a group has no loans observed that long', async () => {
+    expect(await drillDown(year(main, 2025), year(main, 2023), 12, asOf)).toEqual([]);
+  });
+
+  it('passes on any other failure instead of returning a shorter path', async () => {
+    const memory = memorySource(year(main, 2024), year(main, 2023), 12, asOf);
+    let calls = 0;
+    const failing: BucketSource = {
+      buckets(side, dimension, filter) {
+        calls += 1;
+        if (Object.keys(filter).length > 0) throw new Error('query timed out');
+        return memory.buckets(side, dimension, filter);
+      },
+    };
+    await expect(drillDownFrom(failing, 12)).rejects.toThrow('query timed out');
+    expect(calls).toBeGreaterThan(0);
   });
 });
 
@@ -82,9 +124,9 @@ describe('planted story: UL-v3 relaxed band C web lending in April 2024', () => 
     expect(['riskBand=C', 'channel=WEBI']).toContain(`${top.dimension}=${top.segment}`);
   });
 
-  it.each([DEFAULT_CONFIG.seed, 1, 2])('drills down to band C, web, stated income (seed %i)', (seed) => {
+  it.each([DEFAULT_CONFIG.seed, 1, 2])('drills down to band C, web, stated income (seed %i)', async (seed) => {
     const loans = seed === DEFAULT_CONFIG.seed ? main : book(seed);
-    const steps = drillDown(year(loans, 2024), year(loans, 2023), 12, asOf);
+    const steps = await drillDown(year(loans, 2024), year(loans, 2023), 12, asOf);
     const path = steps.map((s) => `${s.driver.dimension}=${s.driver.segment}`);
     expect(new Set(path)).toEqual(new Set(['riskBand=C', 'channel=WEBI', 'incomeVerified=NVRF']));
     expect(steps.at(-1)!.filter).toEqual({ riskBand: 'C', channel: 'WEBI', incomeVerified: 'NVRF' });
@@ -94,12 +136,12 @@ describe('planted story: UL-v3 relaxed band C web lending in April 2024', () => 
     }
   });
 
-  it('finds nothing to drill into when the two groups behave the same', () => {
-    expect(drillDown(year(main, 2022), year(main, 2022), 12, asOf)).toEqual([]);
+  it('finds nothing to drill into when the two groups behave the same', async () => {
+    expect(await drillDown(year(main, 2022), year(main, 2022), 12, asOf)).toEqual([]);
   });
 
-  it('never drills by policy version or any protected attribute', () => {
-    const steps = drillDown(year(main, 2024), year(main, 2023), 12, asOf, { depth: 8, minShare: 0, minZ: -Infinity, minLift: 0 });
+  it('never drills by policy version or any protected attribute', async () => {
+    const steps = await drillDown(year(main, 2024), year(main, 2023), 12, asOf, { depth: 8, minShare: 0, minZ: -Infinity, minLift: 0 });
     expect(steps.map((s) => s.driver.dimension)).not.toContain('policyVersion');
     expect(SEGMENT_DIMENSIONS).not.toContain('age' as never);
     expect(SEGMENT_DIMENSIONS).not.toContain('gender' as never);

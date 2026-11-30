@@ -1,13 +1,24 @@
 # Data model
 
-Credenza stores a loan book the way the public loan-level datasets do: a
-static **origination** record per loan, a **monthly performance** row per loan
-per month, and **events** derived from the change between one month and the
-next. Types are in [`packages/core/src/types.ts`](../packages/core/src/types.ts)
-and the Forge SQL tables in
-[`packages/core/src/sql/schema.ts`](../packages/core/src/sql/schema.ts).
+Credenza works from a loan book laid out the way the public loan-level datasets
+are: a static **origination** record per loan, a **monthly performance** row per
+loan per month, and **events** derived from the change between one month and
+the next. That layout is the data contract: the generator produces it, and a
+lender's own data would follow it. Types are in
+[`packages/core/src/types.ts`](../packages/core/src/types.ts).
 
-## Origination (`loan_origination`)
+Forge SQL does not store the monthly rows or the events. The full book has
+about 920,000 monthly rows, which with the events measured 134.5 MiB on TiDB, over a
+development install's 128 MiB (see [forge-setup.md](forge-setup.md)). Instead
+the seed folds each loan's months into **one outcome row**, and the book's
+months into **totals by cohort and month**. Those are all the investigation
+reads. The tables are in
+[`packages/core/src/sql/schema.ts`](../packages/core/src/sql/schema.ts) and
+their rows are built in [`packages/core/src/sql/rows.ts`](../packages/core/src/sql/rows.ts).
+
+## The loan book (the data contract)
+
+### Origination (`loan_origination`, stored)
 
 Written at booking, never updated.
 
@@ -27,10 +38,14 @@ Written at booking, never updated.
 | `policyVersion` | Underwriting policy in force; links to a Confluence page | Credenza |
 | `exceptionRef` | Approved exception above the DTI cap; links to a Jira issue | Credenza |
 
-## Monthly performance (`loan_performance_month`)
+The stored row adds `dti_band` (`<30%`, `30-40%`, `40-50%`, `50%+`), worked
+out from `dti` at booking, so SQL can group by it as the drill-down does.
+
+### Monthly performance (not stored)
 
 One row per loan per month, keyed by `(loanId, period)`, from the first payment
-month until the loan leaves the book or the data ends.
+month until the loan leaves the book or the data ends. The seed folds these
+into `loan_outcome`, `portfolio_month_agg` and `roll_rate_agg`.
 
 | Field | Meaning | Modelled on |
 |---|---|---|
@@ -43,51 +58,155 @@ month until the loan leaves the book or the data ends.
 | `removalPrincipal`, `saleProceeds` | Principal removed; debt sale price | Freddie Mac Zero Balance Removal UPB, Net Sales Proceeds |
 | `recoveredAmount`, `recoveryStage` | Post-default cash; COLLECTION, RECOVERY, WRITE_OFF | Bondora recoveries, `recovery_stage` |
 
-## Events (`loan_event`)
+### Events (not stored)
 
 Derived, never entered by hand
 ([`generator/events.ts`](../packages/core/src/generator/events.ts)):
 ORIGINATED, BECAME_DELINQUENT, ROLLED, CURED, RESTRUCTURED, DEFAULTED,
 PREPAID, MATURED, CHARGED_OFF, RECOVERY_RECEIVED, DEBT_SOLD. A real lender
-would derive them the same way from its monthly tape.
+would derive them the same way from its monthly tape. The stored tables keep
+what the metrics need from them: the default month and exposure, the exit and
+its month (`loan_outcome`), defaults and recoveries by month
+(`portfolio_month_agg`), and delinquency moves (`roll_rate_agg`).
 
-## Investigation tables
+## Stored tables
 
-- `cohort_default_agg`: CDR by cohort, dimension, segment and months on book
-  (3, 6, 9, 12, 18, 24), precomputed after each load so the Jira page reads
-  curves without scanning a million rows (Forge SQL limits SELECTs to 5 s).
-- `risk_finding`: a quantitative finding (cohort, segment, metric, baseline,
-  current) with the Confluence pages and Jira issues that explain it.
-- `finding_action`: a proposed follow-up. Status goes PROPOSED, then APPROVED
-  or REJECTED by a person; only an APPROVED action becomes a Jira issue
-  (CREATED, with its key).
+Forge SQL has no foreign keys. Every table below keys its rows to a loan or a
+cohort, and the seed writes them from the same generated loans, so they stay in
+step; `finding_action.finding_id` is checked in code before an action is
+written. A reseed empties the first five tables (`DATA_TABLES`) and keeps the
+findings and actions.
 
-Forge SQL has no foreign keys, so `finding_action.finding_id` and the loan keys
-are enforced in code.
+### `loan_origination`
+
+One row per loan, as above. Primary key `loan_id`; index on `cohort`.
+
+### `loan_outcome`
+
+One row per loan: what had happened to it by the data cut-off. Primary key
+`loan_id`; index on `(cohort, observed_months)`.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `loan_id` | VARCHAR(16) | The loan (`loan_origination.loan_id`) |
+| `cohort` | VARCHAR(6) | Origination quarter, as in `loan_origination` |
+| `observed_months` | SMALLINT | Months from the first payment month to the cut-off, inclusive: how long the loan can be followed, the CDR's censoring rule |
+| `last_observed_period` | CHAR(6) | Last month with a performance row |
+| `default_period` | CHAR(6), null | Month the loan first went to DFLT; null if it never did |
+| `default_loan_age` | SMALLINT, null | Loan age in that month |
+| `ead` | DECIMAL(14,2) | Exposure at default: principal outstanding in the default month; 0 if no default |
+| `recovered_12m` | DECIMAL(14,2) | Cash recovered (collections plus debt-sale proceeds) in the 12 months after default |
+| `recovery_window_complete` | TINYINT | 1 when the cut-off is at least 12 months after the default, so `recovered_12m` is final |
+| `terminal_code` | VARCHAR(12), null | How the loan left the book: PREPAID, MATURED, CHARGED_OFF, SOLD |
+| `terminal_period` | CHAR(6), null | The month it left |
+
+### `cohort_default_agg`
+
+CDR by cohort, dimension, segment and months on book (3, 6, 9, 12, 18, 24),
+built after each load so the Jira page reads curves without scanning the loan
+tables (Forge SQL limits a SELECT to 5 s). Dimension `all`, segment `all` is the
+whole cohort. Primary key `(cohort, dimension, segment, months_on_book)`.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `cohort` | VARCHAR(6) | Origination quarter |
+| `dimension` | VARCHAR(16) | `all`, or one of riskBand, channel, product, policyVersion, incomeVerified, dtiBand |
+| `segment` | VARCHAR(32) | The segment's value, or `all` |
+| `months_on_book` | SMALLINT | *m* |
+| `loans` | INT | Loans observed for at least *m* months |
+| `exposure` | DECIMAL(16,2) | Their original principal |
+| `defaults` | INT | Those that defaulted at or before loan age *m* |
+| `defaulted_exposure` | DECIMAL(16,2) | Their original principal |
+| `cdr` | DECIMAL(8,6) | `defaulted_exposure / exposure` |
+
+### `portfolio_month_agg`
+
+Totals for one cohort in one reporting month; sum over cohorts for the whole
+book. Primary key `(cohort, period)`.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `cohort` | VARCHAR(6) | Origination quarter |
+| `period` | CHAR(6) | Reporting month |
+| `loans_outstanding` | INT | Loans with principal still on the book at month end |
+| `outstanding_principal` | DECIMAL(16,2) | Their principal |
+| `dpd30_principal` | DECIMAL(16,2) | Principal 30 to 59 days past due (bucket 1) |
+| `dpd60_principal` | DECIMAL(16,2) | Principal 60 to 89 days past due (bucket 2) |
+| `non_performing_principal` | DECIMAL(16,2) | Principal 90+ days past due or defaulted |
+| `new_defaults` | INT | Loans that defaulted this month |
+| `new_default_ead` | DECIMAL(16,2) | Their exposure at default |
+| `recovered` | DECIMAL(16,2) | Cash recovered after default this month (collections plus debt-sale proceeds) |
+
+### `roll_rate_agg`
+
+Delinquency flows into one month for one cohort: for each bucket a loan was in
+last month, the principal that moved to each state this month. Loans already
+defaulted, paid off or 90+ days past due last month are left out, as in
+`rollRates`. A starting bucket with no principal has no row. Primary key
+`(cohort, period, from_bucket)`.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `cohort` | VARCHAR(6) | Origination quarter |
+| `period` | CHAR(6) | The month the loans moved into |
+| `from_bucket` | TINYINT | Last month's bucket: 0 current, 1 = 30-59, 2 = 60-89 days past due |
+| `exposure` | DECIMAL(16,2) | Last month's principal in that bucket |
+| `to_current` | DECIMAL(16,2) | Of it, principal current this month |
+| `to_dpd30` | DECIMAL(16,2) | 30 to 59 days past due this month |
+| `to_dpd60` | DECIMAL(16,2) | 60 to 89 days past due this month |
+| `to_default` | DECIMAL(16,2) | Defaulted this month |
+| `to_paid_off` | DECIMAL(16,2) | Prepaid or matured this month |
+
+### `risk_finding`
+
+A quantitative finding (cohort, segment, metric, baseline, current) with the
+Confluence pages and Jira issues that explain it. Primary key `finding_id`.
+
+### `finding_action`
+
+A proposed follow-up. Status goes PROPOSED, then APPROVED or REJECTED by a
+person; only an APPROVED action becomes a Jira issue (CREATED, with its key).
+Primary key `action_id`; index on `finding_id`.
 
 ## Metrics
 
-All in [`packages/core/src/metrics`](../packages/core/src/metrics).
+All in [`packages/core/src/metrics`](../packages/core/src/metrics), worked out
+in memory from the loan book. The last part of each item says where the stored
+tables give the same figure; the tests check that both agree
+(`test/rows.test.ts`, and `test/integration/drilldown.test.ts` on the full book
+in TiDB).
 
 - **Default**: 90+ days past due or unlikely to pay (EBA definition, simplified).
 - **CDR at month *m*** (`cdrAt`): original principal of loans that defaulted at
   or before loan age *m*, over original principal of loans observed for at
   least *m* months. Loans too young are left out, not counted as survivors.
-  Count weighting is available.
+  Count weighting is available. Stored: `cohort_default_agg` for the precomputed
+  months; any *m* from `loan_origination` joined to `loan_outcome`
+  (`observed_months`, `default_loan_age`).
 - **Observed PD12** (`observedPd12`): loans performing at the start of a month
   that default in the next 12 months, over loans performing then, by risk band.
   Compare with `pdAtOrigination` to see whether the scorecard still holds.
+  Stored: `loan_origination.first_payment_period` with `loan_outcome`'s
+  `default_period` and `terminal_period`.
 - **NPL ratio** (`nplRatio`): principal 90+ DPD or defaulted over principal
-  outstanding, for one month.
+  outstanding, for one month. Stored: `portfolio_month_agg`,
+  `non_performing_principal / outstanding_principal` summed over cohorts.
 - **EAD** (`exposureAtDefault`): principal outstanding in the default month.
+  Stored: `loan_outcome.ead` by `default_period`, or `portfolio_month_agg.new_default_ead`.
 - **Recovery rate and LGD** (`recoveryRate`): cash recovered (collections plus
   debt-sale proceeds) in a fixed window after default, over EAD; LGD is 1 minus
-  that. Only defaults with the whole window observed count.
+  that. Only defaults with the whole window observed count. Stored: the 12-month
+  window only, `loan_outcome.recovered_12m / ead` where
+  `recovery_window_complete = 1`; other windows need the monthly rows.
 - **Roll rates** (`rollRates`): balance-weighted share of each delinquency
-  bucket that moved to each state the next month.
-- **Change decomposition** (`cdrChangeBySegment`): for segment *s* with weights
-  *w* (share of exposure) and rates *r*, target *T* and baseline *B*:
-  rate effect = *wB(s)* × (*rT(s)* − *rB(s)*), mix effect =
-  (*wT(s)* − *wB(s)*) × (*rT(s)* − overall *rT*). They sum exactly to the change
-  in overall CDR. Subtracting the overall rate means growing a riskier-than-
-  average segment adds to the change and growing a safer one reduces it.
+  bucket that moved to each state the next month. Stored: `roll_rate_agg`, each
+  `to_*` over `exposure`, summed over the cohorts wanted.
+- **Change decomposition** (`cdrChangeBySegment`, or `decomposeChange` from
+  grouped counts): for segment *s* with weights *w* (share of exposure) and
+  rates *r*, target *T* and baseline *B*: rate effect = *wB(s)* × (*rT(s)* −
+  *rB(s)*), mix effect = (*wT(s)* − *wB(s)*) × (*rT(s)* − overall *rT*). They sum
+  exactly to the change in overall CDR. Subtracting the overall rate means
+  growing a riskier-than-average segment adds to the change and growing a safer
+  one reduces it. Stored: the drill-down's counts come from `bucketQuery`
+  (`packages/core/src/sql/queries.ts`), a GROUP BY over `loan_origination`
+  joined to `loan_outcome`, and give the same path and figures as in memory.

@@ -183,6 +183,10 @@ one that adds a scope is a major version and needs `forge install --upgrade` on 
 | 2026-11-30 | CI on PR #5 | Both jobs green; the TiDB job created the six tables of the schema and dropped them |
 | 2026-11-30 | The integration tests against a local TiDB v8.5.0 in a cloud session (`CREDENZA_TIDB_URL=... npm test`) | 5 tests pass |
 | 2026-11-30 | `forge whoami` and `forge lint` in a cloud session (CLI 15.1.0) | Signed in; no issues |
+| 2026-11-30 | Storage of the first design: the full default book (67,500 loans) loaded into a local TiDB v8.5.0 in a cloud session, 400 rows per `INSERT`, then `ANALYZE TABLE` and `information_schema.tables` | Origination 67,500 rows (7.2 MiB with indexes), monthly performance 917,103 (113.7 MiB), events 162,553 (13.6 MiB): **134.5 MiB**, before the aggregates, over a development install's 128 MiB. 2,869 statements, 37 s of insert time |
+| 2026-11-30 | The same for the smaller tables (Phase 2, task 2), measured the same way | `loan_origination` 67,500 rows (4.25 + 1.29 MiB of indexes), `loan_outcome` 67,500 (3.73 + 1.80), `cohort_default_agg` 1,583 (0.14), `roll_rate_agg` 1,014 (0.09), `portfolio_month_agg` 360 (0.03): **11.3 MiB** in all, about 9% of a development install. 346 statements, 5.8 s of insert time. TiDB's estimate from row sizes, not a disk measurement; the developer console gives Forge's own figure after the first load |
+| 2026-11-30 | The drill-down from the database on that book (`test/integration/drilldown.test.ts`) | The same path and figures as the in-memory engine for 2024 against 2023 and 2023 against 2022. Each grouped query took 50 to 200 ms run alone; the 44 queries of one drill-down took about 7 s of query time together, against Forge SQL's 62.5 s a minute |
+| 2026-11-30 | Memory to generate one cohort quarter and build its rows (`node --expose-gc`, `process.memoryUsage()`) | 4,500 loans and up to 81,000 monthly rows: about 35 to 60 MiB of heap, against the function's 256 MB |
 
 ## Lessons learned
 
@@ -216,7 +220,8 @@ allowance is shared with Qorren, which is in the same Developer Space.
 - [x] Strict TypeScript and root workspaces, deployed from hoisted dependencies (PR #4, version 2.2.0)
 - [x] CI for lint, type check, tests and the TiDB integration tests (never deploys): PR #5
 - [ ] Check usage and billing in the developer console before the book is loaded; the full synthetic
-      book is about 920,000 monthly rows, so lower `loansPerMonth` if the free allowance is tight
+      book stores about 11 MiB in about 350 statements, so lower `loansPerMonth` if the free allowance
+      is tight
 - [ ] The first data deploy: `sql`, the install and upgrade trigger and the seed queue together.
       Adding `sql` is expected to add the `storage:app` scope, which makes it a major version that
       needs `forge install --upgrade` on each site

@@ -5,6 +5,11 @@
  * relationships below are enforced in code. Each migration runs once; add new
  * ones at the end and never edit one that has shipped. In the Forge app these
  * are enqueued with `migrationRunner.enqueue(name, sql)` from `@forge/sql`.
+ *
+ * The app stores what the investigation reads, not the monthly tape: one
+ * origination row and one outcome row per loan, CDR by cohort and segment,
+ * and portfolio totals and roll-rate flows by cohort and month. The tape
+ * layout is in docs/data-model.md, for lenders who bring their own data.
  */
 export interface Migration {
   name: string;
@@ -28,6 +33,7 @@ export const MIGRATIONS: readonly Migration[] = [
   pd_at_origination DECIMAL(6,4) NOT NULL,
   credit_score SMALLINT NOT NULL,
   dti DECIMAL(5,2) NOT NULL,
+  dti_band VARCHAR(8) NOT NULL,
   monthly_income DECIMAL(12,2) NOT NULL,
   income_verified CHAR(4) NOT NULL,
   employment_status VARCHAR(16) NOT NULL,
@@ -36,47 +42,28 @@ export const MIGRATIONS: readonly Migration[] = [
   customer_type VARCHAR(10) NOT NULL,
   policy_version VARCHAR(16) NOT NULL,
   exception_ref VARCHAR(32) NULL,
-  KEY idx_origination_cohort (cohort),
-  KEY idx_origination_segment (risk_band, channel, policy_version)
+  KEY idx_origination_cohort (cohort)
 )`,
   },
   {
-    name: 'v002_create_loan_performance_month',
-    sql: `CREATE TABLE IF NOT EXISTS loan_performance_month (
-  loan_id VARCHAR(16) NOT NULL,
-  period CHAR(6) NOT NULL,
-  loan_age SMALLINT NOT NULL,
-  current_principal DECIMAL(14,2) NOT NULL,
-  scheduled_payment DECIMAL(14,2) NOT NULL,
-  amount_paid DECIMAL(14,2) NOT NULL,
-  days_past_due SMALLINT NOT NULL,
-  dpd_bucket TINYINT NOT NULL,
-  arrears_balance DECIMAL(14,2) NOT NULL,
-  account_status CHAR(4) NOT NULL,
-  default_reason CHAR(4) NULL,
-  zero_balance_code VARCHAR(12) NULL,
-  removal_principal DECIMAL(14,2) NULL,
-  sale_proceeds DECIMAL(14,2) NULL,
-  recovered_amount DECIMAL(14,2) NOT NULL DEFAULT 0,
-  recovery_stage VARCHAR(12) NULL,
-  PRIMARY KEY (loan_id, period),
-  KEY idx_performance_period (period, account_status)
+    name: 'v002_create_loan_outcome',
+    sql: `CREATE TABLE IF NOT EXISTS loan_outcome (
+  loan_id VARCHAR(16) NOT NULL PRIMARY KEY,
+  cohort VARCHAR(6) NOT NULL,
+  observed_months SMALLINT NOT NULL,
+  last_observed_period CHAR(6) NOT NULL,
+  default_period CHAR(6) NULL,
+  default_loan_age SMALLINT NULL,
+  ead DECIMAL(14,2) NOT NULL,
+  recovered_12m DECIMAL(14,2) NOT NULL,
+  recovery_window_complete TINYINT NOT NULL,
+  terminal_code VARCHAR(12) NULL,
+  terminal_period CHAR(6) NULL,
+  KEY idx_outcome_cohort (cohort, observed_months)
 )`,
   },
   {
-    name: 'v003_create_loan_event',
-    sql: `CREATE TABLE IF NOT EXISTS loan_event (
-  loan_id VARCHAR(16) NOT NULL,
-  period CHAR(6) NOT NULL,
-  event_type VARCHAR(20) NOT NULL,
-  amount DECIMAL(14,2) NOT NULL,
-  default_reason CHAR(4) NULL,
-  PRIMARY KEY (loan_id, period, event_type),
-  KEY idx_event_type_period (event_type, period)
-)`,
-  },
-  {
-    name: 'v004_create_cohort_default_agg',
+    name: 'v003_create_cohort_default_agg',
     sql: `CREATE TABLE IF NOT EXISTS cohort_default_agg (
   cohort VARCHAR(6) NOT NULL,
   dimension VARCHAR(16) NOT NULL,
@@ -91,7 +78,38 @@ export const MIGRATIONS: readonly Migration[] = [
 )`,
   },
   {
-    name: 'v005_create_risk_finding',
+    name: 'v004_create_portfolio_month_agg',
+    sql: `CREATE TABLE IF NOT EXISTS portfolio_month_agg (
+  cohort VARCHAR(6) NOT NULL,
+  period CHAR(6) NOT NULL,
+  loans_outstanding INT NOT NULL,
+  outstanding_principal DECIMAL(16,2) NOT NULL,
+  dpd30_principal DECIMAL(16,2) NOT NULL,
+  dpd60_principal DECIMAL(16,2) NOT NULL,
+  non_performing_principal DECIMAL(16,2) NOT NULL,
+  new_defaults INT NOT NULL,
+  new_default_ead DECIMAL(16,2) NOT NULL,
+  recovered DECIMAL(16,2) NOT NULL,
+  PRIMARY KEY (cohort, period)
+)`,
+  },
+  {
+    name: 'v005_create_roll_rate_agg',
+    sql: `CREATE TABLE IF NOT EXISTS roll_rate_agg (
+  cohort VARCHAR(6) NOT NULL,
+  period CHAR(6) NOT NULL,
+  from_bucket TINYINT NOT NULL,
+  exposure DECIMAL(16,2) NOT NULL,
+  to_current DECIMAL(16,2) NOT NULL,
+  to_dpd30 DECIMAL(16,2) NOT NULL,
+  to_dpd60 DECIMAL(16,2) NOT NULL,
+  to_default DECIMAL(16,2) NOT NULL,
+  to_paid_off DECIMAL(16,2) NOT NULL,
+  PRIMARY KEY (cohort, period, from_bucket)
+)`,
+  },
+  {
+    name: 'v006_create_risk_finding',
     sql: `CREATE TABLE IF NOT EXISTS risk_finding (
   finding_id VARCHAR(36) NOT NULL PRIMARY KEY,
   cohort VARCHAR(6) NOT NULL,
@@ -108,7 +126,7 @@ export const MIGRATIONS: readonly Migration[] = [
 )`,
   },
   {
-    name: 'v006_create_finding_action',
+    name: 'v007_create_finding_action',
     sql: `CREATE TABLE IF NOT EXISTS finding_action (
   action_id VARCHAR(36) NOT NULL PRIMARY KEY,
   finding_id VARCHAR(36) NOT NULL,
@@ -123,12 +141,14 @@ export const MIGRATIONS: readonly Migration[] = [
   },
 ];
 
-/** Table names, in the order a reset should truncate them. */
-export const TABLES = [
-  'finding_action',
-  'risk_finding',
-  'cohort_default_agg',
-  'loan_event',
-  'loan_performance_month',
+/** Tables a reseed empties: the book and everything built from it. Findings and actions are kept. */
+export const DATA_TABLES = [
   'loan_origination',
+  'loan_outcome',
+  'cohort_default_agg',
+  'portfolio_month_agg',
+  'roll_rate_agg',
 ] as const;
+
+/** Every table the migrations create. */
+export const TABLES = [...DATA_TABLES, 'risk_finding', 'finding_action'] as const;

@@ -1,0 +1,133 @@
+/**
+ * Read queries over the tables in `schema.ts`, as statements with bound
+ * parameters. This file has no database import: the Forge app runs a
+ * statement with `sql.prepare(query).bindParams(...params).execute()`, and the
+ * integration tests run the same statement on a local TiDB.
+ */
+import type { BucketSource, SegmentBuckets } from '../analysis/drilldown';
+import type { SegmentFilter } from '../analysis/segments';
+import { SEGMENT_DIMENSIONS, type SegmentDimension } from '../types';
+import type { SqlValue } from './rows';
+
+/** A parameterised statement, ready for `sql.prepare(query).bindParams(...params)`. */
+export interface Statement {
+  query: string;
+  params: SqlValue[];
+}
+
+/**
+ * `loan_origination`'s column for each segment dimension. Column names never
+ * come from input: a caller passes a dimension, and only these names reach the
+ * SQL text. Values are always bound as parameters.
+ */
+export const DIMENSION_COLUMNS: Readonly<Record<SegmentDimension, string>> = {
+  riskBand: 'risk_band',
+  channel: 'channel',
+  product: 'product',
+  policyVersion: 'policy_version',
+  incomeVerified: 'income_verified',
+  dtiBand: 'dti_band',
+  region: 'region',
+  customerType: 'customer_type',
+};
+
+function column(dimension: string): string {
+  if (!(SEGMENT_DIMENSIONS as readonly string[]).includes(dimension)) throw new Error(`Unknown dimension "${dimension}"`);
+  return DIMENSION_COLUMNS[dimension as SegmentDimension];
+}
+
+const placeholders = (n: number): string => Array.from({ length: n }, () => '?').join(', ');
+
+/** A group of cohort quarters (such as the four of 2024), checked. */
+export function validCohorts(cohorts: readonly string[]): string[] {
+  if (cohorts.length === 0) throw new Error('A group needs at least one cohort');
+  for (const c of cohorts) if (!/^\d{4}Q[1-4]$/.test(c)) throw new Error(`Invalid cohort "${c}", expected YYYYQn`);
+  return [...new Set(cohorts)].sort();
+}
+
+/** The four quarters of a year (`2024`), or one quarter as given (`2024Q2`). */
+export function cohortsFor(group: string): string[] {
+  if (/^\d{4}$/.test(group)) return [1, 2, 3, 4].map((q) => `${group}Q${q}`);
+  return validCohorts([group]);
+}
+
+/**
+ * The drill-down's grouped counts: loans, original principal, defaults and
+ * defaulted principal by segment of `dimension`, for loans in `cohorts`
+ * observed for at least `monthsOnBook` months and matching `filter`. The same
+ * counts as `bucketLoans` in memory.
+ */
+export function bucketQuery(
+  cohorts: readonly string[],
+  dimension: SegmentDimension,
+  filter: SegmentFilter,
+  monthsOnBook: number,
+): Statement {
+  if (!Number.isInteger(monthsOnBook) || monthsOnBook < 1) throw new Error('monthsOnBook must be a positive integer');
+  const cs = validCohorts(cohorts);
+  const segment = column(dimension);
+  const where = [`o.cohort IN (${placeholders(cs.length)})`, 'r.observed_months >= ?'];
+  const params: SqlValue[] = [monthsOnBook, monthsOnBook, ...cs, monthsOnBook];
+  for (const [d, value] of Object.entries(filter) as [SegmentDimension, string][]) {
+    where.push(`o.${column(d)} = ?`);
+    params.push(value);
+  }
+  const defaulted = 'r.default_loan_age IS NOT NULL AND r.default_loan_age <= ?';
+  return {
+    query: `SELECT o.${segment} AS segment, COUNT(*) AS loans, SUM(o.original_principal) AS exposure,
+  SUM(CASE WHEN ${defaulted} THEN 1 ELSE 0 END) AS defaults,
+  SUM(CASE WHEN ${defaulted} THEN o.original_principal ELSE 0 END) AS defaulted
+FROM loan_origination o JOIN loan_outcome r ON r.loan_id = o.loan_id
+WHERE ${where.join(' AND ')}
+GROUP BY o.${segment}
+ORDER BY o.${segment}`,
+    params,
+  };
+}
+
+/** A row of `bucketQuery`. Forge SQL returns DECIMAL sums (and TiDB's COUNT and SUM) as strings. */
+export interface BucketRow {
+  segment: string;
+  loans: number | string;
+  exposure: number | string;
+  defaults: number | string;
+  defaulted: number | string;
+}
+
+function toNumber(value: number | string, what: string): number {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n)) throw new Error(`${what} is not a number: "${value}"`);
+  return n;
+}
+
+/** `bucketQuery` rows to the drill-down's buckets. */
+export function parseBuckets(rows: readonly BucketRow[]): SegmentBuckets {
+  const out: SegmentBuckets = new Map();
+  for (const r of rows) {
+    out.set(String(r.segment), {
+      loans: toNumber(r.loans, 'loans'),
+      exposure: toNumber(r.exposure, 'exposure'),
+      defaults: toNumber(r.defaults, 'defaults'),
+      defaulted: toNumber(r.defaulted, 'defaulted'),
+    });
+  }
+  return out;
+}
+
+/** Runs one statement and returns its rows; in the app, `sql.prepare(...).bindParams(...).execute()`. */
+export type RunQuery = (statement: Statement) => Promise<readonly BucketRow[]>;
+
+/** The drill-down's counts from the database, for two groups of cohorts at one month on book. */
+export function queryBucketSource(
+  run: RunQuery,
+  targetCohorts: readonly string[],
+  baselineCohorts: readonly string[],
+  monthsOnBook: number,
+): BucketSource {
+  const groups = { target: validCohorts(targetCohorts), baseline: validCohorts(baselineCohorts) };
+  return {
+    async buckets(side, dimension, filter) {
+      return parseBuckets(await run(bucketQuery(groups[side], dimension, filter, monthsOnBook)));
+    },
+  };
+}

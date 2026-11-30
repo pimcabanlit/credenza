@@ -109,7 +109,7 @@ npm run lint        # ESLint for every workspace: core's purity rules (no clock,
 npm run typecheck   # tsc, strict, for every workspace
 npm test            # Vitest for every workspace: core's schema (held to data-model.md's "Stored tables"), stored rows,
                     #   seed chunks and log, the page's reads, metrics, events, generator, drill-down and planted-story checks; the app's
-                    #   resolvers, setup rules, migration job, install trigger, admin check, the book's load and manifest
+                    #   resolvers, setup rules, migration job, install trigger, admin check, the book's load, the cohort curves and manifest
 npm run check       # lint, typecheck and test
 npm run summary     # generate the book and print the investigation for 2024 vs 2023
 CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration: the schema run
@@ -155,8 +155,8 @@ container. It uses no secrets and never deploys.
   `@credenza/core` from `packages/core/src` through the workspace link. `src/index.ts` exports the
   four handlers the manifest names (`handler`, `adminHandler`, `lifecycleHandler`, `jobsHandler`).
   `src/resolvers/index.ts` (the global page) and `src/resolvers/admin.ts` (the admin page) define
-  the resolver functions with `makeResolver`; `src/shared/resolvers.ts` and `src/shared/setup.ts`
-  are their contract with the pages (the pages call them through `makeInvoke`, so a mismatch fails
+  the resolver functions with `makeResolver`; `src/shared/resolvers.ts`, `src/shared/setup.ts`,
+  `src/shared/book.ts` and `src/shared/investigation.ts` are their contract with the pages (the pages call them through `makeInvoke`, so a mismatch fails
   the type check). Setup: `src/lifecycle.ts` (the install and upgrade trigger queues the migration),
   `src/jobs/queue.ts` and `src/jobs/consumer.ts` (the `credenza-jobs` queue and its consumer, one
   migration at a time), `src/setup/migrate.ts` (core's migrations through `migrationRunner`, with
@@ -170,9 +170,15 @@ container. It uses no secrets and never deploys.
   book: `src/seed/start.ts` ("Load the synthetic book": the checks, the run, one `SEED_CHUNK` event per
   quarter), `src/seed/chunk.ts` (one event: core's `writeChunk`, the chunk's row, the run's end, the
   retries), `src/seed/progress.ts` (the latest run as the pages show it), `src/seed/errors.ts` (a
-  failure in plain words) and `src/seed/service.ts` (what the resolvers call).
+  failure in plain words) and `src/seed/service.ts` (what the resolvers call). The investigation:
+  `src/investigation/curves.ts` (`getCurves`: the cohort curves once the latest load is DONE, one read
+  of `cohort_default_agg` added up by core; `getViewer`: whether the viewer is a Jira admin), shown by
+  `components/CohortCurves.tsx` (two pickers and a `LineChart`), `useInvestigation.ts` and
+  `investigation-text.ts` (the pickers, the pair the page opens on and the chart's rows, pure); with no
+  book, a Jira admin gets "Open Credenza admin" (`router.navigate` to `ADMIN_PAGE_KEY`).
   `test/` holds its tests, `test/manifest.test.ts` among them (every handler exported, every resource
-  there, the consumer's queue and the scopes), and `test/seed.test.ts`, the load from the click to the
+  there, the admin page's key, the consumer's queue and the scopes), `test/investigation.test.ts` (the curves
+  on a stub runner and the page's pure helpers), and `test/seed.test.ts`, the load from the click to the
   last chunk on `test/support/fake-seed-db.ts`, an in-memory stand-in for the seed's statements. It is a workspace of the root, so its dependencies
   install at the root. Deployed to the development environment and installed on Pim's dev site.
 - `docs/`: see Key documents.

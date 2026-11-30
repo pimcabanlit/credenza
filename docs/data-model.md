@@ -33,7 +33,7 @@ Written at booking, never updated.
 | `dti`, `monthlyIncome` | Affordability | Freddie Mac DTI, Bondora income fields |
 | `incomeVerified` | VRFD, NVRF, SCRT | EU template CMRL18 |
 | `employmentStatus` | EMPLOYED, SELF_EMPLOYED, OTHER | Bondora |
-| `channel` | WEBI, BRCH, ADLR, TLSL | EU template CMRL24 |
+| `channel` | WEBI (web), BRCH (branch), ADLR (dealer), TLSL (telesales) | EU template CMRL24 |
 | `region`, `customerType` | Philippine region; NEW or EXISTING | |
 | `policyVersion` | Underwriting policy in force; links to a Confluence page | Credenza |
 | `exceptionRef` | Approved exception above the DTI cap; links to a Jira issue | Credenza |

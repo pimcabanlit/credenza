@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { Box, Heading, Inline, Label, LineChart, SectionMessage, Select, Spinner, Stack, Text, xcss } from '@forge/react';
 import { periodText } from '../book-text';
+import { DrillDown } from './DrillDown';
 import { chartRows, CURVES_CAPTION, CURVES_SUBTITLE, CURVES_TITLE, groupOptions, initialPair, pickNote } from '../investigation-text';
 import type { CurvesState } from '../useInvestigation';
 import type { CurvesView } from '../../shared/investigation';
@@ -55,6 +56,7 @@ function Curves({ view }: { view: Ready }) {
         <LineChart data={rows} xAccessor="monthsOnBook" yAccessor="cdr" colorAccessor="cohort" title={CURVES_TITLE} subtitle={CURVES_SUBTITLE} height={360} />
       ) : null}
       <Text size="small">{CURVES_CAPTION}</Text>
+      {target && baseline ? <DrillDown target={target} baseline={baseline} monthsOnBook={view.monthsOnBook} initialMonthsOnBook={view.defaults?.monthsOnBook ?? view.headlineMonthsOnBook} /> : null}
     </Stack>
   );
 }

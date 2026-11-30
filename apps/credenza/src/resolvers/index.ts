@@ -2,6 +2,7 @@
 
 import { makeResolver } from '@forge/resolver';
 import { getCurves, getViewer } from '../investigation/curves';
+import { drillDown } from '../investigation/drilldown';
 import { getBook } from '../seed/service';
 import { getSetupStatus } from '../setup/service';
 import type { GlobalPageResolvers } from '../shared/resolvers';
@@ -16,4 +17,6 @@ export const handler = makeResolver<GlobalPageResolvers>({
   getBook: () => getBook({ withTableRows: false }),
   getCurves,
   getViewer,
+  // The payload is checked on the server, field by field, whatever the page sends.
+  drillDown: ({ payload }) => drillDown(payload),
 });

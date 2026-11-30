@@ -16,8 +16,8 @@ It is being built for [Codegeist 2026](https://community.developer.atlassian.com
 > tested. The Forge app is deployed to the development environment and
 > installed in Jira and Confluence on the demo site. Its Forge SQL tables are
 > created on install by a jobs queue, and a Jira admin loads the synthetic book
-> (67,500 loans) from its admin page. The Jira page charts the cohort curves;
-> the drill-down is next.
+> (67,500 loans) from its admin page. The Jira page charts the cohort curves
+> and finds the segments that drive a rise; the evidence and follow-ups are next.
 > See [docs/forge-setup.md](docs/forge-setup.md) and
 > [docs/requirements-map.md](docs/requirements-map.md).
 

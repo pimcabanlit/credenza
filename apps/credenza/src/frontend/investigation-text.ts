@@ -1,7 +1,8 @@
 // What the investigation shows, apart from UI Kit so it can be unit tested: the pickers' options,
-// the pair the page opens on, the chart's rows and the figures in words.
+// the pair the page opens on, the chart's rows, the drill-down's table and answers, and the figures
+// in words.
 
-import type { CurveComparison, CurvesView } from '../shared/investigation';
+import type { CurveComparison, CurvesView, DrillDownView, DrillHeadline, DrillStepView } from '../shared/investigation';
 
 type Ready = Extract<CurvesView, { state: 'READY' }>;
 
@@ -67,4 +68,93 @@ export function pickNote(view: Ready, target: string, baseline: string): string 
   const empty = [target, baseline].filter((g) => !(view.curves.find((c) => c.group === g)?.points.length));
   if (empty.length > 0) return `${empty.join(' and ')} ${empty.length > 1 ? 'have' : 'has'} no loans observed yet.`;
   return null;
+}
+
+// The drill-down (Phase 3, task 3).
+
+/** Each drill dimension in words. A dimension not listed shows as it is stored. */
+export const DIMENSION_LABELS: Record<string, string> = {
+  riskBand: 'Risk band',
+  channel: 'Channel',
+  product: 'Product',
+  incomeVerified: 'Income',
+  dtiBand: 'Debt-to-income',
+  region: 'Region',
+  customerType: 'Customer',
+  policyVersion: 'Policy',
+};
+
+/** Coded segments in words, with the code kept so it matches the data (docs/data-model.md). */
+const SEGMENT_LABELS: Record<string, Record<string, string>> = {
+  channel: { WEBI: 'Web', BRCH: 'Branch', ADLR: 'Dealer', TLSL: 'Telesales' },
+  incomeVerified: { VRFD: 'Verified', NVRF: 'Not verified', SCRT: 'Self-certified' },
+  product: { PERSONAL: 'Personal loan', SALARY: 'Salary loan', SME: 'SME loan', BNPL: 'Buy now, pay later' },
+  customerType: { NEW: 'New customer', EXISTING: 'Existing customer' },
+};
+
+/** `channel`, `WEBI` as `Channel: Web (WEBI)`; `riskBand`, `C` as `Risk band: C`. */
+export function segmentText(dimension: string, segment: string): string {
+  const name = SEGMENT_LABELS[dimension]?.[segment];
+  return `${DIMENSION_LABELS[dimension] ?? dimension}: ${name ? `${name} (${segment})` : segment}`;
+}
+
+/** A share, such as of the change, with no decimals: 0.8031 as `80%`. */
+export const share = (x: number) => `${(x * 100).toFixed(0)}%`;
+
+/** A part of a CDR change in percentage points, signed: 0.01336 as `+1.34`. */
+export function points(x: number): string {
+  const v = (x * 100).toFixed(2);
+  return Number(v) > 0 ? `+${v}` : Number(v) === 0 ? '0.00' : v;
+}
+
+/** `6.21% → 7.88%`, baseline first, as `npm run summary` prints a step. */
+export const fromTo = (baseline: string, target: string) => `${baseline} → ${target}`;
+
+/** One step's cells, in the table's column order. */
+export function stepCells(step: DrillStepView, index: number): string[] {
+  return [
+    String(index + 1),
+    segmentText(step.dimension, step.segment),
+    fromTo(percent(step.baselineCdr), percent(step.targetCdr)),
+    fromTo(share(step.baselineWeight), share(step.targetWeight)),
+    points(step.rateEffect),
+    points(step.mixEffect),
+    share(step.shareOfChange),
+    step.lift.toFixed(2),
+    step.zScore.toFixed(1),
+  ];
+}
+
+export const STEP_COLUMNS = ['Step', 'Segment', 'CDR', 'Share of book', 'Rate effect (points)', 'Mix effect (points)', 'Share of change', 'Lift', 'z-score'];
+
+export const STEP_CAPTION =
+  'Each step looks only inside the segment above it, so its share is of the change that is left. Rate effect: the segment defaulting faster. Mix effect: the segment growing in the book.';
+
+/** `CDR at 12 months: 6.21% for 2023, 7.88% for 2024, up 1.67 points.` */
+export function headlineText(h: DrillHeadline): string {
+  const change = (h.targetCdr - h.baselineCdr) * 100;
+  const direction = change > 0 ? `up ${change.toFixed(2)} points` : change < 0 ? `down ${(-change).toFixed(2)} points` : 'no change';
+  return `CDR at ${h.monthsOnBook} months: ${percent(h.baselineCdr)} for ${h.baseline}, ${percent(h.targetCdr)} for ${h.target}, ${direction}.`;
+}
+
+/** The plain answer for an outcome that has no table, or null for FOUND. */
+export function drillAnswer(view: DrillDownView): string | null {
+  switch (view.outcome) {
+    case 'NO_BOOK':
+      return 'The drill-down runs once the book is loaded.';
+    case 'INVALID':
+      return view.reason;
+    case 'NOT_OBSERVED':
+      return `${view.missing.join(' and ')} ${view.missing.length > 1 ? 'have' : 'has'} no loans observed for ${view.monthsOnBook} months yet. Pick an earlier month on book.`;
+    case 'NO_RISE': {
+      const h = view.headline;
+      return `${h.target}'s CDR at ${h.monthsOnBook} months (${percent(h.targetCdr)}) is not above ${h.baseline}'s (${percent(h.baselineCdr)}), so there is no rise to explain.`;
+    }
+    case 'SPREAD': {
+      const t = view.thresholds;
+      return `No segment explains at least ${share(t.minShare)} of the rise beyond its size and beyond noise (a z-score of ${t.minZ} or more), so the rise is spread across the book.`;
+    }
+    case 'FOUND':
+      return null;
+  }
 }

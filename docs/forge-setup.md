@@ -21,7 +21,7 @@ New to Atlassian? Three terms used throughout:
 | Developer Space | **Qorren**, the space Pim's other Codegeist app already uses, picked at `forge create`. A space can hold several apps, and they don't share data. They do share the space's free usage allowance and its billing |
 | Site | `one-atlas-cfcv.atlassian.net`, the Forge demo site Qorren also uses: Jira, Confluence and Rovo with sample data, free, expires Feb 13, 2027 (after judging ends Feb 3). Credenza's development environment is installed in its Jira. `qorren-dev.atlassian.net`, a free developer site without Rovo, is a spare for the fresh-install test |
 | App | `credenza`, registered with `forge create` on Nov 30 from the Jira > UI Kit > `global-full-page` template, in `apps/credenza`. The App ID is in `apps/credenza/manifest.yml`. `forge create` made three environments: development, staging and production |
-| Manifest | One `jira:globalPage` (`credenza-global-page`, titled Credenza, under Jira > Apps) and its resolver function. Jira required; no scopes, no `sql`, no egress. Code in strict TypeScript, UI Kit only. The template's `global:fullPage` was replaced in PR #1 (lesson 4) |
+| Manifest | Deployed today: one `jira:globalPage` (`credenza-global-page`, titled Credenza, under Jira > Apps) and its resolver function; Jira required; no scopes, no `sql`, no egress. The template's `global:fullPage` was replaced in PR #1 (lesson 4). In the repo since Phase 2, task 4, not yet deployed: a `jira:adminPage` (Credenza admin, under Jira settings > Apps), the `sql` module, the install and upgrade trigger, the `credenza-jobs` queue's consumer (900 seconds), the scopes `storage:app` (the setup record in KVS) and `read:jira-work` (the Administer Jira check), and Confluence as an optional product. `forge lint` reports it as a major version (scope change). Code in strict TypeScript, UI Kit only |
 | Forge terms | Accepted by Pim at the `forge create` prompt on Nov 30. They include agreeing to be billed for usage beyond the free allowance, for the whole Developer Space |
 | Deployed | Development environment, version 2.2.0 (strict TypeScript in the root workspaces, PR #4), deployed by Pim on Nov 30. Before that 2.1.0 (`jira:globalPage`, PR #1) and 2.0.0 (the template). Both later versions were minor, so the install updated without a reinstall. Staging and production: nothing deployed |
 | Runtime in the manifest | `nodejs24.x`, 256 MB, arm64 (from the template) |
@@ -151,6 +151,22 @@ forge deploy -e development
 forge install -e development --site one-atlas-cfcv.atlassian.net --product jira
 ```
 
+A deploy that adds a scope (the first data deploy adds `storage:app` and `read:jira-work`) is a major
+version. Upgrade each install, which grants the new scopes as the site admin, and connect Confluence
+to the same installation (the same Forge SQL database), since the manifest lists it as optional:
+
+```
+forge install --upgrade -e development --site one-atlas-cfcv.atlassian.net --product jira
+forge install -e development --site one-atlas-cfcv.atlassian.net --product confluence
+```
+
+The upgrade fires `avi:forge:upgraded:app`, which queues the schema migration. A later minor version
+that adds a migration gets no such event, so the first page opened queues it (the admin page also
+has "Run setup again"). Setup is done when the admin page says "Credenza is set up" with 9 of 9
+tables; `forge logs -e development` shows the consumer's "Schema migration finished" lines. From a
+cloud session the deploy also needs `NODE_USE_ENV_PROXY=1`, so the CLI's upload goes through the
+session's proxy.
+
 Run `npm ci` at the root first: the deploy bundles the app from the root `node_modules`. The install
 warns "You are about to install a development app to a production site", because the demo site is a
 paid-tier site (lesson 5). After the install, Credenza appears under Jira > Apps > Your apps with a
@@ -222,9 +238,9 @@ allowance is shared with Qorren, which is in the same Developer Space.
 - [ ] Check usage and billing in the developer console before the book is loaded; the full synthetic
       book stores about 11 MiB in about 350 statements, so lower `loansPerMonth` if the free allowance
       is tight
-- [ ] The first data deploy: `sql`, the install and upgrade trigger and the seed queue together.
-      Adding `sql` is expected to add the `storage:app` scope, which makes it a major version that
-      needs `forge install --upgrade` on each site
+- [ ] The first data deploy: `sql`, the install and upgrade trigger and the jobs queue together, built
+      in Phase 2, task 4. It adds `storage:app` and `read:jira-work`, so it is a major version that
+      needs `forge install --upgrade` on each site (step 7); waits for Pim's go-ahead
 - [ ] Rovo agent and actions, tried on the demo site
 - [ ] Fresh-install test on a clean site (qorren-dev, or a new one)
 - [ ] Production deploy and the sharing link (needs Pim's go-ahead)

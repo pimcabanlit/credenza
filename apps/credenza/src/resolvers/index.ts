@@ -1,6 +1,14 @@
-import { makeResolver } from '@forge/resolver';
-import type { PageResolvers } from '../shared/resolvers';
+// The global page's resolver (Apps > Credenza): read-only.
 
-export const handler = makeResolver<PageResolvers>({
-  getText: () => 'Hello, world!',
+import { makeResolver } from '@forge/resolver';
+import { getSetupStatus } from '../setup/service';
+import type { GlobalPageResolvers } from '../shared/resolvers';
+
+export const handler = makeResolver<GlobalPageResolvers>({
+  // Anyone who can open the page sees where setup stands, but not the error text: that is for the
+  // admin page, whose viewers can act on it.
+  getStatus: async () => {
+    const { state, tablesReady, tablesTotal } = await getSetupStatus();
+    return { state, tablesReady, tablesTotal };
+  },
 });

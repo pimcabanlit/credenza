@@ -108,7 +108,8 @@ npm run lint        # ESLint for every workspace: core's purity rules (no clock,
                     #   no react-dom or @forge/ui) and React's rules of hooks
 npm run typecheck   # tsc, strict, for every workspace
 npm test            # Vitest for every workspace: core's schema (held to data-model.md's "Stored tables"), stored rows,
-                    #   seed chunks and log, metrics, events, generator, drill-down and planted-story checks; the app's resolver
+                    #   seed chunks and log, metrics, events, generator, drill-down and planted-story checks; the app's
+                    #   resolvers, setup rules, migration job, install trigger, admin check and manifest
 npm run check       # lint, typecheck and test
 npm run summary     # generate the book and print the investigation for 2024 vs 2023
 CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration: the schema run
@@ -146,13 +147,24 @@ container. It uses no secrets and never deploys.
   `test/support/tidb.ts`), and `eslint.config.mjs` (the purity rules).
 - `apps/credenza/`: `@credenza/app`, the Forge app. It started from `forge create`'s global full
   page UI Kit template and is now strict TypeScript. `manifest.yml` holds the real `app.id` and the
-  `nodejs24.x` runtime; Forge compiles the TypeScript when it deploys (default packaging).
-  `src/index.ts` exports the `handler` the manifest names, `src/resolvers/index.ts` defines the
-  resolver functions with `makeResolver`, `src/shared/resolvers.ts` is their contract with the page
-  (the page calls them through `makeInvoke`, so a mismatch fails the type check),
-  `src/frontend/index.tsx` is the UI Kit page, and `test/` holds its tests. It is a workspace of
-  the root, so its dependencies install at the root. Deployed to the development environment and
-  installed on Pim's dev site.
+  `nodejs24.x` runtime; Forge compiles the TypeScript when it deploys (default packaging), and
+  `@credenza/core` from `packages/core/src` through the workspace link. `src/index.ts` exports the
+  four handlers the manifest names (`handler`, `adminHandler`, `lifecycleHandler`, `jobsHandler`).
+  `src/resolvers/index.ts` (the global page) and `src/resolvers/admin.ts` (the admin page) define
+  the resolver functions with `makeResolver`; `src/shared/resolvers.ts` and `src/shared/setup.ts`
+  are their contract with the pages (the pages call them through `makeInvoke`, so a mismatch fails
+  the type check). Setup: `src/lifecycle.ts` (the install and upgrade trigger queues the migration),
+  `src/jobs/queue.ts` and `src/jobs/consumer.ts` (the `credenza-jobs` queue and its consumer, one
+  migration at a time), `src/setup/migrate.ts` (core's migrations through `migrationRunner`, with
+  retries), `src/setup/record.ts` (the setup record in Forge KVS), `src/setup/status.ts` (the pure
+  rules: READY, SETTING_UP or FAILED, when to queue again), `src/setup/service.ts` (what the
+  resolvers call), `src/db/forge-sql.ts` (Forge SQL behind core's `SqlRunner`, and `SHOW TABLES`) and
+  `src/atlassian/admin.ts` (the Administer Jira check, as the user). The UI Kit pages are
+  `src/frontend/global-page.tsx` and `src/frontend/admin-page.tsx`, with `components/SetupStatus.tsx`,
+  `useSetupStatus.ts` (polls every 5 seconds while setup runs) and `setup-text.ts` (the words, pure).
+  `test/` holds its tests, `test/manifest.test.ts` among them (every handler exported, every resource
+  there, the consumer's queue and the scopes). It is a workspace of the root, so its dependencies
+  install at the root. Deployed to the development environment and installed on Pim's dev site.
 - `docs/`: see Key documents.
 
 ## Conventions

@@ -26,7 +26,7 @@ packages/core            @credenza/core: no Forge dependencies, runs anywhere No
   src/generator/         seeded synthetic portfolio with a planted policy story
   src/metrics/           CDR, observed PD12, NPL ratio, EAD, recovery rate/LGD, roll rates
   src/analysis/          rate/mix decomposition, driver ranking, greedy drill-down, cohort aggregates
-  src/sql/schema.ts      Forge SQL migrations
+  src/sql/               Forge SQL migrations, the rows built from the book, read queries
   scripts/               portfolio-summary.ts prints the headline numbers
   test/                  vitest suite (test/integration: the schema on a real TiDB)
 apps/credenza            @credenza/app: the Forge app (manifest, resolvers, UI Kit page)

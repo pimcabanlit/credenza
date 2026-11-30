@@ -42,62 +42,98 @@ export interface CdrChangeBreakdown {
   segments: SegmentContribution[];
 }
 
-interface Bucket {
+/** Loan counts and balances for one segment, at one month on book. */
+export interface SegmentCounts {
+  /** Original principal of loans observed at least `monthsOnBook` months. */
   exposure: number;
+  /** Original principal of those that defaulted by then. */
   defaulted: number;
   loans: number;
   defaults: number;
 }
 
-function bucketsBy(loans: readonly LoanSummary[], dimension: SegmentDimension, monthsOnBook: number, asOf: Period) {
-  const buckets = new Map<string, Bucket>();
-  let total = 0;
-  let loanCount = 0;
-  let defaults = 0;
+/** Code-unit order, the same on every machine (unlike `localeCompare`). */
+const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Segment value to its counts, for one dimension. */
+export type SegmentBuckets = Map<string, SegmentCounts>;
+
+const emptyCounts = (): SegmentCounts => ({ exposure: 0, defaulted: 0, loans: 0, defaults: 0 });
+
+/**
+ * One of the two groups has no loan observed for the months on book asked for, so there is no
+ * change to split. The drill-down stops on this error and on no other: any other failure (a
+ * query that did not run, for example) is thrown, because a path built from part of the book
+ * would look like a finding.
+ */
+export class NoObservedLoansError extends Error {
+  constructor(monthsOnBook: number) {
+    super(`No loans observed for ${monthsOnBook} months in one of the groups`);
+    this.name = 'NoObservedLoansError';
+  }
+}
+
+/** Group loans by one dimension, counting only loans observed for at least `monthsOnBook` months. */
+export function bucketLoans(
+  loans: readonly LoanSummary[],
+  dimension: SegmentDimension,
+  monthsOnBook: number,
+  asOf: Period,
+): SegmentBuckets {
+  const buckets: SegmentBuckets = new Map();
   for (const loan of loans) {
     if (observedMonths(loan, asOf) < monthsOnBook) continue;
     const key = segmentValue(loan.origination, dimension);
-    const b = buckets.get(key) ?? { exposure: 0, defaulted: 0, loans: 0, defaults: 0 };
+    const b = buckets.get(key) ?? emptyCounts();
     const w = loan.origination.originalPrincipal;
     b.exposure += w;
     b.loans += 1;
     if (loan.defaultLoanAge !== null && loan.defaultLoanAge <= monthsOnBook) {
       b.defaulted += w;
       b.defaults += 1;
-      defaults += 1;
     }
     buckets.set(key, b);
-    total += w;
-    loanCount += 1;
   }
-  return { buckets, total, loans: loanCount, defaults };
+  return buckets;
+}
+
+function totals(buckets: SegmentBuckets): SegmentCounts {
+  const t = emptyCounts();
+  for (const v of buckets.values()) {
+    t.exposure += v.exposure;
+    t.defaulted += v.defaulted;
+    t.loans += v.loans;
+    t.defaults += v.defaults;
+  }
+  return t;
 }
 
 /**
- * Split the change in balance-weighted CDR between two groups of loans (for
- * example the 2024 and 2023 cohorts) into per-segment rate and mix effects.
+ * Split the change in balance-weighted CDR between two groups into per-segment
+ * rate and mix effects, from grouped counts. The counts can come from memory
+ * (`bucketLoans`) or from a database GROUP BY.
  */
-export function cdrChangeBySegment(
-  target: readonly LoanSummary[],
-  baseline: readonly LoanSummary[],
+export function decomposeChange(
+  target: SegmentBuckets,
+  baseline: SegmentBuckets,
   dimension: SegmentDimension,
   monthsOnBook: number,
-  asOf: Period,
 ): CdrChangeBreakdown {
-  const t = bucketsBy(target, dimension, monthsOnBook, asOf);
-  const b = bucketsBy(baseline, dimension, monthsOnBook, asOf);
-  if (t.total === 0 || b.total === 0) {
-    throw new Error(`No loans observed for ${monthsOnBook} months in one of the groups`);
+  const t = totals(target);
+  const b = totals(baseline);
+  if (t.exposure === 0 || b.exposure === 0) {
+    throw new NoObservedLoansError(monthsOnBook);
   }
-  const overallTarget = sum(t.buckets, (v) => v.defaulted) / t.total;
-  const overallBaseline = sum(b.buckets, (v) => v.defaulted) / b.total;
-  const keys = new Set([...t.buckets.keys(), ...b.buckets.keys()]);
+  const overallTarget = t.defaulted / t.exposure;
+  const overallBaseline = b.defaulted / b.exposure;
+  // Sorted, so the result does not depend on the order the counts arrived in (memory or SQL).
+  const keys = [...new Set([...target.keys(), ...baseline.keys()])].sort();
   const segments: SegmentContribution[] = [];
   for (const segment of keys) {
-    const tb = t.buckets.get(segment);
-    const bb = b.buckets.get(segment);
-    const targetWeight = tb ? tb.exposure / t.total : 0;
-    const baselineWeight = bb ? bb.exposure / b.total : 0;
+    const tb = target.get(segment);
+    const bb = baseline.get(segment);
+    const targetWeight = tb ? tb.exposure / t.exposure : 0;
+    const baselineWeight = bb ? bb.exposure / b.exposure : 0;
     const targetCdr = tb && tb.exposure > 0 ? tb.defaulted / tb.exposure : 0;
     const baselineCdr = bb && bb.exposure > 0 ? bb.defaulted / bb.exposure : 0;
     const rateEffect = baselineWeight * (targetCdr - baselineCdr);
@@ -116,7 +152,7 @@ export function cdrChangeBySegment(
       zScore: segmentZ(tb, bb, t, b, Math.abs(rateEffect) >= Math.abs(mixEffect) ? 'rate' : 'mix', mixEffect),
     });
   }
-  segments.sort((x, y) => y.contribution - x.contribution);
+  segments.sort((x, y) => y.contribution - x.contribution || compareText(x.segment, y.segment));
   return {
     dimension,
     monthsOnBook,
@@ -125,6 +161,25 @@ export function cdrChangeBySegment(
     delta: overallTarget - overallBaseline,
     segments,
   };
+}
+
+/**
+ * Split the change in balance-weighted CDR between two groups of loans (for
+ * example the 2024 and 2023 cohorts) into per-segment rate and mix effects.
+ */
+export function cdrChangeBySegment(
+  target: readonly LoanSummary[],
+  baseline: readonly LoanSummary[],
+  dimension: SegmentDimension,
+  monthsOnBook: number,
+  asOf: Period,
+): CdrChangeBreakdown {
+  return decomposeChange(
+    bucketLoans(target, dimension, monthsOnBook, asOf),
+    bucketLoans(baseline, dimension, monthsOnBook, asOf),
+    dimension,
+    monthsOnBook,
+  );
 }
 
 interface Counts {
@@ -188,12 +243,6 @@ export function twoProportionZ(defaults1: number, n1: number, defaults2: number,
   return se === 0 ? 0 : (defaults1 / n1 - defaults2 / n2) / se;
 }
 
-function sum(map: Map<string, Bucket>, f: (b: Bucket) => number): number {
-  let s = 0;
-  for (const v of map.values()) s += f(v);
-  return s;
-}
-
 export interface Driver {
   dimension: SegmentDimension;
   segment: string;
@@ -238,6 +287,14 @@ function toDriver(dimension: SegmentDimension, seg: SegmentContribution, delta: 
   };
 }
 
+function driversOf(breakdown: CdrChangeBreakdown): Driver[] {
+  if (breakdown.delta === 0) return [];
+  return breakdown.segments.map((seg) => toDriver(breakdown.dimension, seg, breakdown.delta));
+}
+
+const byContribution = (x: Driver, y: Driver): number =>
+  y.contribution - x.contribution || compareText(x.dimension, y.dimension) || compareText(x.segment, y.segment);
+
 /** Every segment of every dimension as a candidate driver, strongest contribution first. */
 export function candidateDrivers(
   target: readonly LoanSummary[],
@@ -246,13 +303,9 @@ export function candidateDrivers(
   asOf: Period,
   dimensions: readonly SegmentDimension[] = DRILL_DIMENSIONS,
 ): Driver[] {
-  const out: Driver[] = [];
-  for (const dimension of dimensions) {
-    const breakdown = cdrChangeBySegment(target, baseline, dimension, monthsOnBook, asOf);
-    if (breakdown.delta === 0) continue;
-    for (const seg of breakdown.segments) out.push(toDriver(dimension, seg, breakdown.delta));
-  }
-  return out.sort((x, y) => y.contribution - x.contribution);
+  return dimensions
+    .flatMap((d) => driversOf(cdrChangeBySegment(target, baseline, d, monthsOnBook, asOf)))
+    .sort(byContribution);
 }
 
 /**
@@ -294,22 +347,62 @@ export interface DrillOptions {
 }
 
 /**
+ * Where the drill-down gets its grouped counts. `memorySource` groups loans in
+ * memory; `queryBucketSource` (`sql/queries.ts`) asks the database for a GROUP
+ * BY, so the app never has to load the loans themselves.
+ */
+export interface BucketSource {
+  buckets(
+    side: 'target' | 'baseline',
+    dimension: SegmentDimension,
+    filter: SegmentFilter,
+  ): SegmentBuckets | Promise<SegmentBuckets>;
+}
+
+export function memorySource(
+  target: readonly LoanSummary[],
+  baseline: readonly LoanSummary[],
+  monthsOnBook: number,
+  asOf: Period,
+): BucketSource {
+  return {
+    buckets(side, dimension, filter) {
+      const loans = (side === 'target' ? target : baseline).filter((l) => matchesFilter(l.origination, filter));
+      return bucketLoans(loans, dimension, monthsOnBook, asOf);
+    },
+  };
+}
+
+/** One dimension's breakdown, for the loans matching `filter`, from any source. */
+export async function breakdownFrom(
+  source: BucketSource,
+  dimension: SegmentDimension,
+  monthsOnBook: number,
+  filter: SegmentFilter = {},
+): Promise<CdrChangeBreakdown> {
+  const [t, b] = await Promise.all([
+    source.buckets('target', dimension, filter),
+    source.buckets('baseline', dimension, filter),
+  ]);
+  return decomposeChange(t, b, dimension, monthsOnBook);
+}
+
+/**
  * Greedy drill-down: take the strongest driver, narrow both groups to it, and
  * repeat up to `depth` times. Produces paths such as
  * riskBand=C → channel=WEBI → incomeVerified=NVRF.
  *
  * A segment is drilled into only if it explains a real share of the change,
  * more than its size alone would, the baseline has enough of it to compare,
- * and its own rate change is beyond noise. When nothing qualifies the drill-down stops, which is the honest
- * answer: the change is spread out, not concentrated.
+ * and its own rate change is beyond noise. When nothing qualifies the
+ * drill-down stops, which is the honest answer: the change is spread out, not
+ * concentrated.
  */
-export function drillDown(
-  target: readonly LoanSummary[],
-  baseline: readonly LoanSummary[],
+export async function drillDownFrom(
+  source: BucketSource,
   monthsOnBook: number,
-  asOf: Period,
   options: DrillOptions = {},
-): DrillStep[] {
+): Promise<DrillStep[]> {
   const {
     depth = 3,
     minShare = 0.25,
@@ -320,24 +413,33 @@ export function drillDown(
   } = options;
   const steps: DrillStep[] = [];
   const filter: SegmentFilter = {};
-  let t = target;
-  let b = baseline;
   for (let i = 0; i < depth; i++) {
     const remaining = dimensions.filter((d) => !(d in filter));
     let drivers: Driver[];
     try {
-      drivers = candidateDrivers(t, b, monthsOnBook, asOf, remaining);
-    } catch {
-      break;
+      const breakdowns = await Promise.all(remaining.map((d) => breakdownFrom(source, d, monthsOnBook, filter)));
+      drivers = breakdowns.flatMap(driversOf).sort(byContribution);
+    } catch (error) {
+      if (error instanceof NoObservedLoansError) break;
+      throw error;
     }
     const top = drivers.find((d) => d.baselineWeight >= minBaselineWeight && d.zScore >= minZ && d.lift >= minLift);
     if (!top || top.shareOfChange < minShare || top.contribution <= 0) break;
     filter[top.dimension] = top.segment;
     steps.push({ filter: { ...filter }, driver: top });
-    t = t.filter((l) => matchesFilter(l.origination, filter));
-    b = b.filter((l) => matchesFilter(l.origination, filter));
   }
   return steps;
+}
+
+/** `drillDownFrom` over two in-memory groups of loans. */
+export function drillDown(
+  target: readonly LoanSummary[],
+  baseline: readonly LoanSummary[],
+  monthsOnBook: number,
+  asOf: Period,
+  options: DrillOptions = {},
+): Promise<DrillStep[]> {
+  return drillDownFrom(memorySource(target, baseline, monthsOnBook, asOf), monthsOnBook, options);
 }
 
 /** Convenience: CDR for the loans matching a filter. */

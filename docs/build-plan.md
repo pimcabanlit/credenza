@@ -105,8 +105,9 @@ tables (below), and the rest follows the new design (D1).
    67,500 origination rows (7.2 MiB with indexes), 917,103 monthly rows (113.7 MiB) and 162,553
    events (13.6 MiB): **134.5 MiB**, before the aggregates. That is TiDB's estimate from row sizes,
    not a disk measurement, and Forge may count differently, but it is over a development install's
-   128 MiB. Loading took 2,869 statements and 37 seconds of insert time locally. Still to answer: the
-   same for the new design, and memory for one chunk.
+   128 MiB. Loading took 2,869 statements and 37 seconds of insert time locally. **The new design**
+   (Phase 2, task 2), measured the same way: **11.3 MiB** in 346 statements and 5.8 seconds, and one
+   cohort quarter takes about 35 to 60 MiB of heap to generate, well inside 256 MB.
 
 ### Phase 2: Data on Forge (Tue Dec 1 to Sat Dec 5)
 

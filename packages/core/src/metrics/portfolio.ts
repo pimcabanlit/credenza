@@ -70,7 +70,54 @@ export function exposureAtDefault(loans: Iterable<LoanSummary>, from: Period, to
 }
 
 export type RollTarget = '0' | '1' | '2' | 'default' | 'paidOff';
-export type RollMatrix = Record<'0' | '1' | '2', Record<RollTarget, number>>;
+export type RollFrom = '0' | '1' | '2';
+export type RollMatrix = Record<RollFrom, Record<RollTarget, number>>;
+
+/** Principal by starting bucket, and where it went the next month. Rates are these over `exposure`. */
+export interface RollFlows {
+  flows: RollMatrix;
+  exposure: Record<RollFrom, number>;
+}
+
+export const ROLL_FROM: readonly RollFrom[] = ['0', '1', '2'];
+export const ROLL_TARGETS: readonly RollTarget[] = ['0', '1', '2', 'default', 'paidOff'];
+
+const emptyTargets = (): Record<RollTarget, number> => ({ '0': 0, '1': 0, '2': 0, default: 0, paidOff: 0 });
+export const emptyRollFlows = (): RollFlows => ({
+  flows: { '0': emptyTargets(), '1': emptyTargets(), '2': emptyTargets() },
+  exposure: { '0': 0, '1': 0, '2': 0 },
+});
+
+/** The bucket a month's row rolls from, or null when the loan is already out (defaulted, paid off or 90+). */
+export function rollFrom(row: LoanPerformanceMonth): RollFrom | null {
+  if (row.accountStatus === 'DFLT' || row.zeroBalanceCode !== null || row.dpdBucket > 2) return null;
+  return String(row.dpdBucket) as RollFrom;
+}
+
+/** Where a loan is in the month after: default, paid off, or its delinquency bucket. */
+export function rollTarget(next: LoanPerformanceMonth): RollTarget {
+  if (next.accountStatus === 'DFLT') return 'default';
+  if (next.zeroBalanceCode === 'PREPAID' || next.zeroBalanceCode === 'MATURED') return 'paidOff';
+  return String(next.dpdBucket) as RollTarget;
+}
+
+/** Add one loan's move from `prev` to `next` (the month after) to the flows. */
+export function addRoll(acc: RollFlows, prev: LoanPerformanceMonth, next: LoanPerformanceMonth): void {
+  const from = rollFrom(prev);
+  if (from === null) return;
+  acc.flows[from][rollTarget(next)] += prev.currentPrincipal;
+  acc.exposure[from] += prev.currentPrincipal;
+}
+
+/** Flows to rates: the share of each bucket's principal that moved to each state. A bucket with no principal gives zeros. */
+export function rollMatrix(acc: RollFlows): { matrix: RollMatrix; exposure: Record<RollFrom, number> } {
+  const matrix: RollMatrix = { '0': emptyTargets(), '1': emptyTargets(), '2': emptyTargets() };
+  for (const from of ROLL_FROM) {
+    const total = acc.exposure[from];
+    for (const to of ROLL_TARGETS) matrix[from][to] = total === 0 ? 0 : acc.flows[from][to] / total;
+  }
+  return { matrix, exposure: { ...acc.exposure } };
+}
 
 /**
  * Balance-weighted delinquency roll rates between two consecutive months:
@@ -79,33 +126,13 @@ export type RollMatrix = Record<'0' | '1' | '2', Record<RollTarget, number>>;
 export function rollRates(
   previous: Iterable<LoanPerformanceMonth>,
   current: Iterable<LoanPerformanceMonth>,
-): { matrix: RollMatrix; exposure: Record<'0' | '1' | '2', number> } {
+): { matrix: RollMatrix; exposure: Record<RollFrom, number> } {
   const now = new Map<string, LoanPerformanceMonth>();
   for (const row of current) now.set(row.loanId, row);
-
-  const empty = (): Record<RollTarget, number> => ({ '0': 0, '1': 0, '2': 0, default: 0, paidOff: 0 });
-  const flows: RollMatrix = { '0': empty(), '1': empty(), '2': empty() };
-  const exposure = { '0': 0, '1': 0, '2': 0 };
-
+  const acc = emptyRollFlows();
   for (const prev of previous) {
-    if (prev.accountStatus === 'DFLT' || prev.zeroBalanceCode !== null || prev.dpdBucket > 2) continue;
     const next = now.get(prev.loanId);
-    if (!next) continue;
-    const from = String(prev.dpdBucket) as '0' | '1' | '2';
-    const to: RollTarget =
-      next.accountStatus === 'DFLT'
-        ? 'default'
-        : next.zeroBalanceCode === 'PREPAID' || next.zeroBalanceCode === 'MATURED'
-          ? 'paidOff'
-          : (String(next.dpdBucket) as '0' | '1' | '2');
-    flows[from][to] += prev.currentPrincipal;
-    exposure[from] += prev.currentPrincipal;
+    if (next) addRoll(acc, prev, next);
   }
-  for (const from of ['0', '1', '2'] as const) {
-    const total = exposure[from];
-    for (const to of Object.keys(flows[from]) as RollTarget[]) {
-      flows[from][to] = total === 0 ? 0 : flows[from][to] / total;
-    }
-  }
-  return { matrix: flows, exposure };
+  return rollMatrix(acc);
 }

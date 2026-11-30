@@ -65,7 +65,7 @@ for (const dimension of ['riskBand', 'channel', 'incomeVerified', 'dtiBand'] as 
 }
 
 console.log('\nDrill-down path');
-for (const step of drillDown(c2024, c2023, mob, asOf)) {
+for (const step of await drillDown(c2024, c2023, mob, asOf)) {
   const d = step.driver;
   console.log(`  ${d.dimension}=${d.segment}: ${pct(d.baselineCdr)} -> ${pct(d.targetCdr)}, explains ${pct(d.shareOfChange, 0)} of the change`);
 }

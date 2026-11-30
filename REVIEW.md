@@ -32,14 +32,16 @@ These are the failures that matter here. Any instance is **Important**, never a 
    APPROVED by a person, or an issue whose content differs from the action that was approved.
 4. **Forge SQL integrity.** Forge SQL has no foreign keys and no transactions, so:
    - a row written whose logical parent is never checked in code (a `finding_action` for a
-     `risk_finding` that doesn't exist, a performance row or event for a loan that doesn't);
+     `risk_finding` that doesn't exist, a `loan_outcome` row for a loan that doesn't);
    - a sequence of statements that leaves half-written state if one fails, and isn't safe to run
      again (each statement must be idempotent, or the sequence must be resumable; a seed chunk
      that runs twice must not double the book);
-   - a re-seed that duplicates rows or fails on `loan_id` or `(loan_id, period)`;
-   - an origination row updated (it is written at booking, never updated), or an event written
-     by hand instead of derived from the monthly rows;
-   - `cohort_default_agg` left out of step with the loan tables after a load;
+   - a re-seed that duplicates rows or fails on `loan_id` or an aggregate's primary key;
+   - an origination row updated (it is written at booking, never updated), or an outcome or
+     aggregate row written by hand instead of built from the generated monthly rows
+     (`packages/core/src/sql/rows.ts`);
+   - `cohort_default_agg`, `portfolio_month_agg` or `roll_rate_agg` left out of step with the
+     loan tables after a load;
    - a finding stored without the inputs that produced it (cohorts, segment, metric, baseline,
      current);
    - a schema change outside the migrations in `packages/core/src/sql/schema.ts`, an edited

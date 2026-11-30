@@ -12,3 +12,5 @@ export * from './analysis/segments';
 export * from './analysis/drilldown';
 export * from './analysis/aggregates';
 export * from './sql/schema';
+export * from './sql/rows';
+export * from './sql/queries';

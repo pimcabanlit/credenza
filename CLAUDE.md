@@ -24,8 +24,9 @@ raise it, and update the doc in the same change once agreed.
 - `docs/architecture.md`: the components, the investigation flow (notice, locate, explain, act),
   why each piece is there, open questions.
 - `docs/data-model.md`: the data contract. Every field of the origination, monthly performance and
-  event records, the investigation tables, and the metric definitions. A schema change updates it
-  in the same PR.
+  event records, the tables Forge SQL stores (the monthly rows and events are folded into one
+  outcome row per loan and totals by cohort and month, not stored), and the metric definitions,
+  with where each one comes from in the stored tables. A schema change updates it in the same PR.
 - `docs/data-sources.md`: the public datasets the schema follows, what each one's terms allow, and
   what is never used.
 - `docs/forge-setup.md`: the Atlassian and Forge setup as it is, how to set it up again (including the
@@ -106,12 +107,13 @@ npm run lint        # ESLint for every workspace: core's purity rules (no clock,
                     #   no Forge, Node or database imports in src/); the app's UI Kit rules (no HTML elements,
                     #   no react-dom or @forge/ui) and React's rules of hooks
 npm run typecheck   # tsc, strict, for every workspace
-npm test            # Vitest for every workspace: core's schema, metrics, events, generator, drill-down and
-                    #   planted-story checks; the app's resolver
+npm test            # Vitest for every workspace: core's schema, stored rows, metrics, events, generator, drill-down
+                    #   and planted-story checks; the app's resolver
 npm run check       # lint, typecheck and test
 npm run summary     # generate the book and print the investigation for 2024 vs 2023
-CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration), on a
-                    #   local TiDB: docker run -d --name tidb -p 4000:4000 pingcap/tidb:v8.5.0
+CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration: the schema,
+                    #   and the full book's drill-down and metrics from the database), on a local TiDB:
+                    #   docker run -d --name tidb -p 4000:4000 pingcap/tidb:v8.5.0
 
 # from apps/credenza
 forge lint          # after every manifest change; needs the signed-in CLI, so CI can't run it
@@ -129,9 +131,13 @@ container. It uses no secrets and never deploys.
   `summary.ts`), `src/metrics/` (`cdr.ts`, `pd.ts`, `portfolio.ts`: CDR, observed PD12, NPL, EAD,
   recovery and LGD, roll rates), `src/analysis/` (`segments.ts`, `drilldown.ts`: rate and mix
   decomposition, driver ranking, the drill-down and its thresholds; `aggregates.ts`: the cohort
-  aggregates), `src/sql/schema.ts` (the Forge SQL migrations), `src/rng.ts` (the seeded random
+  aggregates), `src/sql/schema.ts` (the Forge SQL migrations), `src/sql/rows.ts` (each table's columns and the rows
+  built from the generated book: origination, outcome, cohort, portfolio and roll-rate rows),
+  `src/sql/queries.ts` (read statements with bound parameters and a whitelist of dimension columns:
+  the drill-down's grouped counts, `queryBucketSource`), `src/rng.ts` (the seeded random
   generator; the only randomness allowed), `scripts/portfolio-summary.ts`, `test/` (unit tests),
-  `test/integration/` (the schema on a real TiDB; runs only with `CREDENZA_TIDB_URL` set, through
+  `test/integration/` (the schema, and the full book's drill-down, NPL, recovery and roll rates from the
+  database, on a real TiDB; runs only with `CREDENZA_TIDB_URL` set, through
   `test/support/tidb.ts`), and `eslint.config.mjs` (the purity rules).
 - `apps/credenza/`: `@credenza/app`, the Forge app. It started from `forge create`'s global full
   page UI Kit template and is now strict TypeScript. `manifest.yml` holds the real `app.id` and the

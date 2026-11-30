@@ -20,13 +20,13 @@ functions and Forge SQL); there is no external server and no egress.
              |                                                      |
              v                                                      v
    +---------------------------------------------------------------------------+
-   | Forge SQL: loan_origination, loan_performance_month, loan_event,          |
-   | cohort_default_agg, risk_finding, finding_action                          |
+   | Forge SQL: loan_origination, loan_outcome, cohort_default_agg,            |
+   | portfolio_month_agg, roll_rate_agg, risk_finding, finding_action          |
    +---------------------------------------------------------------------------+
              ^
-             |  async event queue, one chunk of origination months per event
+             |  async event queue, one cohort quarter per event
    +---------+---------+
-   | Seed job          |  generatePortfolio() -> batched INSERTs -> rebuild aggregates
+   | Seed job          |  generateOriginationMonth() -> rows.ts -> batched INSERTs
    +-------------------+
 ```
 
@@ -60,14 +60,21 @@ action, and the finding stores the inputs that produced it.
 - **Forge SQL, not key-value storage.** The investigation is relational
   (filter by segment, group by cohort). Forge SQL gives that within the
   tenant, with no egress.
-- **Precomputed aggregates.** SELECTs are limited to a few seconds, so curves
-  come from `cohort_default_agg`. The drill-down needs loan-level data, but
-  only `LoanSummary`-sized rows for two cohorts (about 33,000 loans), which is
-  well within a function's memory.
-- **Seed as async events.** Generating and inserting about 920,000 monthly rows
-  does not fit in one invocation, so the seed job is a queue of chunks, each
-  well under the async event time limit, and the last one rebuilds the
-  aggregates. `loansPerMonth` can be lowered if storage or time is tight.
+- **One outcome row per loan, not the monthly tape.** The full book's 918,690
+  monthly rows and their events took 134.5 MiB on TiDB, over a development
+  install's 128 MiB. The investigation needs only what happened to each loan
+  and totals by cohort and month, so the seed folds the months into those
+  (about 11 MiB; [data-model.md](data-model.md)).
+- **Precomputed aggregates.** SELECTs are limited to 5 seconds, so curves come
+  from `cohort_default_agg`. The drill-down asks the database for grouped
+  counts (`bucketQuery`: a GROUP BY over two years of loans, about 100 ms each
+  on a local TiDB), never for the loans themselves, and gives the same path and
+  figures as the in-memory engine.
+- **Seed as async events.** Each origination month has its own random stream,
+  so the seed job is a queue of chunks, one cohort quarter each, that can run
+  in any order and still give the same book. Every stored row is keyed to one
+  cohort, so a chunk writes its own aggregates too. `loansPerMonth` can be
+  lowered if storage or time is tight.
 - **Human approval before writes.** Creating Jira issues is the only write
   outside the app's own tables, and it always goes through an approved
   `finding_action`.

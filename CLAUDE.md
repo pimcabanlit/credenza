@@ -95,19 +95,22 @@ Rules:
 Keep this list current.
 
 ```
-# from the repository root
-npm ci              # install exact versions from package-lock.json
+# from the repository root (npm workspaces: packages/core and apps/credenza)
+npm ci              # install exact versions from package-lock.json, for every workspace
+npm run lint        # ESLint for the app, including the UI Kit rules (no HTML elements, no react-dom or @forge/ui)
+                    #   and React's rules of hooks
 npm run typecheck   # tsc, strict, for every workspace
-npm test            # Vitest: schema, metrics, events, generator, drill-down and the planted-story checks
+npm test            # Vitest for every workspace: core's schema, metrics, events, generator, drill-down and
+                    #   planted-story checks; the app's resolver
+npm run check       # lint, typecheck and test
 npm run summary     # generate the book and print the investigation for 2024 vs 2023
 
-# from apps/credenza (not a workspace yet, so it has its own npm install)
-npm run lint        # ESLint (the forge create template's config)
+# from apps/credenza
 forge lint          # after every manifest change; needs the signed-in CLI, so CI can't run it
 ```
 
 CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm run typecheck` and `npm test` at the root on
-the Node version in `.nvmrc`. It never deploys.
+the Node version in `.nvmrc`, so it covers the app too. It does not run lint yet. It never deploys.
 
 ## Code layout
 
@@ -119,14 +122,26 @@ the Node version in `.nvmrc`. It never deploys.
   decomposition, driver ranking, the drill-down and its thresholds; `aggregates.ts`: the cohort
   aggregates), `src/sql/schema.ts` (the Forge SQL migrations), `src/rng.ts` (the seeded random
   generator; the only randomness allowed), `scripts/portfolio-summary.ts`, and `test/`.
-- `apps/credenza/`: the Forge app, as `forge create` made it from the global full page UI Kit
-  template (JavaScript). `manifest.yml` holds the real `app.id` and the `nodejs24.x` runtime.
-  Deployed to the development environment and installed on Pim's dev site.
+- `apps/credenza/`: `@credenza/app`, the Forge app. It started from `forge create`'s global full
+  page UI Kit template and is now strict TypeScript. `manifest.yml` holds the real `app.id` and the
+  `nodejs24.x` runtime; Forge compiles the TypeScript when it deploys (default packaging).
+  `src/index.ts` exports the `handler` the manifest names, `src/resolvers/index.ts` defines the
+  resolver functions with `makeResolver`, `src/shared/resolvers.ts` is their contract with the page
+  (the page calls them through `makeInvoke`, so a mismatch fails the type check),
+  `src/frontend/index.tsx` is the UI Kit page, and `test/` holds its tests. It is a workspace of
+  the root, so its dependencies install at the root. Deployed to the development environment and
+  installed on Pim's dev site.
 - `docs/`: see Key documents.
 
 ## Conventions
 
 - TypeScript, strict. Node.js 24, the same as the Forge runtime (`nodejs24.x`; see `.nvmrc`).
   Two-space indentation, LF line endings (`.editorconfig`).
+- Dependencies are pinned to exact stable versions: no `^` or `~` ranges and no `-next`
+  pre-releases. TypeScript stays on 6.0.x, because typescript-eslint 8.72 supports TypeScript below
+  6.1 (TypeScript 7 is out but not supported yet).
+- Use Node 24 with its npm 11. npm 10 (Node 22) installs from the lockfile with `npm ci`, but fails
+  with "Cannot read properties of null (reading 'edgesOut')" when it has to resolve Vitest 5 again,
+  for example on `npm install <package>`.
 - Never commit secrets, API tokens, `.env` files or anything from `.forge/`.
 - Pim's PC is Windows on ARM. Give commands that work there, or say when one does not.

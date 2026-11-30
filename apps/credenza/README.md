@@ -1,39 +1,23 @@
-# Forge Hello World
+# Credenza Forge app
 
-This project contains a Forge app written in Javascript that displays `Hello World!` in a global full page with UI Kit.
+`@credenza/app`: the Forge app that puts Credenza in Jira, under Apps. Today it is still the
+`forge create` global full page UI Kit example (a page that calls one resolver), moved to strict
+TypeScript. The risk engine it will call is `@credenza/core` in `packages/core`.
 
-See [developer.atlassian.com/platform/forge/](https://developer.atlassian.com/platform/forge) for documentation and tutorials explaining Forge.
+- `manifest.yml`: the modules, the real `app.id` and the `nodejs24.x` runtime.
+- `src/index.ts`: exports `handler`, the resolver function the manifest names.
+- `src/resolvers/index.ts`: the resolver functions, defined with `makeResolver`.
+- `src/shared/resolvers.ts`: the contract between the resolvers and the page.
+- `src/frontend/index.tsx`: the UI Kit page. It calls the resolvers through `makeInvoke`.
+- `test/`: Vitest.
 
-See [Global full page](https://developer.atlassian.com/platform/forge/manifest-reference/modules/global-full-page/) for
-information on how to use this module. 
+The app is an npm workspace of the repository, so install and check from the repository root:
 
-## Requirements
-
-See [Set up Forge](https://developer.atlassian.com/platform/forge/set-up-forge/) for instructions to get set up.
-
-## Quick start
-
-- Modify your app frontend by editing the `src/frontend/index.jsx` file.
-
-- Modify your app backend by editing the `src/resolvers/index.js` file to define resolver functions. See [Forge resolvers](https://developer.atlassian.com/platform/forge/runtime-reference/custom-ui-resolver/) for documentation on resolver functions.
-
-- Build and deploy your app by running:
-```
-forge deploy
+```sh
+npm ci
+npm run check       # lint, typecheck and test, for every workspace
 ```
 
-- Install your app in an Atlassian site by running:
-```
-forge install
-```
-
-- Develop your app by running `forge tunnel` to proxy invocations locally:
-```
-forge tunnel
-```
-
-### Notes
-- Use the `forge deploy` command when you want to persist code changes.
-- Use the `forge install` command when you want to install the app on a new site.
-- Once the app is installed on a site, the site picks up the new app changes you deploy without needing to rerun the install command.
-
+Forge commands run from this folder: `forge lint` after every manifest change, and `forge deploy`
+and `forge install` only with Pim's go-ahead. See [docs/forge-setup.md](../../docs/forge-setup.md)
+and [Global full page](https://developer.atlassian.com/platform/forge/manifest-reference/modules/global-full-page/).

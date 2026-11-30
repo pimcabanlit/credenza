@@ -5,14 +5,17 @@
   "license": "UNLICENSED",
   "description": "Credit risk investigation on Atlassian Forge: connects portfolio analytics to policies, decisions and remediation work.",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "engines": {
     "node": ">=24"
   },
   "scripts": {
+    "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
+    "check": "npm run lint && npm run typecheck && npm test",
     "summary": "npm run summary --workspace @credenza/core --"
   }
 }

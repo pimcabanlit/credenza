@@ -1,23 +1,32 @@
 {
-  "name": "global-full-page-ui-kit",
-  "title": "Global full page UI Kit",
-  "description": "Template for Global full page module for UI Kit",
-  "link": "https://developer.atlassian.com/platform/forge/manifest-reference/modules/global-full-page/",
-  "version": "1.2.26-next.4",
-  "main": "index.js",
-  "license": "UNLICENSED",
+  "name": "@credenza/app",
+  "version": "0.1.0",
   "private": true,
-  "scripts": {
-    "lint": "eslint src/**/*"
+  "description": "Credenza's Forge app: the Jira global page and its resolvers.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=24.0.0"
   },
-  "devDependencies": {
-    "eslint": "^8.56.0",
-    "eslint-plugin-react-hooks": "^4.6.0"
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run lint && npm run typecheck && npm run test"
   },
   "dependencies": {
-    "@forge/bridge": "7.4.0-next.4",
-    "@forge/react": "12.6.0-next.2",
+    "@forge/bridge": "7.4.0",
+    "@forge/react": "12.6.0",
     "@forge/resolver": "2.0.2",
-    "react": "^18.2.0"
+    "react": "18.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.2",
+    "@types/react": "18.3.31",
+    "eslint": "10.15.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.2",
+    "vitest": "5.1.0"
   }
 }

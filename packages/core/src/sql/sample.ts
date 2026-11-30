@@ -38,6 +38,17 @@ export interface ExceptionLoanRow {
   exception_ref: string | null;
 }
 
+/**
+ * An exception number not in today's `CRX-24Q2-0000153` form: the book was loaded by a version from
+ * before the numbers were made unique, and has to be loaded again before tickets can be made.
+ */
+export class OldExceptionRefError extends Error {
+  constructor(value: unknown) {
+    super(`exception_ref is not valid: "${String(value)}"`);
+    this.name = 'OldExceptionRefError';
+  }
+}
+
 function oneOf<T extends string>(values: readonly T[], value: unknown, what: string): T {
   if (typeof value !== 'string' || !(values as readonly string[]).includes(value)) throw new Error(`${what} is not one of ${values.join(', ')}: "${String(value)}"`);
   return value as T;
@@ -45,6 +56,11 @@ function oneOf<T extends string>(values: readonly T[], value: unknown, what: str
 
 function text(value: unknown, pattern: RegExp, what: string): string {
   if (typeof value !== 'string' || !pattern.test(value)) throw new Error(`${what} is not valid: "${String(value)}"`);
+  return value;
+}
+
+function exceptionRef(value: unknown): string {
+  if (typeof value !== 'string' || !/^CRX-\d{2}Q[1-4]-\d{7}$/.test(value)) throw new OldExceptionRefError(value);
   return value;
 }
 
@@ -59,6 +75,6 @@ export function parseExceptionLoans(rows: readonly ExceptionLoanRow[]): Exceptio
     incomeVerified: oneOf<IncomeVerification>(INCOME_VERIFICATIONS, r.income_verified, 'income_verified'),
     originalPrincipal: sqlNumber(r.original_principal, 'original_principal'),
     policyVersion: text(r.policy_version, VERSION, 'policy_version'),
-    exceptionRef: text(r.exception_ref, /^CRX-\d{2}Q[1-4]-\d{7}$/, 'exception_ref'),
+    exceptionRef: exceptionRef(r.exception_ref),
   }));
 }

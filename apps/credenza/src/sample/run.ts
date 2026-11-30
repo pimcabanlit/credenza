@@ -9,6 +9,7 @@ import {
   exceptionLoansQuery,
   exceptionTicket,
   newestPolicy,
+  OldExceptionRefError,
   parseExceptionLoans,
   policyPages,
   SAMPLE_LABEL,
@@ -47,8 +48,22 @@ async function bookBlocker(deps: SampleDeps): Promise<string | null> {
   return null;
 }
 
+/** Said when the book was loaded by a version from before exception numbers were made unique. */
+export const OLD_BOOK = "The book loaded now has exception numbers from an earlier version of Credenza. Load the synthetic book again, then add the sample content.";
+
 async function readExceptions(deps: SampleDeps, version: string): Promise<ExceptionLoan[]> {
   return parseExceptionLoans(await deps.runner.read<ExceptionLoanRow>(exceptionLoansQuery(version)));
+}
+
+/** The exceptions, or OLD_BOOK for a book with the old numbers; any other error is thrown. */
+async function exceptionsOrOldBook(deps: SampleDeps, version: string): Promise<ExceptionLoan[] | typeof OLD_BOOK> {
+  try {
+    return await readExceptions(deps, version);
+  } catch (error) {
+    if (!(error instanceof OldExceptionRefError)) throw error;
+    deps.log(`The book has old exception numbers: ${error.message}`);
+    return OLD_BOOK;
+  }
 }
 
 /** What the admin page shows: what a run makes, where it can go, and what was added before. */
@@ -66,10 +81,14 @@ export async function sampleView(deps: SampleDeps): Promise<SampleView> {
     };
   }
   const policy = newestPolicy();
+  const exceptions = await exceptionsOrOldBook(deps, policy.version);
+  if (exceptions === OLD_BOOK) {
+    return { blocked: OLD_BOOK, confluence: { state: 'NOT_CONNECTED', ...empty, spaces: [] }, jira: { state: 'READY', ...empty, projects: [] }, plan: null, record };
+  }
   const plan = {
     policyVersion: policy.version,
     pageTitles: policyPages().map((p) => p.title),
-    tickets: (await readExceptions(deps, policy.version)).length,
+    tickets: exceptions.length,
     label: SAMPLE_LABEL,
   };
 
@@ -131,6 +150,8 @@ export async function addSampleStep(deps: SampleDeps, input: unknown, accountId:
   if (request.spaceKey !== null && !(deps.confluenceInstalled() && deps.hasScopes(CONFLUENCE_SCOPES))) return refused(SCOPES_PENDING('Confluence'));
 
   const policy = newestPolicy();
+  const exceptions = await exceptionsOrOldBook(deps, policy.version);
+  if (exceptions === OLD_BOOK) return refused(OLD_BOOK);
   const now = () => deps.now().toISOString();
   let record: SampleRecord;
   let projectId: string;
@@ -192,7 +213,7 @@ export async function addSampleStep(deps: SampleDeps, input: unknown, accountId:
   }
 
   try {
-    const tickets = (await readExceptions(deps, policy.version)).map((loan) => exceptionTicket(loan));
+    const tickets = exceptions.map((loan) => exceptionTicket(loan));
     const already = await labelsWith(deps.atl, record.projectKey, SAMPLE_LABEL);
     const made = new Set(record.ticketRefs);
     const pending = tickets.filter((t) => !already.has(t.exceptionRef) && !made.has(t.exceptionRef));

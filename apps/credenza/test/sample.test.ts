@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { CHANNEL_NAMES, CHANNELS, DEFAULT_CONFIG, generatePortfolio, INCOME_NAMES, INCOME_VERIFICATIONS, SAMPLE_LABEL } from '@credenza/core';
-import { addSampleStep, sampleView, type SampleDeps } from '../src/sample/run';
+import { addSampleStep, OLD_BOOK, sampleView, type SampleDeps } from '../src/sample/run';
 import { segmentText } from '../src/frontend/investigation-text';
 import { progressText, recordLines, sampleIntro, sampleSummary } from '../src/frontend/sample-text';
 import type { AddSampleResult, SampleRecord } from '../src/shared/sample';
@@ -237,6 +237,16 @@ describe('adding the sample content', () => {
       expect(atl.writes()).toEqual([]);
       expect(saves).toEqual([]);
     }
+  });
+
+  it('asks for the book to be loaded again when it has the old exception numbers', async () => {
+    const old = loans.map((l) => (l.origination.exceptionRef ? { ...l, origination: { ...l.origination, exceptionRef: 'CRX-1045' } } : l));
+    const { deps, atl, saves } = setup();
+    deps.runner = fakeBookDb(config, old).runner;
+    expect((await sampleView(deps)).blocked).toBe(OLD_BOOK);
+    expect(await addSampleStep(deps, REQUEST, 'admin-1')).toEqual({ ok: false, done: false, message: OLD_BOOK, record: null });
+    expect(atl.writes()).toEqual([]);
+    expect(saves).toEqual([]);
   });
 
   it("passes on a missing consent, so the platform can ask for it", async () => {

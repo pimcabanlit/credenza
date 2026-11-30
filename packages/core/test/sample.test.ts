@@ -10,7 +10,7 @@ import {
   SAMPLE_LABEL,
   type ExceptionLoan,
 } from '../src/generator/sample-content';
-import { exceptionLoansQuery, MAX_SAMPLE_EXCEPTIONS, parseExceptionLoans, type ExceptionLoanRow } from '../src/sql/sample';
+import { exceptionLoansQuery, MAX_SAMPLE_EXCEPTIONS, OldExceptionRefError, parseExceptionLoans, type ExceptionLoanRow } from '../src/sql/sample';
 
 const [v2, v3] = POLICIES as [UnderwritingPolicy, UnderwritingPolicy];
 
@@ -103,6 +103,7 @@ describe('the exceptions read', () => {
   it('parses the rows, and refuses one it cannot trust or a result past the cap', () => {
     expect(parseExceptionLoans([row()])).toEqual([loan]);
     expect(() => parseExceptionLoans([row({ exception_ref: null })])).toThrow('exception_ref is not valid');
+    expect(() => parseExceptionLoans([row({ exception_ref: 'CRX-1045' })])).toThrow(OldExceptionRefError);
     expect(() => parseExceptionLoans([row({ channel: 'MAIL' })])).toThrow('channel is not one of');
     expect(() => parseExceptionLoans([row({ dti: '' })])).toThrow('dti is not a number');
     expect(() => parseExceptionLoans(Array.from({ length: MAX_SAMPLE_EXCEPTIONS + 1 }, () => row()))).toThrow('More than 1000 exceptions');

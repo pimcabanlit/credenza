@@ -171,6 +171,12 @@ usage.
 The whole investigation works in the Jira page without Rovo, because a judge's site may not have it.
 The agent (Phase 4) is a second way in to the same functions.
 
+**Status (Nov 30):** task 1 is built: the curves, the drill-down's grouped counts and a segment's
+policy mix are read with bound parameters and a cap on rows, and on a local TiDB they equal the
+in-memory engine for the default seed and seed 7. Tasks 2 and 3 follow the plan Pim approved on
+Nov 30: the drill-down runs on a click, the page opens on a comparison taken from the data, and
+an admin on an empty install gets a way to the admin page.
+
 1. **Reads.** The queries behind the page and the actions: curves from `cohort_default_agg`, the
    drill-down's inputs, and the policy versions and exception references of a segment's loans. Bound
    parameters, a whitelist of dimensions, `ORDER BY` and `LIMIT` on every query.

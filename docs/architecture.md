@@ -69,10 +69,14 @@ action, and the finding stores the inputs that produced it.
   and totals by cohort and month, so the seed folds the months into those
   (about 11 MiB; [data-model.md](data-model.md)).
 - **Precomputed aggregates.** SELECTs are limited to 5 seconds, so curves come
-  from `cohort_default_agg`. The drill-down asks the database for grouped
-  counts (`bucketQuery`: a GROUP BY over two years of loans, about 100 ms each
-  on a local TiDB), never for the loans themselves, and gives the same path and
-  figures as the in-memory engine.
+  from `cohort_default_agg`: one query reads every cohort's whole-cohort rows
+  (about 90), and a year's or a quarter's curve is added up from them in code
+  (`sql/curves.ts`), the same censored CDR as `cdrAt`. The drill-down asks the
+  database for grouped counts (`bucketQuery`: a GROUP BY over two years of
+  loans, 50 to 270 ms each on a local TiDB), never for the loans themselves, and
+  gives the same path and figures as the in-memory engine on two seeds. Every
+  read has `ORDER BY` and asks for one row past its cap, so a result the cap
+  would cut short is refused rather than shown in part.
 - **Seed as async events.** Each origination month has its own random stream,
   so the seed job is a queue of chunks, one cohort quarter each, that can run
   in any order and still give the same book. Every stored row is keyed to one

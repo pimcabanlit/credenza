@@ -31,9 +31,13 @@ export const findingChips = (f: FindingView) => ['All loans', ...f.segment.map((
 export interface FindingRow {
   findingId: string;
   segment: string;
+  /** `2024 against 2023`. */
   cohorts: string;
+  /** The month on book, `12`; empty for a metric without one. */
+  monthsOnBook: string;
   /** The figure for each group in the segment, before and after: `18.17% to 27.75%`. */
   values: string;
+  /** In points: `+9.58`. */
   change: string;
   saved: string;
 }
@@ -43,9 +47,10 @@ export function findingRows(findings: readonly FindingView[], timeZone?: string)
   return findings.map((f) => ({
     findingId: f.findingId,
     segment: segmentWords(f.segment),
-    cohorts: comparisonWords(f),
+    cohorts: `${f.target} against ${f.baseline}`,
+    monthsOnBook: f.monthsOnBook === null ? '' : String(f.monthsOnBook),
     values: `${percent(f.baselineValue)} to ${percent(f.currentValue)}`,
-    change: `${points(f.delta)} points`,
+    change: points(f.delta),
     saved: whenText(f.createdAt, timeZone),
   }));
 }
@@ -89,7 +94,7 @@ export function bookNote(f: FindingView, book: FindingBookCheck): BookNote {
       }
       const lines = reloaded ? [`${reloaded} ${asSaved}`] : [];
       if (book.targetLoans !== null && book.baselineLoans !== null) {
-        lines.push(`In the book loaded now, this segment has ${n(book.targetLoans)} loans of ${f.target} and ${n(book.baselineLoans)} of ${f.baseline}${observed}.`);
+        lines.push(`This segment has ${n(book.targetLoans)} loans of ${f.target} and ${n(book.baselineLoans)} of ${f.baseline}${observed}.`);
       }
       return { lines };
     }

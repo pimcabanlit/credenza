@@ -187,7 +187,8 @@ explanations in tooltips, the step table on one line a step, and human dates (ve
 dev site). Task 4 saves a finding: "Save as finding" on What drives it runs the drill-down again
 on the server and stores where it ends, once, and the new Findings section lists the findings
 and opens each on its own page, with its figures as saved and what the book loaded now says
-about it (version 3.8.0 on the dev site).
+about it. On the dev site (version 3.11.0) a saved finding reopened with the same figures after the
+book was loaded again (PR #22 and its follow-up).
 
 1. **Reads.** The queries behind the page and the actions: curves from `cohort_default_agg`, the
    drill-down's inputs, and the policy versions and exception references of a segment's loans. Bound

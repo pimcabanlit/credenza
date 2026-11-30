@@ -235,12 +235,12 @@ describe('the Findings section in words', () => {
       ['Change', '+9.58 points'],
     ]);
     expect(findingRows([f], 'Asia/Manila')).toEqual([
-      { findingId: f.findingId, segment: 'Channel: Web, Risk band: C, Income: Not verified', cohorts: '2024 against 2023, at 12 months', values: '18.17% to 27.75%', change: '+9.58 points', saved: 'Nov 30, 2026, 3:50 PM' },
+      { findingId: f.findingId, segment: 'Channel: Web, Risk band: C, Income: Not verified', cohorts: '2024 against 2023', monthsOnBook: '12', values: '18.17% to 27.75%', change: '+9.58', saved: 'Nov 30, 2026, 3:50 PM' },
     ]);
   });
 
   it("says what the book loaded now holds of the segment, and warns only when a group has none", () => {
-    expect(bookNote(f, loaded)).toEqual({ lines: ['In the book loaded now, this segment has 858 loans of 2024 and 169 of 2023 observed for 12 months.'] });
+    expect(bookNote(f, loaded)).toEqual({ lines: ['This segment has 858 loans of 2024 and 169 of 2023 observed for 12 months.'] });
     const again = bookNote(f, { ...loaded, loadedAfterSaving: true });
     expect(again.warning).toBeUndefined();
     expect(again.lines[0]).toBe('The book was loaded again after this finding was saved, with data to October 2025. The figures here are as saved, from the book loaded then.');

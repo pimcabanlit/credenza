@@ -2,7 +2,7 @@
 // mismatch between what a page sends and what its resolver returns fails the type check.
 
 import type { BookStatus, LoadBookResult } from './book';
-import type { CurvesView, DrillDownRequest, DrillDownView, FindingPage, FindingsList, SaveFindingResult, Viewer } from './investigation';
+import type { CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, SaveFindingResult, Viewer } from './investigation';
 import type { AddSampleRequest, AddSampleResult, SampleView } from './sample';
 import type { RunSetupAgainResult, SetupStatus } from './setup';
 
@@ -20,6 +20,8 @@ export type GlobalPageResolvers = {
   saveFinding: (request: DrillDownRequest) => SaveFindingResult;
   listFindings: () => FindingsList;
   getFinding: (request: { findingId: string }) => FindingPage;
+  /** The policies and exceptions behind a finding: SQL, then Confluence and Jira searched as the viewer. Stores the links found. */
+  explainFinding: (request: { findingId: string }) => ExplainView;
 };
 
 /** The admin page (Jira settings > Apps > Credenza admin). Every write checks Administer Jira. */
@@ -30,6 +32,6 @@ export type AdminPageResolvers = {
   loadBook: () => LoadBookResult;
   /** The sample policy pages and tickets: what a run makes, where it can go, what was added before. */
   getSampleContent: () => SampleView;
-  /** One step of adding them, as the admin: the pages, or the next 50 tickets. The page calls it until done. */
+  /** One step of adding them, as the admin: the pages, or the next 25 tickets. The page calls it until done. */
   addSampleContent: (request: AddSampleRequest) => AddSampleResult;
 };

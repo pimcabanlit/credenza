@@ -223,3 +223,39 @@ export function parsePolicyMix(rows: readonly PolicyMixRow[]): PolicyMix[] {
     exceptions: sqlNumber(r.exceptions, 'exceptions'),
   }));
 }
+
+/** An exception number as the generator makes them since unique numbers: `CRX-24Q2-0000153`. */
+export const EXCEPTION_REF = /^CRX-\d{2}Q[1-4]-\d{7}$/;
+
+/** The most exception numbers the Explain step reads for one segment; it says when there are more. */
+export const MAX_EXCEPTION_REFS = 50;
+
+/**
+ * The exception numbers on a segment's loans: the loans in `cohorts` that match `filter` and were
+ * observed for at least `monthsOnBook` months, the same loans `policyMixQuery` counts. Ordered and
+ * capped; one row past the cap tells the caller there are more, and the policy mix has the full count.
+ */
+export function exceptionRefsQuery(cohorts: readonly string[], filter: SegmentFilter, monthsOnBook: number): Statement {
+  checkMonthsOnBook(monthsOnBook);
+  const cs = validCohorts(cohorts);
+  const filters = filterClauses(filter);
+  return {
+    query: `SELECT DISTINCT o.exception_ref AS exception_ref
+FROM loan_origination o JOIN loan_outcome r ON r.loan_id = o.loan_id
+WHERE ${[`o.cohort IN (${placeholders(cs.length)})`, 'r.observed_months >= ?', 'o.exception_ref IS NOT NULL', ...filters.where].join(' AND ')}
+ORDER BY o.exception_ref
+${limitClause(MAX_EXCEPTION_REFS)}`,
+    params: [...cs, monthsOnBook, ...filters.params],
+  };
+}
+
+/**
+ * `exceptionRefsQuery`'s rows: at most the cap, and whether there were more. A number in the old,
+ * repeating form (a book loaded before unique numbers) is left out, and `old` counts it, because no
+ * ticket can carry it as its own label.
+ */
+export function parseExceptionRefs(rows: readonly { exception_ref: string | null }[]): { refs: string[]; more: boolean; old: number } {
+  const all = rows.slice(0, MAX_EXCEPTION_REFS).map((r) => String(r.exception_ref ?? ''));
+  const refs = all.filter((r) => EXCEPTION_REF.test(r));
+  return { refs, more: rows.length > MAX_EXCEPTION_REFS, old: all.length - refs.length };
+}

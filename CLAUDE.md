@@ -114,13 +114,14 @@ npm test            # Vitest for every workspace: core's schema (held to data-mo
                     #   seed chunks and log, the page's reads, findings' statements, the sample pages and tickets' content and read,
                     #   metrics, events, generator, drill-down and planted-story checks; the app's
                     #   resolvers, setup rules, migration job, install trigger, admin check, the book's load, the cohort curves, the drill-down,
-                    #   saving and reading a finding, the sample content on a fake Jira and Confluence, the sidebar's routes and manifest
+                    #   saving and reading a finding, explaining it (the loans by policy, its pages and tickets), the sample content
+                    #   on a fake Jira and Confluence, the sidebar's routes and manifest
 npm run check       # lint, typecheck and test
 npm run summary     # generate the book and print the investigation for 2024 vs 2023
 CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration: the schema run
                     #   twice, the full book's drill-down and metrics from the database, the book loaded chunk by
-                    #   chunk as the seed job will, the page's reads on two seeds, a finding saved twice and read back,
-                    #   and the newest policy's exceptions for the sample tickets),
+                    #   chunk as the seed job will, the page's reads on two seeds, a finding saved twice and read back with
+                    #   its links, the segment's exception numbers, and the newest policy's exceptions for the sample tickets),
                     #   on a local TiDB:
                     #   docker run -d --name tidb -p 4000:4000 pingcap/tidb:v8.5.0
 
@@ -145,20 +146,22 @@ container. It uses no secrets and never deploys.
   `src/sql/rows.ts` (each table's columns and the rows
   built from the generated book: origination, outcome, cohort, portfolio and roll-rate rows),
   `src/sql/queries.ts` (read statements with bound parameters and a whitelist of dimension columns:
-  the drill-down's grouped counts, `queryBucketSource`, and a segment's policy mix, `policyMixQuery`; each asks for one
+  the drill-down's grouped counts, `queryBucketSource`, and a segment's policy mix, `policyMixQuery`, and its exception numbers, `exceptionRefsQuery`, capped at 50; each asks for one
   row past its cap and is refused past it), `src/sql/curves.ts` (the cohort curves from `cohort_default_agg`: one
   query, a year's or quarter's curve added up in code, the years and quarters, and `defaultComparison`, the pair the
   page opens on, taken from the data), `src/sql/seed.ts` (the seed job's writes and log,
   behind a `SqlRunner` the app gives it: one cohort quarter's rows as deletes then batched inserts,
   `writeChunk`, and the `seed_run` and `seed_chunk` statements), `src/sql/findings.ts` (`risk_finding`: the input checked,
-  `findingKey`, the insert that keeps a finding saved before, the reads by id and newest first, and a segment's loan count),
+  `findingKey`, the insert that keeps a finding saved before, the reads by id and newest first, a segment's loan count,
+  and its links: `mergedLinks`, only added, and `updateFindingLinksStatement`),
   `src/sql/sample.ts` (`exceptionLoansQuery`: the loans with an exception under one policy version, capped at 1,000),
   `src/rng.ts` (the seeded random
   generator; the only randomness allowed), `scripts/portfolio-summary.ts`, `test/` (unit tests;
   `schema.test.ts` reads `docs/data-model.md` and fails if its tables differ from the migrations),
   `test/integration/` (the schema, the full book's drill-down, NPL, recovery and roll rates from the
   database, the seed job's chunks, reruns and log, and `reads.test.ts`: the page's curves, drill-down and policy mix
-  against the engine for two seeds, a finding saved twice and read back, and the newest policy's exceptions, on a real TiDB; runs only with `CREDENZA_TIDB_URL` set, through
+  against the engine for two seeds, a finding saved twice and read back with its links, the segment's exception numbers,
+  and the newest policy's exceptions, on a real TiDB; runs only with `CREDENZA_TIDB_URL` set, through
   `test/support/tidb.ts`), and `eslint.config.mjs` (the purity rules).
 - `apps/credenza/`: `@credenza/app`, the Forge app. It started from `forge create`'s global full
   page UI Kit template and is now strict TypeScript. `manifest.yml` holds the real `app.id` and the
@@ -177,9 +180,11 @@ container. It uses no secrets and never deploys.
   `src/atlassian/admin.ts` (the Administer Jira check, as the user). Jira and Confluence as the user:
   `src/atlassian/client.ts` (after Qorren's: the `Atlassian` seam, errors in plain words, `hasScopes`,
   whether Confluence is connected), `confluence.ts` (spaces, a page by exact title through CQL, page
-  create) and `jira.ts` (projects, the labels already there through JQL, bulk create 50 at a time).
+  create, and `policyPagesFor`: a policy version's pages site-wide) and `jira.ts` (projects, the labels already
+  there through JQL, bulk create, at most 50 a call, and `ticketsLabelled`: the tickets with any of a list of
+  exception numbers).
   The sample content (D2): `src/sample/run.ts` (what a run makes, and one step as the admin: the pages,
-  then 50 tickets, nothing made twice), `src/sample/record.ts` (its record in Forge KVS, with the
+  then 25 tickets, nothing made twice), `src/sample/record.ts` (its record in Forge KVS, with the
   exception numbers made) and `src/sample/service.ts`, shown by `components/SampleContent.tsx` on the
   admin page (the pickers, the confirmation dialog, the steps and progress) with the words in
   `sample-text.ts`. The UI Kit pages are
@@ -213,8 +218,12 @@ container. It uses no secrets and never deploys.
   `src/investigation/findings.ts` (`saveFinding`: the picks checked and the drill-down run again on the server,
   the segment it ends on stored with the engine's figures, its id the SHA-256 of `findingKey` as a version 8 UUID,
   saved once; `listFindings`; `getFinding`: the finding as saved, and the book loaded now against it), shown by
-  `components/Findings.tsx` (the list, and a finding's page: its tiles, path, when saved, and the book loaded now)
-  with the words in `findings-text.ts` and the reads in `useInvestigation.ts`.
+  `components/Findings.tsx` (the list, and a finding's page in three tabs: Finding, with its tiles, path, when saved,
+  and the book loaded now; Policies and Exception tickets from `components/Explain.tsx`)
+  with the words in `findings-text.ts` and `explain-text.ts` and the reads in `useInvestigation.ts`.
+  `src/investigation/explain.ts` (`explainFinding`: the loans by policy from SQL, the policy pages from Confluence and
+  the exception tickets from Jira, both searched as the viewer, each part saying why when it can't run, and the ids
+  and keys found added to the finding).
   `test/` holds its tests, `test/manifest.test.ts` among them (every handler exported, every resource
   there, the admin page's key, the consumer's queue and the scopes), `test/investigation.test.ts` (the curves
   on a stub runner and the page's pure helpers), `test/routing.test.ts` (the routes against the manifest's
@@ -223,8 +232,11 @@ container. It uses no secrets and never deploys.
   and the table against `npm run summary`), `test/findings.test.ts` (a finding saved with the engine's figures,
   once, forged figures ignored, read back after the book is loaded again, a segment the book no longer has, and
   the page's words), `test/sample.test.ts` (the sample content on `test/support/fake-atlassian.ts`, an
-  in-memory Jira and Confluence: 2 pages and 339 tickets in batches of 50, nothing made twice even before
-  the search catches up, refused for anyone but an admin, a stopped run picked up, and the words), and
+  in-memory Jira and Confluence: 2 pages and 339 tickets in batches of 25, nothing made twice even before
+  the search catches up, refused for anyone but an admin, a stopped run picked up, and the words),
+  `test/explain.test.ts` (the 2024 finding's loans by policy, the UL-v2 and UL-v3 pages and its 11 exception tickets
+  after the sample step, the links stored once, nothing found, no Confluence, a scope pending, a failed search, a
+  consent error passed on, and the tabs' words), and
   `test/seed.test.ts`, the load from the click to the
   last chunk on `test/support/fake-seed-db.ts`, an in-memory stand-in for the seed's statements. It is a workspace of the root, so its dependencies
   install at the root. Deployed to the development environment and installed on Pim's dev site.

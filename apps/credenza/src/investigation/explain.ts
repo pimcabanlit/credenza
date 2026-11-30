@@ -1,0 +1,152 @@
+// Explain a finding (Phase 3, task 5; docs/architecture.md, "Explain"). Three parts, each on its own:
+// the policy versions the segment's loans were booked under and how many carry an exception (SQL, every
+// figure from the book); the Confluence pages for those versions; and the Jira tickets labelled with the
+// segment's exception numbers. The searches run as the viewer, so each person sees only what Jira and
+// Confluence let them see. A part that can't run says why in one line, and the rest still shows.
+//
+// What the searches return is the site's own text: titles, summaries and statuses are shown as text and
+// never reach SQL, the engine or a figure (REVIEW.md rule 8). Only the ids and keys found are stored on the
+// finding, added to what it holds, so Phase 4's agent and Teamwork Graph can read them.
+
+import {
+  exceptionRefsQuery,
+  findingQuery,
+  isFindingId,
+  mergedLinks,
+  parseExceptionRefs,
+  parseFinding,
+  parsePolicyMix,
+  policyMixQuery,
+  policyPageTitle,
+  readLatestSeedRun,
+  updateFindingLinksStatement,
+  type Finding,
+  type FindingRow,
+  type PolicyMixRow,
+  type SqlRunner,
+} from '@credenza/core';
+import { asUserClient, confluenceInstalled, failureText, hasScopes, rethrowAuth, type Atlassian } from '../atlassian/client';
+import { policyPagesFor, POLICY_VERSION } from '../atlassian/confluence';
+import { ticketsLabelled } from '../atlassian/jira';
+import { forgeSql } from '../db/forge-sql';
+import { isSetupReady } from '../setup/service';
+import type { ExplainView, PolicyLoans, PolicyPagesPart, TicketsPart } from '../shared/investigation';
+import { groupName } from './findings';
+
+/** The scopes each search needs; until an upgrade grants them, the part says so instead of failing. */
+export const EXPLAIN_CONFLUENCE_SCOPES = ['search:confluence'] as const;
+export const EXPLAIN_JIRA_SCOPES = ['read:jira-work'] as const;
+
+/** The most policy versions searched for in Confluence, one search each. */
+export const MAX_VERSIONS_SEARCHED = 5;
+
+export const pageHref = (id: string) => `/wiki/pages/viewpage.action?pageId=${encodeURIComponent(id)}`;
+export const issueHref = (key: string) => `/browse/${encodeURIComponent(key)}`;
+
+export interface ExplainDeps {
+  runner: SqlRunner;
+  atl: Atlassian;
+  confluenceInstalled: () => boolean;
+  hasScopes: (scopes: readonly string[]) => boolean;
+  log: (line: string) => void;
+  /** Milliseconds, for the log line. */
+  now: () => number;
+}
+
+/** What the page shows as searched for, so "nothing found" says what was looked for. */
+export const searchedFor = (version: string) => `Pages titled "${policyPageTitle(version)}", or with "${version}" in the title`;
+
+async function policyLoans(runner: SqlRunner, cohorts: string[], f: Finding, monthsOnBook: number): Promise<PolicyLoans[]> {
+  const mix = parsePolicyMix(await runner.read<PolicyMixRow>(policyMixQuery(cohorts, f.segment, monthsOnBook)));
+  return mix.map((p) => ({ policyVersion: p.policyVersion, loans: p.loans, exceptions: p.exceptions }));
+}
+
+async function pagesPart(deps: ExplainDeps, versions: string[]): Promise<PolicyPagesPart> {
+  if (!deps.confluenceInstalled()) return { state: 'NOT_CONNECTED' };
+  if (!deps.hasScopes(EXPLAIN_CONFLUENCE_SCOPES)) return { state: 'SCOPES_PENDING' };
+  try {
+    const out: Extract<PolicyPagesPart, { state: 'READY' }>['versions'] = [];
+    for (const version of versions) {
+      const pages = await policyPagesFor(deps.atl, version, policyPageTitle(version));
+      out.push({ policyVersion: version, searchedFor: searchedFor(version), pages: pages.map((p) => ({ ...p, href: pageHref(p.id) })) });
+    }
+    return { state: 'READY', versions: out };
+  } catch (error) {
+    rethrowAuth(error);
+    deps.log(`Could not search Confluence: ${String(error)}`);
+    return { state: 'FAILED', message: failureText('search Confluence for the policy pages', error) };
+  }
+}
+
+async function ticketsPart(deps: ExplainDeps, f: Finding, monthsOnBook: number): Promise<TicketsPart> {
+  if (!deps.hasScopes(EXPLAIN_JIRA_SCOPES)) return { state: 'SCOPES_PENDING' };
+  const { refs, more, old } = parseExceptionRefs(await deps.runner.read<{ exception_ref: string | null }>(exceptionRefsQuery(f.targetCohorts, f.segment, monthsOnBook)));
+  try {
+    const tickets = await ticketsLabelled(deps.atl, refs);
+    return { state: 'READY', refs, more, old, tickets: tickets.map((t) => ({ ...t, href: issueHref(t.key) })) };
+  } catch (error) {
+    rethrowAuth(error);
+    deps.log(`Could not search Jira: ${String(error)}`);
+    return { state: 'FAILED', message: failureText('search Jira for the exception tickets', error) };
+  }
+}
+
+/** Adds the ids and keys this viewer found to the finding's links, with one UPDATE, only when they change. */
+async function storeLinks(deps: ExplainDeps, f: Finding, pages: PolicyPagesPart, tickets: TicketsPart): Promise<void> {
+  const found = {
+    confluencePageIds: pages.state === 'READY' ? pages.versions.flatMap((v) => v.pages.map((p) => p.id)) : [],
+    jiraIssueKeys: tickets.state === 'READY' ? tickets.tickets.map((t) => t.key) : [],
+  };
+  const next = mergedLinks({ confluencePageIds: f.confluencePageIds, jiraIssueKeys: f.jiraIssueKeys }, found);
+  if (!next) return;
+  try {
+    await deps.runner.write(updateFindingLinksStatement(f.findingId, next));
+  } catch (error) {
+    // The page still shows what was found; the links are written again on the next look.
+    deps.log(`Could not store the links of finding ${f.findingId}: ${String(error)}`);
+  }
+}
+
+export async function runExplain(payload: unknown, deps: ExplainDeps): Promise<ExplainView> {
+  const started = deps.now();
+  const findingId = payload && typeof payload === 'object' ? (payload as Record<string, unknown>).findingId : undefined;
+  if (!isFindingId(findingId)) return { outcome: 'NOT_FOUND' };
+  const [row] = await deps.runner.read<FindingRow>(findingQuery(findingId));
+  if (!row) return { outcome: 'NOT_FOUND' };
+  const f = parseFinding(row);
+  const run = await readLatestSeedRun(deps.runner);
+  if (!run || run.status !== 'DONE') return { outcome: 'NO_BOOK' };
+  if (f.monthsOnBook === null) return { outcome: 'NOT_EXPLAINED' };
+  const mob = f.monthsOnBook;
+
+  const policies = [
+    { group: groupName(f.targetCohorts), versions: await policyLoans(deps.runner, f.targetCohorts, f, mob) },
+    { group: groupName(f.baselineCohorts), versions: await policyLoans(deps.runner, f.baselineCohorts, f, mob) },
+  ];
+  // Every version either group was booked under, in order, read from the book: none is written into the code.
+  const versions = [...new Set(policies.flatMap((p) => p.versions.map((v) => v.policyVersion)))]
+    .filter((v) => POLICY_VERSION.test(v))
+    .sort()
+    .slice(0, MAX_VERSIONS_SEARCHED);
+  const pages = await pagesPart(deps, versions);
+  const tickets = await ticketsPart(deps, f, mob);
+  await storeLinks(deps, f, pages, tickets);
+
+  const pageCount = pages.state === 'READY' ? pages.versions.reduce((n, v) => n + v.pages.length, 0) : pages.state;
+  const ticketCount = tickets.state === 'READY' ? `${tickets.tickets.length} of ${tickets.refs.length}` : tickets.state;
+  deps.log(`Finding ${f.findingId}: versions ${versions.join(', ') || 'none'}, pages ${pageCount}, tickets ${ticketCount}, in ${Math.round(deps.now() - started)} ms`);
+  return { outcome: 'READY', policies, pages, tickets };
+}
+
+/** What the resolver calls, as the viewer. Before setup is complete there is no finding to read. */
+export async function explainFinding(payload: unknown): Promise<ExplainView> {
+  if (!(await isSetupReady())) return { outcome: 'NO_SETUP' };
+  return runExplain(payload, {
+    runner: forgeSql,
+    atl: asUserClient(),
+    confluenceInstalled,
+    hasScopes,
+    log: (line) => console.log(`[credenza-explain] ${line}`),
+    now: () => performance.now(),
+  });
+}

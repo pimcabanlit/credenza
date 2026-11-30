@@ -1,6 +1,15 @@
 // The admin page's sample content (docs/build-plan.md, D2): the policy pages in a Confluence space and
 // the exception tickets in a Jira project, added only after a Jira admin confirms. The page runs it a
-// step at a time: each call makes the pages, or one batch of up to 50 tickets, and says where it is.
+// step at a time: each call makes the pages, or one batch of up to 25 tickets, and says where it is.
+
+/**
+ * Tickets one step makes. Jira's bulk create takes 50, but 50 took 21 to 25 seconds a step on the
+ * dev site (Nov 30), against the resolver's 25; 25 keeps a step near half of it.
+ */
+export const TICKETS_PER_STEP = 25;
+
+/** Steps the admin page runs before it stops: the pages, then 1,000 tickets (the cap) 25 a step, and room to spare. */
+export const MAX_SAMPLE_STEPS = 50;
 
 export interface SampleChoice {
   key: string;

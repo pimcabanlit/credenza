@@ -2,8 +2,8 @@
 // the latest seed run, the curves (the whole-cohort rows of cohort_default_agg) and the drill-down's
 // grouped counts, worked out with core's bucketLoans from the statement's own columns and bound
 // values, and the findings: risk_finding's insert (a duplicate key keeps the first row, as
-// ON DUPLICATE KEY UPDATE does), its reads, and a segment's loan count; and the exceptions under a
-// policy version, for the sample tickets. Core's integration tests hold
+// ON DUPLICATE KEY UPDATE does), its reads, a segment's loan count, its policy mix and exception
+// numbers, and the update of its links; and the exceptions under a policy version, for the sample tickets. Core's integration tests hold
 // the real queries on TiDB to the same in-memory figures, so this tests the app's side without a
 // database. `reload` swaps the book under it, as loading it again does. Anything else throws.
 
@@ -19,6 +19,7 @@ import {
   type FindingRow,
   type GeneratorConfig,
   type LoanSummary,
+  type PolicyMixRow,
   type SegmentDimension,
   type SegmentFilter,
   type SeedRunRow,
@@ -85,6 +86,35 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
     const mob = s.params[cohortCount] as number;
     const n = loans.filter((l) => cohorts.has(l.origination.cohort) && matchesFilter(l.origination, filter) && observedMonths(l, config.asOfPeriod) >= mob).length;
     return [{ loans: String(n) }];
+  }
+
+  /** The loans policyMixQuery and exceptionRefsQuery read: in the cohorts and segment, observed for m months. */
+  function segmentOf(s: Statement): LoanSummary[] {
+    const { cohorts, filter } = scope(s, 0, 1);
+    const mob = s.params[cohorts.size] as number;
+    return loans.filter((l) => cohorts.has(l.origination.cohort) && matchesFilter(l.origination, filter) && observedMonths(l, config.asOfPeriod) >= mob);
+  }
+
+  function policyMix(s: Statement): PolicyMixRow[] {
+    const by = new Map<string, { loans: number; exposure: number; exceptions: number }>();
+    for (const l of segmentOf(s)) {
+      const o = l.origination;
+      const p = by.get(o.policyVersion) ?? { loans: 0, exposure: 0, exceptions: 0 };
+      p.loans += 1;
+      p.exposure += o.originalPrincipal;
+      if (o.exceptionRef !== null) p.exceptions += 1;
+      by.set(o.policyVersion, p);
+    }
+    return [...by.entries()]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([v, p]) => ({ policy_version: v, loans: String(p.loans), exposure: p.exposure.toFixed(2), exceptions: String(p.exceptions) }));
+  }
+
+  /** exceptionRefsQuery: distinct, ordered, one past its cap as the LIMIT asks. */
+  function exceptionRefs(s: Statement): { exception_ref: string }[] {
+    const limit = Number(/LIMIT (\d+)$/.exec(s.query)?.[1]);
+    const refs = [...new Set(segmentOf(s).flatMap((l) => (l.origination.exceptionRef === null ? [] : [l.origination.exceptionRef])))].sort();
+    return refs.slice(0, limit).map((r) => ({ exception_ref: r }));
   }
 
   const findings = new Map<string, FindingRow>();
@@ -162,6 +192,12 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
       write: async (s: Statement) => {
         writes.push(s);
         if (/^INSERT INTO risk_finding /.test(s.query)) return insertFinding(s);
+        if (/^UPDATE risk_finding SET confluence_page_ids = \?, jira_issue_keys = \? WHERE finding_id = \?$/.test(s.query)) {
+          const row = findings.get(s.params[2] as string);
+          if (!row) return 0;
+          findings.set(row.finding_id, { ...row, confluence_page_ids: s.params[0] as string, jira_issue_keys: s.params[1] as string });
+          return 1;
+        }
         throw new Error(`Unexpected write: ${s.query}`);
       },
       read: async <T>(s: Statement) => {
@@ -172,6 +208,8 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
         if (/FROM cohort_default_agg/.test(s.query)) return curveRows as T[];
         if (/FROM loan_origination o JOIN loan_outcome r/.test(s.query) && /AS segment/.test(s.query)) return buckets(s) as T[];
         if (/^SELECT COUNT\(\*\) AS loans\s+FROM loan_origination o JOIN loan_outcome r/.test(s.query)) return segmentLoans(s) as T[];
+        if (/^SELECT o\.policy_version AS policy_version/.test(s.query)) return policyMix(s) as T[];
+        if (/^SELECT DISTINCT o\.exception_ref AS exception_ref/.test(s.query)) return exceptionRefs(s) as T[];
         if (/FROM risk_finding WHERE finding_id = \?/.test(s.query)) {
           const row = findings.get(s.params[0] as string);
           return (row ? [row] : []) as T[];

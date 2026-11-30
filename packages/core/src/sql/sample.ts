@@ -5,7 +5,7 @@
  */
 import type { ExceptionLoan } from '../generator/sample-content';
 import { CHANNELS, INCOME_VERIFICATIONS, RISK_BANDS, type Channel, type IncomeVerification, type RiskBand } from '../types';
-import { limitClause, sqlNumber, TooManyRowsError, type Statement } from './queries';
+import { EXCEPTION_REF, limitClause, sqlNumber, TooManyRowsError, type Statement } from './queries';
 
 /** The most sample tickets one run makes. The default book has 339 under its newest policy. */
 export const MAX_SAMPLE_EXCEPTIONS = 1000;
@@ -60,7 +60,7 @@ function text(value: unknown, pattern: RegExp, what: string): string {
 }
 
 function exceptionRef(value: unknown): string {
-  if (typeof value !== 'string' || !/^CRX-\d{2}Q[1-4]-\d{7}$/.test(value)) throw new OldExceptionRefError(value);
+  if (typeof value !== 'string' || !EXCEPTION_REF.test(value)) throw new OldExceptionRefError(value);
   return value;
 }
 

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { makeInvoke } from '@forge/bridge';
 import type { GlobalPageResolvers } from '../shared/resolvers';
-import type { CurvesView, DrillDownRequest, DrillDownView, FindingPage, FindingsList, SaveFindingResult, Viewer } from '../shared/investigation';
+import type { CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, SaveFindingResult, Viewer } from '../shared/investigation';
 
 const invoke = makeInvoke<GlobalPageResolvers>();
 
@@ -127,6 +127,10 @@ export const useFindings = (): Loaded<FindingsList> => useRead('list', () => inv
 /** One finding as saved, and the book loaded now against it. */
 export const useFinding = (findingId: string): Loaded<FindingPage> =>
   useRead(findingId, () => invoke('getFinding', { findingId }), 'Credenza could not read this finding');
+
+/** The policies and tickets behind a finding, searched as the viewer: read once per finding, after the finding itself. */
+export const useExplain = (findingId: string): Loaded<ExplainView> =>
+  useRead(`explain ${findingId}`, () => invoke('explainFinding', { findingId }), 'Credenza could not look for the policies and tickets');
 
 export interface SaveState {
   saving: boolean;

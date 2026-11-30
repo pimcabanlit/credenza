@@ -18,7 +18,21 @@ import {
   type CohortCurveRow,
   type CurveRow,
 } from '../src/sql/curves';
-import { bucketQuery, cohortsFor, limitClause, MAX_SEGMENTS, parseBuckets, parsePolicyMix, policyMixQuery, sqlNumber, TooManyRowsError, type Statement } from '../src/sql/queries';
+import {
+  bucketQuery,
+  cohortsFor,
+  exceptionRefsQuery,
+  limitClause,
+  MAX_EXCEPTION_REFS,
+  MAX_SEGMENTS,
+  parseBuckets,
+  parseExceptionRefs,
+  parsePolicyMix,
+  policyMixQuery,
+  sqlNumber,
+  TooManyRowsError,
+  type Statement,
+} from '../src/sql/queries';
 import type { LoanSummary } from '../src/types';
 
 const asOf = DEFAULT_CONFIG.asOfPeriod;
@@ -140,6 +154,29 @@ describe('the grouped queries', () => {
       { policyVersion: 'UL-v3', loans: 12, exposure: 1234.5, exceptions: 3 },
     ]);
     expect(() => parsePolicyMix([{ policy_version: 'UL-v3', loans: '', exposure: '1', exceptions: '0' }])).toThrow('loans is not a number');
+  });
+
+  it('read the exception numbers of a segment, bound, distinct, ordered and capped', () => {
+    const s = exceptionRefsQuery(['2024Q2', '2024Q1'], { channel: 'WEBI', riskBand: 'C' }, 12);
+    expectBound(s);
+    expect(s.query).toMatch(/^SELECT DISTINCT o\.exception_ref/);
+    expect(s.query).toContain('o.exception_ref IS NOT NULL');
+    expect(s.query).toMatch(new RegExp(`ORDER BY o\\.exception_ref\\s+LIMIT ${MAX_EXCEPTION_REFS + 1}$`));
+    expect(s.params).toEqual(['2024Q1', '2024Q2', 12, 'WEBI', 'C']);
+    expect(() => exceptionRefsQuery(['2024Q1'], {}, 0)).toThrow('positive integer');
+    expect(() => exceptionRefsQuery(['2024Q1'], { ['band; DROP' as never]: 'C' }, 12)).toThrow('Unknown dimension');
+  });
+
+  it('parse the exception numbers: at most the cap, whether there are more, and old numbers left out', () => {
+    const rows = Array.from({ length: MAX_EXCEPTION_REFS + 1 }, (_, i) => ({ exception_ref: `CRX-24Q1-${String(i).padStart(7, '0')}` }));
+    const parsed = parseExceptionRefs(rows);
+    expect(parsed.refs).toHaveLength(MAX_EXCEPTION_REFS);
+    expect(parsed.more).toBe(true);
+    expect(parseExceptionRefs([{ exception_ref: 'CRX-24Q1-0000001' }, { exception_ref: 'CRX-1045' }, { exception_ref: null }])).toEqual({
+      refs: ['CRX-24Q1-0000001'],
+      more: false,
+      old: 2,
+    });
   });
 
   it('write a limit only from a positive whole number', () => {

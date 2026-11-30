@@ -191,8 +191,10 @@ about it. On the dev site (version 3.11.0) a saved finding reopened with the sam
 book was loaded again (PR #22 and its follow-up). Task 5's first part is in review: exception numbers
 are unique (from the loan id), and Credenza admin gets "Sample policy pages and tickets", which makes
 the two policy pages and the 339 exception tickets as the admin who confirms, once. It adds four
-scopes, so it waits for a major-version deploy and `forge install --upgrade`. Explain on the finding
-page follows.
+scopes: deployed to the dev site as 4.0.0, then upgraded, and the two pages and 339 tickets made
+there (PR #24). Explain on the finding page is built: the finding opens in three tabs (Finding,
+Policies, Exception tickets), with the loans by policy from SQL and the pages and tickets searched
+as the viewer. It needs no new scope, and waits for PR #24 to merge.
 
 1. **Reads.** The queries behind the page and the actions: curves from `cohort_default_agg`, the
    drill-down's inputs, and the policy versions and exception references of a segment's loans. Bound

@@ -13,7 +13,19 @@ import { DEFAULT_CONFIG } from '../../src/generator/config';
 import { cohortsOf, generatePortfolio } from '../../src/generator/generator';
 import { cdrAt, observedMonths } from '../../src/metrics/cdr';
 import { cohortCurveQuery, cohortGroups, curveFor, defaultComparison, parseCurveRows, pointAt, type CurveRow } from '../../src/sql/curves';
-import { bucketQuery, cohortsFor, parsePolicyMix, policyMixQuery, queryBucketSource, type BucketRow, type PolicyMix, type PolicyMixRow, type Statement } from '../../src/sql/queries';
+import {
+  bucketQuery,
+  cohortsFor,
+  exceptionRefsQuery,
+  parseExceptionRefs,
+  parsePolicyMix,
+  policyMixQuery,
+  queryBucketSource,
+  type BucketRow,
+  type PolicyMix,
+  type PolicyMixRow,
+  type Statement,
+} from '../../src/sql/queries';
 import { writeChunk, type SqlRunner } from '../../src/sql/seed';
 import {
   findingQuery,
@@ -23,6 +35,7 @@ import {
   parseFindingList,
   parseSegmentLoans,
   segmentLoansQuery,
+  updateFindingLinksStatement,
   type FindingInput,
   type FindingRow,
 } from '../../src/sql/findings';
@@ -162,6 +175,29 @@ describe.skipIf(!TIDB_URL).each([DEFAULT_CONFIG.seed, 7])('the page reads on TiD
     }
     // A segment the book doesn't have counts none.
     expect(parseSegmentLoans(await read<{ loans: string }>(segmentLoansQuery(cohortsFor('2024'), { ...last.filter, region: 'NOWHERE' }, 12)))).toBe(0);
+
+    // The Explain step's links: written twice, the same row, and the figures untouched.
+    const links = { confluencePageIds: ['7110683'], jiraIssueKeys: ['LEO-56', 'LEO-57'] };
+    await runner.write(updateFindingLinksStatement(id, links));
+    await runner.write(updateFindingLinksStatement(id, links));
+    const linked = parseFinding((await read<FindingRow>(findingQuery(id)))[0]!);
+    expect(linked).toMatchObject({ ...links, createdAt: '2026-11-30 07:50:12' });
+    expect(linked.current).toBe(stored.current);
+  });
+
+  it("reads the exception numbers on the drill-down's last segment, the same as the engine's", async () => {
+    const steps = await drillDown(inGroup('2024'), inGroup('2023'), 12, asOf);
+    const last = steps.at(-1)!;
+    for (const group of ['2024', '2023']) {
+      const fromDb = parseExceptionRefs(await read<{ exception_ref: string }>(exceptionRefsQuery(cohortsFor(group), last.filter, 12)));
+      const expected = inGroup(group)
+        .filter((l) => observedMonths(l, asOf) >= 12 && matchesFilter(l.origination, last.filter) && l.origination.exceptionRef !== null)
+        .map((l) => l.origination.exceptionRef!)
+        .sort();
+      expect(fromDb, group).toEqual({ refs: expected.slice(0, 50), more: expected.length > 50, old: 0 });
+      // On the default book: 11 exceptions among the 667 loans of 2024 observed for 12 months.
+      if (seed === DEFAULT_CONFIG.seed && group === '2024') expect(fromDb.refs).toHaveLength(11);
+    }
   });
 
   it("reads the newest policy's exceptions for the sample tickets, each once, as the engine books them", async () => {

@@ -16,6 +16,10 @@ vi.mock('../src/investigation/curves', () => ({
   getViewer: vi.fn(async () => ({ isAdmin: false })),
 }));
 
+vi.mock('../src/investigation/drilldown', () => ({
+  drillDown: vi.fn(async (payload: unknown) => ({ outcome: 'INVALID', reason: JSON.stringify(payload) })),
+}));
+
 const { adminHandler, handler } = await import('../src/index');
 
 // The manifest's resolver functions are `index.handler` and `index.adminHandler`; these call them
@@ -58,5 +62,11 @@ describe('resolvers', () => {
     for (const functionKey of ['getCurves', 'getViewer']) {
       await expect(adminHandler({ call: { functionKey, payload: {} }, context: {} })).rejects.toThrow(`Resolver has no definition for '${functionKey}'.`);
     }
+  });
+
+  it("passes the drill-down's payload to the server's checks, on the global page only", async () => {
+    const payload = { target: '2024', baseline: '2023', monthsOnBook: 12 };
+    expect(await handler({ call: { functionKey: 'drillDown', payload }, context: {} })).toEqual({ outcome: 'INVALID', reason: JSON.stringify(payload) });
+    await expect(adminHandler({ call: { functionKey: 'drillDown', payload }, context: {} })).rejects.toThrow("Resolver has no definition for 'drillDown'.");
   });
 });

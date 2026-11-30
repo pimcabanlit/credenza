@@ -2,7 +2,7 @@
 // every year's and quarter's curve added up from it by @credenza/core. Shown only once the latest
 // load is DONE, because a book that is loading or failed half way would chart the wrong curves.
 
-import { AGGREGATE_MOBS, cohortCurveQuery, cohortGroups, curveFor, defaultComparison, parseCurveRows, readLatestSeedRun, type CurveRow, type SqlRunner } from '@credenza/core';
+import { AGGREGATE_MOBS, cohortCurveQuery, cohortGroups, curveFor, defaultComparison, HEADLINE_MOB, parseCurveRows, readLatestSeedRun, type CurveRow, type SqlRunner } from '@credenza/core';
 import { isJiraAdmin } from '../atlassian/admin';
 import { forgeSql } from '../db/forge-sql';
 import { isSetupReady } from '../setup/service';
@@ -20,7 +20,7 @@ export async function readCurves(runner: SqlRunner): Promise<CurvesView> {
     group,
     points: curveFor(rows, group).map((p) => ({ monthsOnBook: p.monthsOnBook, cdr: p.cdr, loans: p.loans })),
   }));
-  return { state: 'READY', asOfPeriod: run.asOfPeriod, years, quarters, curves, monthsOnBook: [...AGGREGATE_MOBS], defaults: defaultComparison(rows) };
+  return { state: 'READY', asOfPeriod: run.asOfPeriod, years, quarters, curves, monthsOnBook: [...AGGREGATE_MOBS], headlineMonthsOnBook: HEADLINE_MOB, defaults: defaultComparison(rows) };
 }
 
 /** Before setup is complete there are no tables to read. */

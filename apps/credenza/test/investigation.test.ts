@@ -101,6 +101,7 @@ describe('the curves the global page reads', () => {
     expect(view.quarters).toHaveLength(15);
     expect(view.curves.map((c) => c.group)).toEqual([...view.years, ...view.quarters]);
     expect(view.monthsOnBook).toEqual([...AGGREGATE_MOBS]);
+    expect(view.headlineMonthsOnBook).toBe(12);
     expect(view.defaults).toEqual({ target: '2024', baseline: '2023', monthsOnBook: 12 });
 
     for (const group of ['2024', '2023Q2']) {

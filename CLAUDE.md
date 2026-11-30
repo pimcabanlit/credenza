@@ -109,7 +109,7 @@ npm run lint        # ESLint for every workspace: core's purity rules (no clock,
 npm run typecheck   # tsc, strict, for every workspace
 npm test            # Vitest for every workspace: core's schema (held to data-model.md's "Stored tables"), stored rows,
                     #   seed chunks and log, the page's reads, metrics, events, generator, drill-down and planted-story checks; the app's
-                    #   resolvers, setup rules, migration job, install trigger, admin check, the book's load, the cohort curves and manifest
+                    #   resolvers, setup rules, migration job, install trigger, admin check, the book's load, the cohort curves, the drill-down and manifest
 npm run check       # lint, typecheck and test
 npm run summary     # generate the book and print the investigation for 2024 vs 2023
 CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration: the schema run
@@ -176,9 +176,15 @@ container. It uses no secrets and never deploys.
   `components/CohortCurves.tsx` (two pickers and a `LineChart`), `useInvestigation.ts` and
   `investigation-text.ts` (the pickers, the pair the page opens on and the chart's rows, pure); with no
   book, a Jira admin gets "Open Credenza admin" (`router.navigate` to `ADMIN_PAGE_KEY`).
+  `src/investigation/drilldown.ts` (`drillDown`, on "Find what drives it": every input checked on the
+  server, then NO_BOOK, INVALID, NOT_OBSERVED, NO_RISE, SPREAD or FOUND, and one log line with its
+  queries and time), shown by `components/DrillDown.tsx` (a `DynamicTable` of the steps; the words in
+  `investigation-text.ts`).
   `test/` holds its tests, `test/manifest.test.ts` among them (every handler exported, every resource
   there, the admin page's key, the consumer's queue and the scopes), `test/investigation.test.ts` (the curves
-  on a stub runner and the page's pure helpers), and `test/seed.test.ts`, the load from the click to the
+  on a stub runner and the page's pure helpers), `test/drilldown.test.ts` (every outcome and refusal on
+  `test/support/fake-book-db.ts`, which answers the reads for a generated book in memory, and the table
+  against `npm run summary`), and `test/seed.test.ts`, the load from the click to the
   last chunk on `test/support/fake-seed-db.ts`, an in-memory stand-in for the seed's statements. It is a workspace of the root, so its dependencies
   install at the root. Deployed to the development environment and installed on Pim's dev site.
 - `docs/`: see Key documents.

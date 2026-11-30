@@ -42,9 +42,16 @@ egress.
    above from month 3. Picking other cohorts redraws from what was read. With
    no book the page says so, and a Jira admin gets a button to Credenza admin,
    where the load is.
-2. **Locate.** `drillDown` splits the change into rate and mix effects by
-   segment and walks down: web channel, band C, stated income. Each step shows
-   how much of the change it explains and its z-score.
+2. **Locate.** On "Find what drives it", the server checks the two cohorts and
+   the month on book, reads their CDRs from the curves, and runs the
+   drill-down only when the target's is higher. `drillDownFrom` splits the
+   change into rate and mix effects by segment, from the database's grouped
+   counts (two per dimension at each level, 36 for three steps), and walks
+   down: web channel, band C, stated income on the synthetic book. A table
+   shows each step's CDRs, share of the book, rate and mix effects, share of
+   the change, lift and z-score. When there is no rise, when a cohort has not
+   reached that month, or when no segment passes the thresholds, the page
+   says so in a sentence.
 3. **Explain.** For the loans in the final segment, the context service reads
    which `policyVersion` they were booked under and how many carry an
    `exceptionRef`, then searches Confluence for that policy page (UL-v3, which

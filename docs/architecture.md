@@ -86,7 +86,9 @@ action, and the finding stores the inputs that produced it.
   (`sql/curves.ts`), the same censored CDR as `cdrAt`. The drill-down asks the
   database for grouped counts (`bucketQuery`: a GROUP BY over two years of
   loans, 50 to 270 ms each on a local TiDB), never for the loans themselves, and
-  gives the same path and figures as the in-memory engine on two seeds. Every
+  gives the same path and figures as the in-memory engine on two seeds. On
+  Forge, 2024 against 2023 took 36 grouped queries in about 1.2 s, well inside
+  a resolver's 25 seconds, so the drill-down runs on each click with no cache. Every
   read has `ORDER BY` and asks for one row past its cap, so a result the cap
   would cut short is refused rather than shown in part.
 - **Seed as async events.** Each origination month has its own random stream,

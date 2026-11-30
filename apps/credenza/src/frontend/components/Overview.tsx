@@ -88,7 +88,7 @@ const third = xcss({ flexGrow: 1, width: '0px', minWidth: '220px' });
 const STEPS = [
   { title: 'Cohort curves', text: 'See which cohort defaults faster than the one before it.' },
   { title: 'What drives it', text: 'Narrow the rise down to the loans behind it.' },
-  { title: 'Findings', text: 'Read the policies and past tickets behind it, and approve follow-up work in Jira.' },
+  { title: 'Findings', text: 'Save what drives it, read the policies and past tickets behind it, and approve follow-up work in Jira.' },
 ];
 
 /** Where setup or the book stands, the admin's way to load it, and on the Overview what each section does. */

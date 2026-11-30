@@ -5,13 +5,14 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { view } from '@forge/bridge';
-import { parseRoute, routePath, routeTitle, type Route } from './routing';
+import { parseRoute, routePath, routeTitle, type Route, type Section } from './routing';
 
 type History = Awaited<ReturnType<typeof view.createHistory>>;
 
 export interface Navigation {
   route: Route;
-  navigate: (route: Route) => void;
+  /** Opens a section, or one finding. */
+  navigate: (to: Section | Route) => void;
 }
 
 const RouterContext = createContext<Navigation | null>(null);
@@ -50,11 +51,11 @@ export const RouterProvider = ({ children }: { children: React.ReactNode }) => {
 
   useEffect(() => {
     if (typeof view?.changeWindowTitle !== 'function') return;
-    view.changeWindowTitle(`${routeTitle(route)} · Credenza`).catch((error: unknown) => console.error('Could not set the page title', error));
-  }, [route]);
+    view.changeWindowTitle(`${routeTitle(route.section)} · Credenza`).catch((error: unknown) => console.error('Could not set the page title', error));
+  }, [route.section]);
 
   const navigate = useCallback(
-    (next: Route) => {
+    (next: Section | Route) => {
       const path = routePath(next);
       if (history) history.push(path);
       else setPathname(path);

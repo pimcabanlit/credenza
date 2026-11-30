@@ -1,11 +1,12 @@
 // Reads the investigation from the global page's resolver: the curves once the book is DONE,
-// whether the viewer is a Jira admin while no book is loaded, and the drill-down on a click. The
-// curves are read once; changing a pick redraws from what was read, with no new call.
+// whether the viewer is a Jira admin while no book is loaded, the drill-down on a click, and the
+// findings: the list, one finding, and "Save as finding". The curves are read once; changing a pick
+// redraws from what was read, with no new call.
 
 import { useCallback, useEffect, useState } from 'react';
 import { makeInvoke } from '@forge/bridge';
 import type { GlobalPageResolvers } from '../shared/resolvers';
-import type { CurvesView, DrillDownRequest, DrillDownView, Viewer } from '../shared/investigation';
+import type { CurvesView, DrillDownRequest, DrillDownView, FindingPage, FindingsList, SaveFindingResult, Viewer } from '../shared/investigation';
 
 const invoke = makeInvoke<GlobalPageResolvers>();
 
@@ -88,4 +89,77 @@ export function useDrillDown(): DrillDownState & { run: (request: DrillDownReque
   }, []);
 
   return { ...state, run };
+}
+
+export interface Loaded<T> {
+  value?: T;
+  error?: string;
+}
+
+/** Reads once for each key, and again when the key changes; a failed read says so in plain words. */
+function useRead<T>(key: string, read: () => Promise<T>, failure: string): Loaded<T> {
+  const [state, setState] = useState<Loaded<T> & { key?: string }>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    read()
+      .then((value) => {
+        if (!cancelled) setState({ key, value });
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        console.error(failure, error);
+        setState({ key, error: `${failure}. Reload the page to try again.` });
+      });
+    return () => {
+      cancelled = true;
+    };
+    // The key stands for what is read, so `read`, a new function on every render, is left out.
+  }, [key]);
+
+  // A result for another key is not shown while the new one is read.
+  return state.key === key ? { value: state.value, error: state.error } : {};
+}
+
+/** The saved findings, newest first, read each time the list opens. */
+export const useFindings = (): Loaded<FindingsList> => useRead('list', () => invoke('listFindings'), 'Credenza could not read the findings');
+
+/** One finding as saved, and the book loaded now against it. */
+export const useFinding = (findingId: string): Loaded<FindingPage> =>
+  useRead(findingId, () => invoke('getFinding', { findingId }), 'Credenza could not read this finding');
+
+export interface SaveState {
+  saving: boolean;
+  /** Why nothing was saved, for the picks it was asked for. */
+  answer?: { request: DrillDownRequest; text: string };
+}
+
+/**
+ * "Save as finding": sends only the picks, and the server runs the drill-down again and saves where it
+ * ends. Opens the finding once saved, the one saved before included.
+ */
+export function useSaveFinding(open: (findingId: string) => void, answerFor: (result: SaveFindingResult) => string | null): SaveState & { save: (request: DrillDownRequest) => void } {
+  const [state, setState] = useState<SaveState>({ saving: false });
+
+  const save = useCallback(
+    (request: DrillDownRequest) => {
+      setState({ saving: true });
+      invoke('saveFinding', request)
+        .then((result) => {
+          if (result.outcome === 'SAVED') {
+            setState({ saving: false });
+            open(result.findingId);
+            return;
+          }
+          setState({ saving: false, answer: { request, text: answerFor(result) ?? '' } });
+        })
+        .catch((error: unknown) => {
+          console.error('Could not save the finding', error);
+          setState({ saving: false, answer: { request, text: 'Credenza could not save the finding. Try again in a minute.' } });
+        });
+    },
+    [open, answerFor],
+  );
+
+  return { ...state, save };
 }

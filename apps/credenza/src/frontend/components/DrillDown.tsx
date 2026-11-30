@@ -1,9 +1,10 @@
 // The What drives it section: the drill-down's answer for the cohorts and month on book picked above. Three
 // tiles (each cohort's CDR and the change), the path it narrowed the rise down, and a table of its steps,
-// each name and figure explained on hover. With no path, the plain answer.
+// each name and figure explained on hover, and "Save as finding" to keep where it ends. With no path, the
+// plain answer.
 
 import React from 'react';
-import { DynamicTable, Icon, Inline, SectionMessage, Spinner, Stack, Tag, Text, Tooltip } from '@forge/react';
+import { Box, Button, DynamicTable, Icon, Inline, SectionMessage, Spinner, Stack, Tag, Text, Tooltip } from '@forge/react';
 import { columnHint, drillAnswer, explainsHint, headlineTiles, pathChips, segmentHint, stepCells, stepColumns } from '../investigation-text';
 import type { DrillDownView } from '../../shared/investigation';
 import { Card, Hinted, StatTile, Tiles } from './page';
@@ -14,13 +15,18 @@ interface Props {
   /** The result and error for the picks above; absent until "Find what drives it" runs for them. */
   result?: DrillDownView;
   error?: string;
+  /** Saves the segment the drill-down ends on as a finding; the server runs it again for these picks. */
+  onSave: () => void;
+  saving: boolean;
+  /** Why the last save for these picks saved nothing. */
+  saveAnswer?: string;
 }
 
 /** The columns that hold figures, right-aligned. */
 const FIGURES = new Set([2, 3, 4, 5, 6, 7, 8]);
 const EXPLAINS = 6;
 
-export function DriversSection({ running, result, error }: Props) {
+export function DriversSection({ running, result, error, onSave, saving, saveAnswer }: Props) {
   if (running) return <Spinner label="Finding what drives it" />;
   if (error) {
     return (
@@ -87,6 +93,19 @@ export function DriversSection({ running, result, error }: Props) {
       <Card>
         <DynamicTable head={head} rows={rows} label="The steps that narrow the rise down" />
       </Card>
+      <Inline space="space.150" alignBlock="center">
+        <Box>
+          <Button isDisabled={saving} onClick={onSave}>
+            Save as finding
+          </Button>
+        </Box>
+        {saving ? <Spinner label="Saving the finding" size="small" /> : null}
+      </Inline>
+      {saveAnswer ? (
+        <SectionMessage appearance="warning" title="Nothing was saved">
+          <Text>{saveAnswer}</Text>
+        </SectionMessage>
+      ) : null}
     </Stack>
   );
 }

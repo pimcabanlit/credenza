@@ -20,6 +20,8 @@ modules:
               route: curves
             - title: What drives it
               route: drivers
+            - title: Findings
+              route: findings
   # Setup and the synthetic book, under Jira settings > Apps. Jira shows it to Jira admins only, and
   # every write its resolver makes checks Administer Jira again (src/atlassian/admin.ts).
   jira:adminPage:

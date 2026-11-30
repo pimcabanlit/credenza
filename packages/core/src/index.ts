@@ -16,3 +16,4 @@ export * from './sql/rows';
 export * from './sql/queries';
 export * from './sql/curves';
 export * from './sql/seed';
+export * from './sql/findings';

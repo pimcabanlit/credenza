@@ -1,0 +1,246 @@
+/**
+ * Findings (`risk_finding`): a quantitative finding with every input that produced it, saved from the
+ * investigation and read back as saved. A stored finding's figures are never recomputed; the reads
+ * here only check whether the book loaded now still has the finding's segment.
+ *
+ * No database import, as in `queries.ts`: these are statements with bound parameters. The finding's id
+ * is made by the caller (the app hashes `findingKey` with SHA-256), because core has no crypto.
+ */
+import type { SegmentFilter } from '../analysis/segments';
+import { SEGMENT_DIMENSIONS, type Period, type SegmentDimension } from '../types';
+import { DIMENSION_COLUMNS, limitClause, sqlNumber, validCohorts, type Statement } from './queries';
+import type { SqlValue } from './rows';
+
+/** The metrics a finding may hold (docs/data-model.md, `risk_finding.metric`). */
+export const FINDING_METRICS = ['CDR', 'PD12', 'NPL', 'RECOVERY_RATE', 'ROLL_RATE'] as const;
+export type FindingMetric = (typeof FINDING_METRICS)[number];
+
+/** `risk_finding`'s figures are DECIMAL(10,6). */
+const SCALE = 1e6;
+const round6 = (x: number): number => Math.round(x * SCALE) / SCALE;
+
+/** The figures and inputs of a finding, before it is saved. */
+export interface FindingInput {
+  targetCohorts: string[];
+  baselineCohorts: string[];
+  asOfPeriod: Period;
+  /**
+   * The segment, dimension to value, in the order the drill-down narrowed it (JSON keeps an object's
+   * key order); `{}` for the whole group.
+   */
+  segment: SegmentFilter;
+  metric: FindingMetric;
+  /** *m* for a CDR; null for a metric without one. */
+  monthsOnBook: number | null;
+  /** The metric for the baseline group and for the target group, as decimals. */
+  baseline: number;
+  current: number;
+}
+
+/** A finding as stored. */
+export interface Finding extends FindingInput {
+  findingId: string;
+  /** `current - baseline`, as stored. */
+  delta: number;
+  /** When it was saved, UTC, `YYYY-MM-DD HH:MM:SS`. */
+  createdAt: string;
+  confluencePageIds: string[];
+  jiraIssueKeys: string[];
+}
+
+const PERIOD = /^\d{4}(0[1-9]|1[0-2])$/;
+const FINDING_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** A finding id as the app makes them: a UUID, lower case. */
+export const isFindingId = (value: unknown): value is string => typeof value === 'string' && FINDING_ID.test(value);
+
+function checkSegment(segment: SegmentFilter): SegmentFilter {
+  for (const [dimension, value] of Object.entries(segment)) {
+    if (!(SEGMENT_DIMENSIONS as readonly string[]).includes(dimension)) throw new Error(`Unknown dimension "${dimension}"`);
+    if (typeof value !== 'string' || value === '' || value.length > 32) throw new Error(`Invalid segment value for ${dimension}`);
+  }
+  return segment;
+}
+
+/** The input checked, with its figures rounded as the table stores them. */
+export function checkFinding(input: FindingInput): FindingInput {
+  if (!PERIOD.test(input.asOfPeriod)) throw new Error(`Invalid period "${input.asOfPeriod}"`);
+  if (!(FINDING_METRICS as readonly string[]).includes(input.metric)) throw new Error(`Unknown metric "${input.metric}"`);
+  if (input.monthsOnBook !== null && (!Number.isInteger(input.monthsOnBook) || input.monthsOnBook < 1)) {
+    throw new Error('monthsOnBook must be a positive integer or null');
+  }
+  for (const x of [input.baseline, input.current]) if (!Number.isFinite(x)) throw new Error('A finding needs finite figures');
+  return {
+    targetCohorts: validCohorts(input.targetCohorts),
+    baselineCohorts: validCohorts(input.baselineCohorts),
+    asOfPeriod: input.asOfPeriod,
+    segment: checkSegment(input.segment),
+    metric: input.metric,
+    monthsOnBook: input.monthsOnBook,
+    baseline: round6(input.baseline),
+    current: round6(input.current),
+  };
+}
+
+/**
+ * Everything that makes a finding what it is, as one string: the same inputs and figures give the
+ * same key, so the app's id made from it is the same, and saving twice stores one row. A book loaded
+ * with other settings gives other figures, and so a new finding.
+ */
+export function findingKey(input: FindingInput): string {
+  const f = checkFinding(input);
+  return JSON.stringify([
+    f.targetCohorts,
+    f.baselineCohorts,
+    f.asOfPeriod,
+    Object.entries(f.segment),
+    f.metric,
+    f.monthsOnBook,
+    f.baseline.toFixed(6),
+    f.current.toFixed(6),
+  ]);
+}
+
+const COLUMNS = [
+  'finding_id',
+  'target_cohorts',
+  'baseline_cohorts',
+  'as_of_period',
+  'segment_json',
+  'metric',
+  'months_on_book',
+  'baseline',
+  'current_value',
+  'delta',
+  'created_at',
+  'confluence_page_ids',
+  'jira_issue_keys',
+] as const;
+
+/**
+ * Saves a finding once. A second save of the same finding (the same id) changes nothing: `ON DUPLICATE
+ * KEY UPDATE` of the key to itself, which, unlike `INSERT IGNORE`, still fails on anything but a
+ * duplicate key. Drivers report the found row differently (mysql2 counts it, MySQL's default doesn't),
+ * so whether this save made the row is read from the row's `created_at`, not from the count. The
+ * links start empty; the Explain step fills them.
+ */
+export function insertFindingStatement(findingId: string, input: FindingInput, createdAt: string): Statement {
+  if (!isFindingId(findingId)) throw new Error('Invalid finding id');
+  const f = checkFinding(input);
+  const params: SqlValue[] = [
+    findingId,
+    JSON.stringify(f.targetCohorts),
+    JSON.stringify(f.baselineCohorts),
+    f.asOfPeriod,
+    JSON.stringify(f.segment),
+    f.metric,
+    f.monthsOnBook,
+    f.baseline.toFixed(6),
+    f.current.toFixed(6),
+    (f.current - f.baseline).toFixed(6),
+    createdAt,
+    '[]',
+    '[]',
+  ];
+  return {
+    query: `INSERT INTO risk_finding (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map(() => '?').join(', ')})
+ON DUPLICATE KEY UPDATE finding_id = finding_id`,
+    params,
+  };
+}
+
+/** One finding by its id. */
+export function findingQuery(findingId: string): Statement {
+  if (!isFindingId(findingId)) throw new Error('Invalid finding id');
+  return { query: `SELECT ${COLUMNS.join(', ')} FROM risk_finding WHERE finding_id = ? ${limitClause(1)}`, params: [findingId] };
+}
+
+/** The most findings the Findings section lists; it says when there are more. */
+export const MAX_FINDINGS_LISTED = 100;
+
+/** The newest findings first, one row past the cap so the caller can tell there are more. */
+export function listFindingsQuery(): Statement {
+  return {
+    query: `SELECT ${COLUMNS.join(', ')} FROM risk_finding ORDER BY created_at DESC, finding_id ${limitClause(MAX_FINDINGS_LISTED)}`,
+    params: [],
+  };
+}
+
+/** A row of `risk_finding`, as Forge SQL returns it (DECIMAL and DATETIME as text). */
+export interface FindingRow {
+  finding_id: string;
+  target_cohorts: string;
+  baseline_cohorts: string;
+  as_of_period: string;
+  segment_json: string;
+  metric: string;
+  months_on_book: number | string | null;
+  baseline: number | string;
+  current_value: number | string;
+  delta: number | string;
+  created_at: string;
+  confluence_page_ids: string;
+  jira_issue_keys: string;
+}
+
+function jsonList(text: string, column: string): string[] {
+  const value: unknown = JSON.parse(text);
+  if (!Array.isArray(value) || value.some((v) => typeof v !== 'string')) throw new Error(`${column} is not a list of text`);
+  return value as string[];
+}
+
+function jsonSegment(text: string): SegmentFilter {
+  const value: unknown = JSON.parse(text);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('segment_json is not an object');
+  return checkSegment(value as SegmentFilter);
+}
+
+/** A stored row, checked. A row that doesn't hold what the table promises is refused, not guessed at. */
+export function parseFinding(row: FindingRow): Finding {
+  const metric = String(row.metric);
+  if (!(FINDING_METRICS as readonly string[]).includes(metric)) throw new Error(`Unknown metric "${metric}"`);
+  return {
+    findingId: String(row.finding_id),
+    targetCohorts: validCohorts(jsonList(row.target_cohorts, 'target_cohorts')),
+    baselineCohorts: validCohorts(jsonList(row.baseline_cohorts, 'baseline_cohorts')),
+    asOfPeriod: String(row.as_of_period),
+    segment: jsonSegment(row.segment_json),
+    metric: metric as FindingMetric,
+    monthsOnBook: row.months_on_book === null ? null : sqlNumber(row.months_on_book, 'months_on_book'),
+    baseline: sqlNumber(row.baseline, 'baseline'),
+    current: sqlNumber(row.current_value, 'current_value'),
+    delta: sqlNumber(row.delta, 'delta'),
+    createdAt: String(row.created_at).replace('T', ' ').slice(0, 19),
+    confluencePageIds: jsonList(row.confluence_page_ids, 'confluence_page_ids'),
+    jiraIssueKeys: jsonList(row.jira_issue_keys, 'jira_issue_keys'),
+  };
+}
+
+/** `listFindingsQuery`'s rows: at most the cap, and whether there were more. */
+export function parseFindingList(rows: readonly FindingRow[]): { findings: Finding[]; more: boolean } {
+  return { findings: rows.slice(0, MAX_FINDINGS_LISTED).map(parseFinding), more: rows.length > MAX_FINDINGS_LISTED };
+}
+
+/**
+ * How many loans of `cohorts` fall in the segment and were observed for at least `monthsOnBook`
+ * months: the loans a CDR at that month counts. A finding whose segment has none in the book loaded
+ * now says so. One row.
+ */
+export function segmentLoansQuery(cohorts: readonly string[], segment: SegmentFilter, monthsOnBook: number): Statement {
+  if (!Number.isInteger(monthsOnBook) || monthsOnBook < 1) throw new Error('monthsOnBook must be a positive integer');
+  const cs = validCohorts(cohorts);
+  // checkSegment refuses any dimension outside the whitelist, so only DIMENSION_COLUMNS' names reach the text.
+  const entries = Object.entries(checkSegment(segment)) as [SegmentDimension, string][];
+  const where = [`o.cohort IN (${cs.map(() => '?').join(', ')})`, 'r.observed_months >= ?', ...entries.map(([d]) => `o.${DIMENSION_COLUMNS[d]} = ?`)];
+  return {
+    query: `SELECT COUNT(*) AS loans
+FROM loan_origination o JOIN loan_outcome r ON r.loan_id = o.loan_id
+WHERE ${where.join(' AND ')}`,
+    params: [...cs, monthsOnBook, ...entries.map(([, v]) => v)],
+  };
+}
+
+export const parseSegmentLoans = (rows: readonly { loans: number | string }[]): number => {
+  if (rows.length !== 1) throw new Error(`Expected one row of loans, got ${rows.length}`);
+  return sqlNumber(rows[0]!.loans, 'loans');
+};

@@ -1,22 +1,25 @@
-// The global page's three sections, one per view (docs/design-preferences.md): Overview, Cohort curves and
-// What drives it, as Jira's sidebar lists them. The cohorts and the month on book picked carry over from
-// one section to the next, and so does the last drill-down. On Cohort curves and What drives it the title,
-// the pickers and "Find what drives it" stay at the top while the section under them scrolls.
+// The global page's four sections, one per view (docs/design-preferences.md): Overview, Cohort curves, What
+// drives it and Findings, as Jira's sidebar lists them. The cohorts and the month on book picked carry over
+// from one section to the next, and so does the last drill-down. On Cohort curves and What drives it the
+// title, the pickers and "Find what drives it" stay at the top while the section under them scrolls.
+// Findings needs no book: a finding is read back as saved, so it opens once setup is done.
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Box, Button, Inline, Label, Select, Spinner, Stack, Text, xcss } from '@forge/react';
 import { router } from '@forge/bridge';
 import { ADMIN_PAGE_KEY, type CurvesView, type Viewer } from '../../shared/investigation';
 import { groupOptions, initialPair, pickNote } from '../investigation-text';
-import { pageHeight, pinnedHeight, windowSize } from '../pinned-height';
 import { useNavigation } from '../router';
-import { routeTitle, type Route } from '../routing';
+import { routeTitle, type Section } from '../routing';
+import { saveAnswer } from '../findings-text';
 import type { BookStatusView } from '../useBookStatus';
-import { useDrillDown, type CurvesState } from '../useInvestigation';
+import { useDrillDown, useSaveFinding, type CurvesState } from '../useInvestigation';
+import { useSectionHeight } from '../useSectionHeight';
 import type { SetupStatusView } from '../useSetupStatus';
 import { BookStatus } from './BookStatus';
 import { CurvesSection } from './CohortCurves';
 import { DriversSection } from './DrillDown';
+import { FindingsSection } from './Findings';
 import { NotLoadedOverview, Overview } from './Overview';
 import { SectionTitle } from './page';
 import { SetupStatus } from './SetupStatus';
@@ -39,6 +42,7 @@ export function Investigation({ setup, book, curves, viewer }: Props) {
   const ready = setup.status?.state === 'READY';
   const state = book.book?.state;
   if (ready && state === 'DONE' && curves.curves?.state === 'READY') return <Loaded view={curves.curves} book={book} />;
+  if (ready && route.section === 'findings') return <FindingsSection findingId={route.findingId} />;
 
   // Until the book is loaded and its curves read, every section says where things stand.
   let status: React.ReactNode;
@@ -50,8 +54,8 @@ export function Investigation({ setup, book, curves, viewer }: Props) {
   const admin = (state === 'EMPTY' || state === 'FAILED') && viewer?.isAdmin;
   return (
     <Stack space="space.300">
-      <SectionTitle title={routeTitle(route)} />
-      <NotLoadedOverview status={status} action={admin ? <Button appearance="primary" onClick={openAdminPage}>Open Credenza admin</Button> : null} showSteps={route === 'overview'} />
+      <SectionTitle title={routeTitle(route.section)} />
+      <NotLoadedOverview status={status} action={admin ? <Button appearance="primary" onClick={openAdminPage}>Open Credenza admin</Button> : null} showSteps={route.section === 'overview'} />
     </Stack>
   );
 }
@@ -65,8 +69,6 @@ const pickerStyle = xcss({ width: '180px' });
 const HEADER = 115;
 /** The line under the pickers when a pick needs explaining. */
 const NOTE = 28;
-const RESIZE_CHECK_MS = 1000;
-const currentHeight = () => pinnedHeight(pageHeight(windowSize())) - HEADER;
 const scrolls = (height: number) => xcss({ maxHeight: `${height}px`, overflowY: 'auto', overflowX: 'hidden' });
 
 function Loaded({ view, book }: { view: Ready; book: BookStatusView }) {
@@ -76,25 +78,20 @@ function Loaded({ view, book }: { view: Ready; book: BookStatusView }) {
   const [baseline, setBaseline] = useState(pair?.baseline ?? '');
   const [mob, setMob] = useState(view.defaults?.monthsOnBook ?? view.headlineMonthsOnBook);
   const drill = useDrillDown();
-  const [height, setHeight] = useState(currentHeight);
-  // Follow the window: going full screen, leaving it, or resizing it changes the space there is.
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const next = currentHeight();
-      setHeight((was) => (was === next ? was : next));
-    }, RESIZE_CHECK_MS);
-    return () => clearInterval(timer);
-  }, []);
+  const height = useSectionHeight(HEADER);
+  const openFinding = useCallback((findingId: string) => navigate({ section: 'findings', findingId }), [navigate]);
+  const saving = useSaveFinding(openFinding, saveAnswer);
 
   const find = (request = { target, baseline, monthsOnBook: mob }) => {
     setTarget(request.target);
     setBaseline(request.baseline);
     setMob(request.monthsOnBook);
     drill.run(request);
-    if (route !== 'drivers') navigate('drivers');
+    if (route.section !== 'drivers') navigate('drivers');
   };
 
-  if (route === 'overview') {
+  if (route.section === 'findings') return <FindingsSection findingId={route.findingId} />;
+  if (route.section === 'overview') {
     return (
       <Stack space="space.300">
         <SectionTitle title="Overview" />
@@ -111,7 +108,7 @@ function Loaded({ view, book }: { view: Ready; book: BookStatusView }) {
   return (
     <Stack space="space.200">
       <Stack space="space.200">
-        <SectionTitle title={routeTitle(route)} />
+        <SectionTitle title={routeTitle(route.section)} />
         <Inline space="space.200" alignBlock="end" shouldWrap>
           <Box xcss={pickerStyle}>
             <Label labelFor="credenza-target">Cohort</Label>
@@ -133,14 +130,35 @@ function Loaded({ view, book }: { view: Ready; book: BookStatusView }) {
         {note ? <Text color="color.text.subtle">{note}</Text> : null}
       </Stack>
       <Box xcss={scrolls(height - (note ? NOTE : 0))}>
-        {sectionFor(route, { view, target, baseline, mob, drill, height: height - (note ? NOTE : 0) })}
+        {sectionFor(route.section, { view, target, baseline, mob, drill, saving, height: height - (note ? NOTE : 0) })}
       </Box>
     </Stack>
   );
 }
 
-function sectionFor(route: Exclude<Route, 'overview'>, p: { view: Ready; target: string; baseline: string; mob: number; drill: ReturnType<typeof useDrillDown>; height: number }) {
-  if (route === 'curves') return <CurvesSection view={p.view} target={p.target} baseline={p.baseline} monthsOnBook={p.mob} height={p.height} />;
-  const current = p.drill.request && p.drill.request.target === p.target && p.drill.request.baseline === p.baseline && p.drill.request.monthsOnBook === p.mob;
-  return <DriversSection running={p.drill.running} result={current ? p.drill.result : undefined} error={current ? p.drill.error : undefined} />;
+interface SectionProps {
+  view: Ready;
+  target: string;
+  baseline: string;
+  mob: number;
+  drill: ReturnType<typeof useDrillDown>;
+  saving: ReturnType<typeof useSaveFinding>;
+  height: number;
+}
+
+function sectionFor(section: Exclude<Section, 'overview' | 'findings'>, p: SectionProps) {
+  if (section === 'curves') return <CurvesSection view={p.view} target={p.target} baseline={p.baseline} monthsOnBook={p.mob} height={p.height} />;
+  const same = (r?: { target: string; baseline: string; monthsOnBook: number }) => !!r && r.target === p.target && r.baseline === p.baseline && r.monthsOnBook === p.mob;
+  const current = same(p.drill.request);
+  const request = p.drill.request;
+  return (
+    <DriversSection
+      running={p.drill.running}
+      result={current ? p.drill.result : undefined}
+      error={current ? p.drill.error : undefined}
+      onSave={() => request && p.saving.save(request)}
+      saving={p.saving.saving}
+      saveAnswer={same(p.saving.answer?.request) ? p.saving.answer?.text : undefined}
+    />
+  );
 }

@@ -4,7 +4,7 @@
 // explanations go in a tooltip). UI Kit only: Jira supplies the font, the shapes and dark mode.
 
 import React from 'react';
-import { Box, Heading, Icon, Inline, Stack, Text, Tooltip, xcss } from '@forge/react';
+import { Box, Heading, Icon, Inline, Pressable, Stack, Text, Tooltip, xcss } from '@forge/react';
 
 /** A Box takes one xcss style, not a list, so the card's look is one style. */
 const card = xcss({
@@ -72,10 +72,37 @@ export const Tiles = ({ children }: { children: React.ReactNode }) => (
   </Inline>
 );
 
-/** A section's title, with the breadcrumb above it that names the app. */
-export const SectionTitle = ({ title }: { title: string }) => (
+const link = xcss({
+  backgroundColor: 'color.background.neutral.subtle',
+  padding: 'space.0',
+  textAlign: 'left',
+  ':hover': { textDecoration: 'underline' },
+});
+
+/** Text that opens another part of the page, in the link colour (docs/design-preferences.md). */
+export const LinkText = ({ onClick, children, weight }: { onClick: () => void; children: string; weight?: 'regular' | 'medium' | 'bold' }) => (
+  <Pressable xcss={link} onClick={onClick}>
+    <Text color="color.link" weight={weight}>
+      {children}
+    </Text>
+  </Pressable>
+);
+
+/**
+ * A section's title, with the breadcrumb above it that names the app, and on a page under a section,
+ * that section as a link back. UI Kit's Breadcrumbs take an address, not a click, so the trail is built here.
+ */
+export const SectionTitle = ({ title, parent }: { title: string; parent?: { title: string; open: () => void } }) => (
   <Stack space="space.050">
-    <Text color="color.text.subtle">Credenza</Text>
+    {parent ? (
+      <Inline space="space.075" alignBlock="center">
+        <Text color="color.text.subtle">Credenza</Text>
+        <Text color="color.text.subtlest">/</Text>
+        <LinkText onClick={parent.open}>{parent.title}</LinkText>
+      </Inline>
+    ) : (
+      <Text color="color.text.subtle">Credenza</Text>
+    )}
     <Heading as="h1" size="large">
       {title}
     </Heading>

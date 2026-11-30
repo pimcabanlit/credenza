@@ -199,17 +199,24 @@ defaulted, paid off or 90+ days past due last month are left out, as in
 ### `risk_finding`
 
 A quantitative finding with every input that produced it, and the Confluence
-pages and Jira issues that explain it. Written once; the investigation never
-recomputes a stored finding's figures. Primary key `finding_id`; index on
-`created_at`.
+pages and Jira issues that explain it. "Save as finding" sends only the picks;
+the server runs the drill-down again on the book loaded now and stores the
+segment it ends on, with every figure from the engine. A finding's figures are
+written once and never recomputed; the links start as `[]` and the Explain step
+fills them. Saving the same finding again stores nothing new: its id is the
+SHA-256 of everything that makes it (the cohorts sorted, the cut-off, the
+segment in order, the metric, *m* and the figures at the table's scale)
+written as a version 8 UUID, and the insert keeps the row already there
+(`ON DUPLICATE KEY UPDATE finding_id = finding_id`), with its first
+`created_at`. Primary key `finding_id`; index on `created_at`.
 
 | Column | Type | Meaning |
 |---|---|---|
-| `finding_id` | VARCHAR(36) | A UUID made by the app |
+| `finding_id` | VARCHAR(36) | A UUID made by the app from the finding (above), lower case |
 | `target_cohorts` | TEXT | JSON list of the cohort quarters examined, such as the four of 2024 |
 | `baseline_cohorts` | TEXT | JSON list of the cohort quarters compared against |
 | `as_of_period` | CHAR(6) | The data cut-off the figures were computed at |
-| `segment_json` | TEXT | JSON object of the segment filter, dimension to value; `{}` for the whole group |
+| `segment_json` | TEXT | JSON object of the segment filter, dimension to value, in the order the drill-down narrowed it (JSON keeps an object's key order); `{}` for the whole group |
 | `metric` | VARCHAR(16) | CDR, PD12, NPL, RECOVERY_RATE or ROLL_RATE |
 | `months_on_book` | SMALLINT, null | *m* for a CDR; empty for metrics without one |
 | `baseline` | DECIMAL(10,6) | The metric for the baseline group, as a decimal |

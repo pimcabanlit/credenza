@@ -1,22 +1,66 @@
+# Lint, type check and unit tests for every workspace (packages/core and apps/credenza) on every pull
+# request and on pushes to main, and the integration tests against a TiDB service container.
+# This workflow never deploys or installs anything and uses no secrets: deploys to Atlassian happen
+# by hand, with Pim's go-ahead (see CLAUDE.md). `forge lint` is not run here because it needs a
+# signed-in Forge CLI; run it locally after every manifest change.
 name: CI
 
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  check:
+    name: Lint, type check, tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+
+  integration:
+    # The Forge SQL schema against a real TiDB, the engine behind Forge SQL: the migrations run, and a
+    # generated book fits the tables. A throwaway database per test file; nothing leaves the runner.
+    name: Integration (TiDB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      tidb:
+        image: pingcap/tidb:v8.5.0
+        ports:
+          - 4000:4000
+    env:
+      CREDENZA_TIDB_URL: mysql://root@127.0.0.1:4000
+    defaults:
+      run:
+        working-directory: packages/core
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Wait for TiDB
+        run: |
+          for i in $(seq 1 60); do
+            node -e "require('mysql2/promise').createConnection(process.env.CREDENZA_TIDB_URL).then(c => c.query('SELECT 1').then(() => c.end())).then(() => process.exit(0), () => process.exit(1))" && exit 0
+            sleep 2
+          done
+          echo "TiDB did not answer within 2 minutes" && exit 1
+      - run: npx vitest run test/integration

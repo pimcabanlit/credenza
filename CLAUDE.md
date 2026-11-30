@@ -97,20 +97,24 @@ Keep this list current.
 ```
 # from the repository root (npm workspaces: packages/core and apps/credenza)
 npm ci              # install exact versions from package-lock.json, for every workspace
-npm run lint        # ESLint for the app, including the UI Kit rules (no HTML elements, no react-dom or @forge/ui)
-                    #   and React's rules of hooks
+npm run lint        # ESLint for every workspace: core's purity rules (no clock, no randomness but the seeded Rng,
+                    #   no Forge, Node or database imports in src/); the app's UI Kit rules (no HTML elements,
+                    #   no react-dom or @forge/ui) and React's rules of hooks
 npm run typecheck   # tsc, strict, for every workspace
 npm test            # Vitest for every workspace: core's schema, metrics, events, generator, drill-down and
                     #   planted-story checks; the app's resolver
 npm run check       # lint, typecheck and test
 npm run summary     # generate the book and print the investigation for 2024 vs 2023
+CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration), on a
+                    #   local TiDB: docker run -d --name tidb -p 4000:4000 pingcap/tidb:v8.5.0
 
 # from apps/credenza
 forge lint          # after every manifest change; needs the signed-in CLI, so CI can't run it
 ```
 
-CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm run typecheck` and `npm test` at the root on
-the Node version in `.nvmrc`, so it covers the app too. It does not run lint yet. It never deploys.
+CI (`.github/workflows/ci.yml`) has two jobs on the Node version in `.nvmrc`: lint, typecheck and
+test at the root for every workspace, and core's integration tests against a TiDB v8.5.0 service
+container. It uses no secrets and never deploys.
 
 ## Code layout
 
@@ -121,7 +125,9 @@ the Node version in `.nvmrc`, so it covers the app too. It does not run lint yet
   recovery and LGD, roll rates), `src/analysis/` (`segments.ts`, `drilldown.ts`: rate and mix
   decomposition, driver ranking, the drill-down and its thresholds; `aggregates.ts`: the cohort
   aggregates), `src/sql/schema.ts` (the Forge SQL migrations), `src/rng.ts` (the seeded random
-  generator; the only randomness allowed), `scripts/portfolio-summary.ts`, and `test/`.
+  generator; the only randomness allowed), `scripts/portfolio-summary.ts`, `test/` (unit tests),
+  `test/integration/` (the schema on a real TiDB; runs only with `CREDENZA_TIDB_URL` set, through
+  `test/support/tidb.ts`), and `eslint.config.mjs` (the purity rules).
 - `apps/credenza/`: `@credenza/app`, the Forge app. It started from `forge create`'s global full
   page UI Kit template and is now strict TypeScript. `manifest.yml` holds the real `app.id` and the
   `nodejs24.x` runtime; Forge compiles the TypeScript when it deploys (default packaging).

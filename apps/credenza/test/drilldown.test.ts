@@ -10,7 +10,7 @@ vi.mock('../src/setup/service', () => ({ isSetupReady: vi.fn(async () => false) 
 vi.mock('../src/db/forge-sql', () => ({ forgeSql: { read: vi.fn(), write: vi.fn() } }));
 
 const { drillDown, runDrillDown } = await import('../src/investigation/drilldown');
-const { drillAnswer, headlineText, segmentText, stepCells, points, STEP_COLUMNS } = await import('../src/frontend/investigation-text');
+const { columnHint, drillAnswer, explainsHint, headlineTiles, pathChips, segmentHint, segmentText, stepCells, stepColumns, points } = await import('../src/frontend/investigation-text');
 
 const book = (seed: number) => {
   const config = { ...DEFAULT_CONFIG, seed };
@@ -56,18 +56,38 @@ describe('the drill-down the global page runs', () => {
       })),
     );
     expect(view.thresholds).toEqual(DRILL_DEFAULTS);
-    expect(headlineText(view.headline)).toBe('CDR at 12 months: 6.21% for 2023, 7.88% for 2024, up 1.67 points.');
+    expect(headlineTiles(view.headline)).toEqual([
+      { label: '2023, CDR at 12 months', value: '6.21%' },
+      { label: '2024, CDR at 12 months', value: '7.88%' },
+      { label: 'Change', value: '+1.67 points' },
+    ]);
 
     // npm run summary: channel=WEBI 6.22% -> 9.18%, explains 80%; riskBand=C 5.99% -> 14.81%, 87%;
     // incomeVerified=NVRF 18.17% -> 27.75%, 46%.
+    const columns = stepColumns(view.headline);
+    expect(columns).toEqual(['Step', 'Segment', '2023 CDR', '2024 CDR', '2023 share', '2024 share', 'Explains', 'Lift', 'z-score']);
     const cells = view.steps.map(stepCells);
-    expect(cells.map((c) => [c[1], c[2], c[6]])).toEqual([
-      ['Channel: Web (WEBI)', '6.22% → 9.18%', '80%'],
-      ['Risk band: C', '5.99% → 14.81%', '87%'],
-      ['Income: Not verified (NVRF)', '18.17% → 27.75%', '46%'],
+    expect(cells).toEqual([
+      ['1', 'Channel: Web', '6.22%', '9.18%', '45%', '45%', '80%', '1.77', '4.2'],
+      ['2', 'Risk band: C', '5.99%', '14.81%', '29%', '29%', '87%', '2.94', '7.6'],
+      ['3', 'Income: Not verified', '18.17%', '27.75%', '6%', '33%', '46%', '1.39', '12.1'],
     ]);
-    expect(cells.every((c) => c.length === STEP_COLUMNS.length)).toBe(true);
-    expect(cells[0]![0]).toBe('1');
+    expect(pathChips(view.steps)).toEqual(['All loans', 'Channel: Web', 'Risk band: C', 'Income: Not verified']);
+    // The rate and mix effects, no longer columns, are in the Explains cell's hint.
+    expect(explainsHint(view.steps[0]!, 0)).toBe('Explains 80% of the whole rise. Loans defaulting faster: +1.34 points. More of the book in this segment: 0.00 points.');
+    expect(explainsHint(view.steps[2]!, 2)).toBe('Explains 46% of the rise left after step 2. Loans defaulting faster: +0.60 points. More of the book in this segment: +3.49 points.');
+    // Every hint names the threshold the engine used.
+    expect(columns.map((_, i) => columnHint(i, view.thresholds))).toEqual([
+      null,
+      null,
+      null,
+      null,
+      "The segment's share, by balance, of the loans it was picked from.",
+      "The segment's share, by balance, of the loans it was picked from.",
+      'How much of the rise left at this step the segment explains. A step needs 25% or more.',
+      'How much more of the rise it explains than its size alone would; 1 is in proportion. A step needs 1.25 or more.',
+      "How far the segment's rise is beyond chance. A step needs 2 or more.",
+    ]);
 
     // The run, the curves, then one level per step (depth 3), each with 2 grouped queries for every
     // drill dimension not used yet: 14, 12 and 10.
@@ -141,13 +161,16 @@ describe('the drill-down the global page runs', () => {
 });
 
 describe("the drill-down's words", () => {
-  it('names segments in words and keeps the code', () => {
-    expect(segmentText('channel', 'WEBI')).toBe('Channel: Web (WEBI)');
-    expect(segmentText('incomeVerified', 'NVRF')).toBe('Income: Not verified (NVRF)');
+  it('names segments in words, with the code in the hint', () => {
+    expect(segmentText('channel', 'WEBI')).toBe('Channel: Web');
+    expect(segmentText('incomeVerified', 'NVRF')).toBe('Income: Not verified');
     expect(segmentText('dtiBand', '40-50%')).toBe('Debt-to-income: 40-50%');
-    expect(segmentText('product', 'SME')).toBe('Product: SME loan (SME)');
+    expect(segmentText('product', 'SME')).toBe('Product: SME loan');
     expect(segmentText('region', 'NCR')).toBe('Region: NCR');
     expect(segmentText('channel', 'XXXX')).toBe('Channel: XXXX');
+    expect(segmentHint('channel', 'WEBI')).toBe('In the data: WEBI');
+    expect(segmentHint('region', 'NCR')).toBeNull();
+    expect(segmentHint('channel', 'XXXX')).toBeNull();
   });
 
   it('writes effects in signed points', () => {

@@ -33,6 +33,26 @@ egress.
    +-------------------+
 ```
 
+## The global page
+
+The global page follows `docs/design-preferences.md`: one view at a time, chosen from Jira's
+sidebar (the manifest's `sections`, with `layout: basic`), the way Qorren does it. Under
+Apps > Credenza > Investigate are three sections:
+
+- **Overview**: the book in three figures (loans, data to, the comparison the page opens on),
+  where to look first with "Find what drives it", and each year's CDR at 12 months. Before the
+  book is loaded it says where setup or the load stands, and what the other sections will do.
+- **Cohort curves**: the two cohorts picked as two lines, and beside them the same figures as a
+  table, the month on book picked in bold.
+- **What drives it**: the drill-down's answer as three figures, the path as chips, and the steps
+  as a table.
+
+The cohorts and the month on book are picked once, at the top of Cohort curves and What drives
+it, and carry over between the sections, as does the last drill-down. That header stays put while
+the section under it scrolls: UI Kit has no sticky position, so the section's height comes from
+the window's (`pinned-height.ts`, from Qorren). Every explanation is a tooltip on an info icon or
+on the figure, and dates are written for people, in the viewer's time zone.
+
 ## The investigation flow
 
 1. **Notice.** Once the book is loaded, the page charts the CDR curves of two
@@ -48,8 +68,9 @@ egress.
    change into rate and mix effects by segment, from the database's grouped
    counts (two per dimension at each level, 36 for three steps), and walks
    down: web channel, band C, stated income on the synthetic book. A table
-   shows each step's CDRs, share of the book, rate and mix effects, share of
-   the change, lift and z-score. When there is no rise, when a cohort has not
+   shows each step's CDRs, share of the book, share of the change, lift and
+   z-score, one line a step; the rate and mix effects are in the tooltip on
+   the share of the change. When there is no rise, when a cohort has not
    reached that month, or when no segment passes the thresholds, the page
    says so in a sentence.
 3. **Explain.** For the loans in the final segment, the context service reads

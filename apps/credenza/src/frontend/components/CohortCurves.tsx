@@ -1,62 +1,71 @@
-// Notice: the CDR curves of two cohorts picked, years or quarters, from the curves already read.
+// The Cohort curves section: the two cohorts picked as two lines, and beside the chart the same figures as a
+// table, with the month on book picked in bold. Drawn from the curves already read, with no new call.
 
-import React, { useState } from 'react';
-import { Box, Heading, Inline, Label, LineChart, SectionMessage, Select, Spinner, Stack, Text, xcss } from '@forge/react';
-import { periodText } from '../book-text';
-import { DrillDown } from './DrillDown';
-import { chartRows, CURVES_CAPTION, CURVES_SUBTITLE, CURVES_TITLE, groupOptions, initialPair, pickNote } from '../investigation-text';
-import type { CurvesState } from '../useInvestigation';
+import React from 'react';
+import { Box, DynamicTable, Inline, LineChart, Stack, Text, xcss } from '@forge/react';
+import { chartRows, CURVES_HINT, CURVES_TITLE, curveTable } from '../investigation-text';
 import type { CurvesView } from '../../shared/investigation';
+import { Card, CardHeading } from './page';
+import { End, tableHead } from './table-head';
 
 type Ready = Extract<CurvesView, { state: 'READY' }>;
 
-const pickerStyle = xcss({ width: '200px' });
+const chartBox = xcss({ flexGrow: 1, width: '0px', minWidth: '420px' });
+const tableBox = xcss({ width: '320px' });
 
-export function CohortCurves({ state }: { state: CurvesState }) {
-  if (state.loadError) {
-    return (
-      <SectionMessage appearance="error" title="Could not read the cohort curves">
-        <Text>{state.loadError}</Text>
-      </SectionMessage>
-    );
-  }
-  if (!state.curves) return <Spinner label="Reading the cohort curves" />;
-  // The page asks only once the book is DONE; NO_BOOK here means a new load started meanwhile.
-  if (state.curves.state === 'NO_BOOK') return <Text>The cohort curves show once the book is loaded.</Text>;
-  return <Curves view={state.curves} />;
+interface Props {
+  view: Ready;
+  target: string;
+  baseline: string;
+  monthsOnBook: number;
+  /** The space the section has under the pinned header; the chart shrinks to fit it, so it isn't cut off. */
+  height: number;
 }
 
-function Curves({ view }: { view: Ready }) {
-  const pair = initialPair(view);
-  const [target, setTarget] = useState(pair?.target ?? view.years.at(-1) ?? '');
-  const [baseline, setBaseline] = useState(pair?.baseline ?? '');
-  const options = groupOptions(view);
-  const all = options.flatMap((g) => g.options);
-  const selected = (value: string) => all.find((o) => o.value === value) ?? null;
-  const note = pickNote(view, target, baseline);
-  const rows = chartRows(view, [target, baseline]);
+/** The chart card's heading and padding, which the chart itself doesn't get. */
+const CHART_CHROME = 72;
+const chartHeight = (space: number) => Math.min(320, Math.max(220, space - CHART_CHROME));
 
-  if (all.length === 0) return <Text>The book has no cohorts yet.</Text>;
+export function CurvesSection({ view, target, baseline, monthsOnBook, height }: Props) {
+  const rows = chartRows(view, [target, baseline]);
+  const table = curveTable(view, target, baseline, monthsOnBook);
+  if (rows.length === 0) return null;
+  const cell = (key: string, text: string, picked: boolean, end = true) => {
+    const content = picked ? <Text weight="bold">{text}</Text> : text;
+    return { key, content: end ? <End>{content}</End> : content };
+  };
   return (
-    <Stack space="space.200">
-      <Heading as="h2">Notice: how fast each cohort defaults</Heading>
-      <Text>{`Cohorts by quarter of origination, with data to ${periodText(view.asOfPeriod)}.`}</Text>
-      <Inline space="space.200" shouldWrap>
-        <Box xcss={pickerStyle}>
-          <Label labelFor="credenza-target">Cohort</Label>
-          <Select inputId="credenza-target" options={options} value={selected(target)} onChange={(o: { value: string } | null) => o && setTarget(o.value)} />
+    <Inline space="space.200" rowSpace="space.200" shouldWrap alignBlock="start">
+      <Box xcss={chartBox}>
+        <Card>
+          <Stack space="space.100">
+            <CardHeading title={CURVES_TITLE} hint={CURVES_HINT} />
+            <LineChart data={rows} xAccessor="monthsOnBook" yAccessor="cdr" colorAccessor="cohort" height={chartHeight(height)} showBorder={false} />
+          </Stack>
+        </Card>
+      </Box>
+      {target !== baseline ? (
+        <Box xcss={tableBox}>
+          <Card>
+            <Stack space="space.150">
+              <CardHeading title="CDR by months on book" hint={CURVES_HINT} />
+              <DynamicTable
+                label="CDR by months on book"
+                head={tableHead([
+                  { key: 'm', content: 'Months' },
+                  { key: 'b', content: <End>{baseline}</End> },
+                  { key: 't', content: <End>{target}</End> },
+                  { key: 'c', content: <End>Change</End> },
+                ])}
+                rows={table.map((r) => ({
+                  key: String(r.monthsOnBook),
+                  cells: [cell('m', String(r.monthsOnBook), r.picked, false), cell('b', r.baseline, r.picked), cell('t', r.target, r.picked), cell('c', r.change, r.picked)],
+                }))}
+              />
+            </Stack>
+          </Card>
         </Box>
-        <Box xcss={pickerStyle}>
-          <Label labelFor="credenza-baseline">Compared with</Label>
-          <Select inputId="credenza-baseline" options={options} value={selected(baseline)} onChange={(o: { value: string } | null) => o && setBaseline(o.value)} />
-        </Box>
-      </Inline>
-      {note ? <Text>{note}</Text> : null}
-      {rows.length > 0 ? (
-        <LineChart data={rows} xAccessor="monthsOnBook" yAccessor="cdr" colorAccessor="cohort" title={CURVES_TITLE} subtitle={CURVES_SUBTITLE} height={360} />
       ) : null}
-      <Text size="small">{CURVES_CAPTION}</Text>
-      {target && baseline ? <DrillDown target={target} baseline={baseline} monthsOnBook={view.monthsOnBook} initialMonthsOnBook={view.defaults?.monthsOnBook ?? view.headlineMonthsOnBook} /> : null}
-    </Stack>
+    </Inline>
   );
 }

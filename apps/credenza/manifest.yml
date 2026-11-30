@@ -1,5 +1,8 @@
 modules:
-  # The analyst's page: Jira > Apps > Credenza. Phase 2 shows setup; Phase 3 adds the investigation.
+  # The analyst's page: Jira > Apps > Credenza, one section per view in Jira's sidebar. The sidebar only
+  # changes the address; the page reads it with view.createHistory() (src/frontend/router.tsx, routing.ts).
+  # Each section draws its own title, so Jira's title bar isn't wanted (basic: the whole viewport with a
+  # margin on the left and breadcrumbs).
   jira:globalPage:
     - key: credenza-global-page
       resource: main
@@ -7,6 +10,16 @@ modules:
       resolver:
         function: resolver
       title: Credenza
+      layout: basic
+      sections:
+        - header: Investigate
+          pages:
+            - title: Overview
+              route: overview
+            - title: Cohort curves
+              route: curves
+            - title: What drives it
+              route: drivers
   # Setup and the synthetic book, under Jira settings > Apps. Jira shows it to Jira admins only, and
   # every write its resolver makes checks Administer Jira again (src/atlassian/admin.ts).
   jira:adminPage:

@@ -14,3 +14,4 @@ export * from './analysis/aggregates';
 export * from './sql/schema';
 export * from './sql/rows';
 export * from './sql/queries';
+export * from './sql/seed';

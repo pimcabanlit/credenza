@@ -80,9 +80,15 @@ Forge SQL has no foreign keys. Every book table keys its rows to a loan or a
 cohort, and the seed writes them from the same generated loans, so they stay in
 step; `finding_action.finding_id` and `seed_chunk.run_id` are checked in code
 before a row is written. JSON is stored as `TEXT` and parsed in code, because
-Forge warns that the `JSON` type may not be supported later. A reseed empties
-the five book tables (`DATA_TABLES`) and keeps the findings, actions and the
-seed log.
+Forge warns that the `JSON` type may not be supported later.
+
+The seed writes the five book tables (`DATA_TABLES`) one cohort quarter at a
+time (`writeChunk` in `packages/core/src/sql/seed.ts`). A chunk first deletes
+its cohort's rows and any cohort outside the book being loaded, then inserts
+its own in batches of at most 400 rows with bound parameters. So a chunk run
+twice, or again after it stopped between its deletes and its inserts, leaves
+the same rows, and a reseed with other settings replaces the book quarter by
+quarter. A reseed keeps the findings, actions and the seed log.
 
 ### `loan_origination`
 

@@ -1,8 +1,10 @@
 # Architecture
 
 Credenza is one Forge app with two front doors, a Jira global page and a Rovo
-agent, over the same backend functions. Everything runs on Atlassian (Forge
-functions and Forge SQL); there is no external server and no egress.
+agent, over the same backend functions, plus an admin page (Jira settings >
+Apps > Credenza admin) for setup and the synthetic book. Everything runs on
+Atlassian (Forge functions and Forge SQL); there is no external server and no
+egress.
 
 ```
           Jira global page (UI Kit)            Rovo agent (chat, Jira, Confluence)
@@ -82,6 +84,20 @@ action, and the finding stores the inputs that produced it.
   one row per chunk, which a retry replaces; the run ends DONE only once every
   chunk is DONE, so the page can tell a finished load from a failed one.
   `loansPerMonth` can be lowered if storage or time is tight.
+- **Setup on install, from a queue.** A resolver has 25 seconds and Forge SQL
+  allows 25 DDL statements a minute, so the install and upgrade trigger only
+  queues a `MIGRATE_SCHEMA` job on `credenza-jobs`. Its consumer (15 minutes,
+  one migration at a time per installation) runs core's migrations with
+  `migrationRunner`, retrying every 20 seconds while the DDL limit catches up,
+  and records the last migration's name in Forge KVS (`storage:app`), which
+  exists before any table does. A page is READY when that name is this
+  version's last migration; until then it shows "n of 9 tables" from
+  `SHOW TABLES`. Forge sends the upgrade event only for a major version, so a
+  page that finds setup unfinished and nothing queued in 16 minutes queues the
+  migration itself. The admin page's writes check Administer Jira as the user
+  (`/rest/api/3/mypermissions`, `read:jira-work`), because a resolver can be
+  called without the page. Confluence is an optional product of the same
+  installation, so it shares the database.
 - **Human approval before writes.** Creating Jira issues is the only write
   outside the app's own tables, and it always goes through an approved
   `finding_action`.

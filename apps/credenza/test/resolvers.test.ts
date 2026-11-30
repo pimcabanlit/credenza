@@ -1,17 +1,34 @@
-import { describe, expect, it } from 'vitest';
-import { handler } from '../src/index';
+import { describe, expect, it, vi } from 'vitest';
 
-// The manifest's resolver function is `index.handler`; this calls it the way Forge does when the
-// page runs invoke('getText').
-describe('resolver', () => {
-  it('answers getText through the exported handler', async () => {
-    const result = await handler({ call: { functionKey: 'getText', payload: { example: 'x' } }, context: {} });
-    expect(result).toBe('Hello, world!');
+const status = { state: 'READY', tablesReady: 9, tablesTotal: 9 } as const;
+vi.mock('../src/setup/service', () => ({
+  getSetupStatus: vi.fn(async () => status),
+  runSetupAgain: vi.fn(async () => ({ queued: true })),
+}));
+
+const { adminHandler, handler } = await import('../src/index');
+
+// The manifest's resolver functions are `index.handler` and `index.adminHandler`; these call them
+// the way Forge does when a page runs invoke().
+describe('resolvers', () => {
+  it('answers getStatus on both pages', async () => {
+    expect(await handler({ call: { functionKey: 'getStatus', payload: {} }, context: {} })).toEqual(status);
+    expect(await adminHandler({ call: { functionKey: 'getStatus', payload: {} }, context: {} })).toEqual(status);
   });
 
-  it('rejects a function key it does not define', async () => {
-    await expect(handler({ call: { functionKey: 'nope', payload: {} }, context: {} })).rejects.toThrow(
-      "Resolver has no definition for 'nope'.",
+  it("shows a failure's error text on the admin page only", async () => {
+    const failed = { state: 'FAILED', tablesReady: 4, tablesTotal: 9, error: 'ForgeSQLAPIError: rate limited' } as const;
+    const { getSetupStatus } = await import('../src/setup/service');
+    vi.mocked(getSetupStatus).mockResolvedValue(failed);
+    expect(await handler({ call: { functionKey: 'getStatus', payload: {} }, context: {} })).toEqual({ state: 'FAILED', tablesReady: 4, tablesTotal: 9 });
+    vi.mocked(getSetupStatus).mockResolvedValue(failed);
+    expect(await adminHandler({ call: { functionKey: 'getStatus', payload: {} }, context: {} })).toEqual(failed);
+  });
+
+  it('offers "Run setup again" on the admin page only', async () => {
+    expect(await adminHandler({ call: { functionKey: 'runSetupAgain', payload: {} }, context: {} })).toEqual({ queued: true });
+    await expect(handler({ call: { functionKey: 'runSetupAgain', payload: {} }, context: {} })).rejects.toThrow(
+      "Resolver has no definition for 'runSetupAgain'.",
     );
   });
 });

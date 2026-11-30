@@ -1,0 +1,58 @@
+// The manifest against the code: every handler it names is exported, every resource exists, the
+// consumer listens on the queue the code pushes to, and the scopes are the two this phase needs.
+
+import { existsSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import * as entry from '../src/index';
+import { JOBS_QUEUE_KEY } from '../src/jobs/queue';
+
+interface Manifest {
+  modules: Record<string, { key: string; function?: string; resolver?: { function: string }; resource?: string; queue?: string; handler?: string; timeoutSeconds?: number }[]>;
+  resources: { key: string; path: string }[];
+  permissions: { scopes: string[] };
+  app: { compatibility: Record<string, { required: boolean }>; runtime: { name: string } };
+}
+
+const manifest = parse(readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8')) as Manifest;
+const functions = new Map(manifest.modules.function!.map((f) => [f.key, f]));
+const uses = Object.entries(manifest.modules)
+  .filter(([type]) => type !== 'function')
+  .flatMap(([, list]) => list.flatMap((m) => [m.function, m.resolver?.function].filter((f): f is string => f !== undefined)));
+
+describe('manifest.yml', () => {
+  it('names only handlers src/index.ts exports, and uses every function it declares', () => {
+    for (const f of functions.values()) {
+      const [file, name] = f.handler!.split('.');
+      expect(file).toBe('index');
+      expect(typeof (entry as Record<string, unknown>)[name!], f.handler).toBe('function');
+    }
+    for (const key of uses) expect(functions.has(key), key).toBe(true);
+    expect(new Set(uses)).toEqual(new Set(functions.keys()));
+  });
+
+  it('points every UI module at a resource that exists', () => {
+    const resources = new Map(manifest.resources.map((r) => [r.key, r.path]));
+    for (const [type, list] of Object.entries(manifest.modules)) {
+      for (const m of list) {
+        if (!m.resource) continue;
+        const path = resources.get(m.resource);
+        expect(path, `${type} ${m.key}`).toBeDefined();
+        expect(existsSync(new URL(`../${path}`, import.meta.url)), path).toBe(true);
+      }
+    }
+  });
+
+  it('runs the consumer on the queue the code pushes to, for up to 15 minutes', () => {
+    const [consumer] = manifest.modules.consumer!;
+    expect(consumer!.queue).toBe(JOBS_QUEUE_KEY);
+    expect(functions.get(consumer!.function!)!.timeoutSeconds).toBe(900);
+  });
+
+  it('asks for exactly the scopes this phase uses, keeps Jira required and adds Confluence as optional', () => {
+    expect(manifest.permissions.scopes).toEqual(['storage:app', 'read:jira-work']);
+    expect(manifest.app.compatibility).toEqual({ jira: { required: true }, confluence: { required: false } });
+    expect(manifest.app.runtime.name).toBe('nodejs24.x');
+    expect(manifest.modules.sql).toEqual([{ key: 'main', engine: 'mysql' }]);
+  });
+});

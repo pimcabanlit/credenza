@@ -15,6 +15,8 @@ It is being built for [Codegeist 2026](https://community.developer.atlassian.com
 > generator, risk metrics, drill-down and the Forge SQL schema) is built and
 > tested. The Forge app is registered, deployed to the development environment
 > and listed under Jira > Apps, but its page is still the template's example.
+> The next deploy adds Forge SQL, created on install by a jobs queue, and an
+> admin page that shows the setup.
 > See [docs/forge-setup.md](docs/forge-setup.md) and
 > [docs/requirements-map.md](docs/requirements-map.md).
 

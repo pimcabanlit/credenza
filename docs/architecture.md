@@ -74,9 +74,13 @@ action, and the finding stores the inputs that produced it.
 - **Seed as async events.** Each origination month has its own random stream,
   so the seed job is a queue of chunks, one cohort quarter each, that can run
   in any order and still give the same book. Every stored row is keyed to one
-  cohort, so a chunk writes its own aggregates too. `seed_run` records each
-  load with its generator settings, and `seed_chunk` one row per chunk, which a
-  retry replaces, so the page can tell a finished load from a failed one.
+  cohort, so a chunk writes its own aggregates too. A chunk deletes its
+  cohort's rows, then inserts them in batches of 400 (about 37 statements, the
+  largest under 100 KB against Forge SQL's 1 MiB request limit), so a chunk the
+  queue delivers twice, or retries after a crash, leaves the same rows.
+  `seed_run` records each load with its generator settings, and `seed_chunk`
+  one row per chunk, which a retry replaces; the run ends DONE only once every
+  chunk is DONE, so the page can tell a finished load from a failed one.
   `loansPerMonth` can be lowered if storage or time is tight.
 - **Human approval before writes.** Creating Jira issues is the only write
   outside the app's own tables, and it always goes through an approved

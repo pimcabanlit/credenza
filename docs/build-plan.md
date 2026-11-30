@@ -147,8 +147,10 @@ together, because adding Forge SQL is a major version that admins must approve
    upgrade event comes only with major versions (Qorren's `docs/forge-setup.md`, lesson 13), the page
    also queues a migration it finds missing.
 5. **Seed writes, tested off Forge.** The code that turns one chunk of the generated book into
-   batched `INSERT`s with bound parameters, and the last chunk's rebuild of the aggregates. A chunk
-   that runs twice must not double the book.
+   batched `INSERT`s with bound parameters, with its own aggregates: every aggregate row is keyed to
+   one cohort, so no chunk waits for the others or rebuilds what they wrote. A chunk deletes its
+   cohort's rows before it inserts them, so one that runs twice, or again after stopping halfway,
+   does not double the book.
    Done when: on a local TiDB, loading the book chunk by chunk gives the generator's row counts, a
    chunk run twice changes no count, and the CDR12 of each cohort read back from
    `cohort_default_agg` equals `npm run summary`'s.

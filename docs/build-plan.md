@@ -173,10 +173,12 @@ The agent (Phase 4) is a second way in to the same functions.
 
 **Status (Nov 30):** task 1 is done (PR #16): the curves, the drill-down's grouped counts and a
 segment's policy mix are read with bound parameters and a cap on rows, and on a local TiDB they
-equal the in-memory engine for the default seed and seed 7. Task 2 is built (PR #17): the page
-charts two cohorts' curves once the book is loaded, and with no book offers a Jira admin the admin
-page. Task 3 is built: "Find what drives it" runs the drill-down on the server, and the page shows
-its steps as a table or a plain answer. Tasks 2 and 3 follow the plan Pim approved on
+equal the in-memory engine for the default seed and seed 7. Task 2 is done on the dev site
+(PR #17, version 3.1.0): the page charts two cohorts' curves once the book is loaded, and 2024 sits
+above 2023 from month 3. With no book it offers a Jira admin the admin page; the tests cover that,
+and the fresh-install test will show it on a site. Task 3 is done (PR #18, version 3.2.0): "Find
+what drives it" runs the drill-down on the server, and on the dev site 2024 against 2023 gives the
+table of `npm run summary` in about 1.2 s, while 2023 against 2022 says there is no rise. Tasks 2 and 3 follow the plan Pim approved on
 Nov 30: the drill-down runs on a click, the page opens on a comparison taken from the data, and
 an admin on an empty install gets a way to the admin page.
 

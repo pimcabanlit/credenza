@@ -1,6 +1,6 @@
 // The admin page's "Sample policy pages and tickets" (docs/build-plan.md, D2): the admin picks a
 // Confluence space and a Jira project, reads what will be made, and confirms in a dialog. The page then
-// asks the resolver for one step at a time (the pages, then 50 tickets a step) until it is done, and
+// asks the resolver for one step at a time (the pages, then 25 tickets a step) until it is done, and
 // shows how far it got. Every step is checked again on the server.
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -26,13 +26,11 @@ import {
 } from '@forge/react';
 import { makeInvoke } from '@forge/bridge';
 import type { AdminPageResolvers } from '../../shared/resolvers';
-import type { SampleRecord, SampleView } from '../../shared/sample';
+import { MAX_SAMPLE_STEPS, type SampleRecord, type SampleView } from '../../shared/sample';
 import { progressText, progressValue, recordLines, sampleIntro, sampleSummary } from '../sample-text';
 
 const invoke = makeInvoke<AdminPageResolvers>();
 
-/** Every step makes the pages or 50 tickets, so 40 covers the 1,000-ticket cap with room to spare. */
-const MAX_STEPS = 40;
 /** The option that leaves the Confluence pages out. */
 const NO_SPACE = '';
 
@@ -83,7 +81,7 @@ export function SampleContent() {
     setNote(undefined);
     setProgress(view?.record ?? null);
     try {
-      for (let step = 0; step < MAX_STEPS; step += 1) {
+      for (let step = 0; step < MAX_SAMPLE_STEPS; step += 1) {
         const result = await invoke('addSampleContent', { spaceKey, projectKey: project.value, confirmed: true });
         if (result.record) setProgress(result.record);
         if (!result.ok) {

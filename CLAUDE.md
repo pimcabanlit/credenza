@@ -177,9 +177,9 @@ container. It uses no secrets and never deploys.
   `src/atlassian/admin.ts` (the Administer Jira check, as the user). Jira and Confluence as the user:
   `src/atlassian/client.ts` (after Qorren's: the `Atlassian` seam, errors in plain words, `hasScopes`,
   whether Confluence is connected), `confluence.ts` (spaces, a page by exact title through CQL, page
-  create) and `jira.ts` (projects, the labels already there through JQL, bulk create 50 at a time).
+  create) and `jira.ts` (projects, the labels already there through JQL, bulk create, at most 50 a call).
   The sample content (D2): `src/sample/run.ts` (what a run makes, and one step as the admin: the pages,
-  then 50 tickets, nothing made twice), `src/sample/record.ts` (its record in Forge KVS, with the
+  then 25 tickets, nothing made twice), `src/sample/record.ts` (its record in Forge KVS, with the
   exception numbers made) and `src/sample/service.ts`, shown by `components/SampleContent.tsx` on the
   admin page (the pickers, the confirmation dialog, the steps and progress) with the words in
   `sample-text.ts`. The UI Kit pages are
@@ -223,7 +223,7 @@ container. It uses no secrets and never deploys.
   and the table against `npm run summary`), `test/findings.test.ts` (a finding saved with the engine's figures,
   once, forged figures ignored, read back after the book is loaded again, a segment the book no longer has, and
   the page's words), `test/sample.test.ts` (the sample content on `test/support/fake-atlassian.ts`, an
-  in-memory Jira and Confluence: 2 pages and 339 tickets in batches of 50, nothing made twice even before
+  in-memory Jira and Confluence: 2 pages and 339 tickets in batches of 25, nothing made twice even before
   the search catches up, refused for anyone but an admin, a stopped run picked up, and the words), and
   `test/seed.test.ts`, the load from the click to the
   last chunk on `test/support/fake-seed-db.ts`, an in-memory stand-in for the seed's statements. It is a workspace of the root, so its dependencies

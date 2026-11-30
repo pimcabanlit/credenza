@@ -1,8 +1,8 @@
 // The sample content's step (docs/build-plan.md, D2): the policy pages in a Confluence space and one
 // ticket per exception booked under the newest policy in a Jira project, made as the Jira admin who
 // confirmed. The admin page calls `addSampleStep` again until it says done; each call makes the
-// pages, or one batch of up to 50 tickets, so no call comes near the resolver's time limit, and a
-// stopped run picks up where it was. Nothing is made twice: a page is looked up by its title, and a
+// pages, or one batch of up to 25 tickets (`TICKETS_PER_STEP`), so no call comes near the resolver's
+// time limit, and a stopped run picks up where it was. Nothing is made twice: a page is looked up by its title, and a
 // ticket by its exception number, which is one of its labels.
 
 import {
@@ -19,9 +19,9 @@ import {
 } from '@credenza/core';
 import { CONFLUENCE_SCOPES, failureText, JIRA_WRITE_SCOPES, rethrowAuth, type Atlassian } from '../atlassian/client';
 import { createPage, findPage, listSpaces, SPACE_KEY, spaceByKey } from '../atlassian/confluence';
-import { BULK_MAX, createTickets, labelsWith, listProjects, PROJECT_KEY, projectByKey } from '../atlassian/jira';
+import { createTickets, labelsWith, listProjects, PROJECT_KEY, projectByKey } from '../atlassian/jira';
 import { readBook } from '../seed/progress';
-import type { AddSampleResult, SampleRecord, SampleView } from '../shared/sample';
+import { TICKETS_PER_STEP, type AddSampleResult, type SampleRecord, type SampleView } from '../shared/sample';
 import type { SampleStore } from './record';
 
 export interface SampleDeps {
@@ -140,6 +140,8 @@ function checkRequest(input: unknown): { spaceKey: string | null; projectKey: st
 
 /** One step: the pages if they are not all there yet, otherwise the next batch of tickets. */
 export async function addSampleStep(deps: SampleDeps, input: unknown, accountId: string | null): Promise<AddSampleResult> {
+  const started = deps.now().getTime();
+  const took = () => `${deps.now().getTime() - started} ms`;
   if (!(await deps.isAdmin())) return refused('Only a Jira admin can add the sample content.');
   const request = checkRequest(input);
   if (typeof request === 'string') return refused(request);
@@ -200,7 +202,7 @@ export async function addSampleStep(deps: SampleDeps, input: unknown, accountId:
         const found = await findPage(deps.atl, record.spaceKey, page.title);
         const outcome = found ? ({ state: 'EXISTED' } as const) : await createPage(deps.atl, spaceId, page.title, page.body);
         record.pages = [...record.pages, { title: page.title, state: outcome.state }];
-        deps.log(`Page "${page.title}" in ${record.spaceKey}: ${outcome.state}`);
+        deps.log(`Page "${page.title}" in ${record.spaceKey}: ${outcome.state} (${took()})`);
       }
     } catch (error) {
       rethrowAuth(error);
@@ -220,7 +222,7 @@ export async function addSampleStep(deps: SampleDeps, input: unknown, accountId:
     record.ticketsTotal = tickets.length;
     record.ticketsAlready = tickets.filter((t) => already.has(t.exceptionRef) && !made.has(t.exceptionRef)).length;
 
-    const batch = pending.slice(0, BULK_MAX);
+    const batch = pending.slice(0, TICKETS_PER_STEP);
     const result = await createTickets(deps.atl, projectId, issueTypeId, batch);
     const createdRefs = result.created.map((c) => batch[c.index]?.exceptionRef).filter((r): r is string => typeof r === 'string');
     record.ticketRefs = [...record.ticketRefs, ...createdRefs];
@@ -228,7 +230,7 @@ export async function addSampleStep(deps: SampleDeps, input: unknown, accountId:
     const done = pending.length === createdRefs.length;
     if (done) record.finishedAt = now();
     await deps.store.save(record);
-    deps.log(`Tickets in ${record.projectKey}: ${createdRefs.length} made, ${pending.length - createdRefs.length} to go, ${record.ticketsAlready} there before`);
+    deps.log(`Tickets in ${record.projectKey}: ${createdRefs.length} made, ${pending.length - createdRefs.length} to go, ${record.ticketsAlready} there before, in ${took()}`);
     if (result.failure) {
       deps.log(`Jira refused ${batch.length - createdRefs.length} of ${batch.length} tickets: ${result.failure}`);
       return refused(`Jira refused ${batch.length - createdRefs.length} of the tickets: ${result.failure}`, record);

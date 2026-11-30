@@ -169,8 +169,9 @@ action, and the finding stores the inputs that produced it.
   the newest policy (339 on the default book), labelled with its exception
   number and `credenza-sample`. Everything is created as the admin
   (`asUser`), so Jira's and Confluence's own permissions apply. The page
-  calls the resolver a step at a time, the pages first, then 50 tickets a
-  step (Jira's bulk create), so no call nears the resolver's 25 seconds and a
+  calls the resolver a step at a time, the pages first, then 25 tickets a
+  step through Jira's bulk create (50 a step took 21 to 25 seconds on the
+  dev site), so no call nears the resolver's 25 seconds and a
   stopped run picks up where it was. Nothing is made twice: a page is looked
   up by its exact title (CQL), and Confluence refuses a second page with the
   same title; a ticket by its label, and the exception numbers already made

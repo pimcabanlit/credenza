@@ -30,6 +30,6 @@ export type AdminPageResolvers = {
   loadBook: () => LoadBookResult;
   /** The sample policy pages and tickets: what a run makes, where it can go, what was added before. */
   getSampleContent: () => SampleView;
-  /** One step of adding them, as the admin: the pages, or the next 50 tickets. The page calls it until done. */
+  /** One step of adding them, as the admin: the pages, or the next 25 tickets. The page calls it until done. */
   addSampleContent: (request: AddSampleRequest) => AddSampleResult;
 };

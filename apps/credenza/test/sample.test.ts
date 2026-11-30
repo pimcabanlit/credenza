@@ -3,11 +3,11 @@
 // else, picked up where a stopped run left off, and the page's words.
 
 import { describe, expect, it } from 'vitest';
-import { CHANNEL_NAMES, CHANNELS, DEFAULT_CONFIG, generatePortfolio, INCOME_NAMES, INCOME_VERIFICATIONS, SAMPLE_LABEL } from '@credenza/core';
+import { CHANNEL_NAMES, CHANNELS, DEFAULT_CONFIG, generatePortfolio, INCOME_NAMES, INCOME_VERIFICATIONS, MAX_SAMPLE_EXCEPTIONS, SAMPLE_LABEL } from '@credenza/core';
 import { addSampleStep, OLD_BOOK, sampleView, type SampleDeps } from '../src/sample/run';
 import { segmentText } from '../src/frontend/investigation-text';
 import { progressText, recordLines, sampleIntro, sampleSummary } from '../src/frontend/sample-text';
-import type { AddSampleResult, SampleRecord } from '../src/shared/sample';
+import { MAX_SAMPLE_STEPS, TICKETS_PER_STEP, type AddSampleResult, type SampleRecord } from '../src/shared/sample';
 import { FakeAtlassian } from './support/fake-atlassian';
 import { fakeBookDb } from './support/fake-book-db';
 
@@ -50,12 +50,12 @@ const REQUEST = { spaceKey: 'POL', projectKey: 'RISK', confirmed: true };
 /** Steps until done or refused, as the admin page does; every result in order. */
 async function runAll(deps: SampleDeps, request: unknown = REQUEST, accountId = 'admin-1'): Promise<AddSampleResult[]> {
   const results: AddSampleResult[] = [];
-  for (let i = 0; i < 40; i += 1) {
+  for (let i = 0; i < MAX_SAMPLE_STEPS; i += 1) {
     const r = await addSampleStep(deps, request, accountId);
     results.push(r);
     if (!r.ok || r.done) return results;
   }
-  throw new Error('Did not finish in 40 steps');
+  throw new Error(`Did not finish in ${MAX_SAMPLE_STEPS} steps`);
 }
 
 describe('what the admin page offers', () => {
@@ -96,11 +96,11 @@ describe('what the admin page offers', () => {
 });
 
 describe('adding the sample content', () => {
-  it('makes the two pages, then the 339 tickets 50 at a time, as Tasks labelled with their numbers', async () => {
+  it('makes the two pages, then the 339 tickets 25 at a time, as Tasks labelled with their numbers', async () => {
     const { deps, atl, stored } = setup();
     const results = await runAll(deps);
-    // One step for the pages, then 7 batches: 6 of 50 and one of 39.
-    expect(results).toHaveLength(8);
+    // One step for the pages, then 14 batches: 13 of 25 and one of 14.
+    expect(results).toHaveLength(15);
     expect(results.every((r) => r.ok)).toBe(true);
     expect(results.at(-1)?.done).toBe(true);
 
@@ -109,7 +109,7 @@ describe('adding the sample content', () => {
     expect(atl.pages[1]?.body).toContain('Risk band C, Web: debt-to-income cap raised from 40% to 50%.');
 
     const bulk = atl.writes('jira').filter((c) => c.path === '/rest/api/3/issue/bulk');
-    expect(bulk.map((c) => (c.body as { issueUpdates: unknown[] }).issueUpdates.length)).toEqual([50, 50, 50, 50, 50, 50, 39]);
+    expect(bulk.map((c) => (c.body as { issueUpdates: unknown[] }).issueUpdates.length)).toEqual([...Array<number>(13).fill(25), 14]);
     expect(atl.issues).toHaveLength(339);
     const refs = atl.issues.map((i) => i.labels[0]);
     expect(new Set(refs).size).toBe(339);
@@ -179,14 +179,23 @@ describe('adding the sample content', () => {
     expect(stored()?.pages.map((p) => p.state)).toEqual(['EXISTED', 'EXISTED']);
   });
 
+  it('keeps a step to 25 tickets, says how long it took, and lets the page run long enough for the cap', async () => {
+    const { deps, lines } = setup();
+    await runAll(deps);
+    expect(lines.filter((l) => l.startsWith('Tickets in RISK')).every((l) => / made, \d+ to go, \d+ there before, in \d+ ms$/.test(l))).toBe(true);
+    expect(lines.filter((l) => l.startsWith('Page ')).every((l) => /: CREATED \(\d+ ms\)$/.test(l))).toBe(true);
+    // The pages, then every ticket up to the cap.
+    expect(1 + Math.ceil(MAX_SAMPLE_EXCEPTIONS / TICKETS_PER_STEP)).toBeLessThanOrEqual(MAX_SAMPLE_STEPS);
+  });
+
   it('picks up where a stopped run left off, and says what Jira refused', async () => {
     const { deps, atl, stored, lines } = setup();
     await addSampleStep(deps, REQUEST, 'admin-1'); // the pages
     atl.refuse = { at: [3], message: "Field 'labels' cannot be set." };
     const stopped = await addSampleStep(deps, REQUEST, 'admin-1');
     expect(stopped).toMatchObject({ ok: false, done: false, message: "Jira refused 1 of the tickets: labels: Field 'labels' cannot be set." });
-    expect(stored()?.ticketRefs).toHaveLength(49);
-    expect(lines.join('\n')).toContain('Jira refused 1 of 50 tickets');
+    expect(stored()?.ticketRefs).toHaveLength(24);
+    expect(lines.join('\n')).toContain('Jira refused 1 of 25 tickets');
 
     atl.refuse = null;
     atl.indexed = false;
@@ -203,7 +212,7 @@ describe('adding the sample content', () => {
     atl.failNext = { path: '/rest/api/3/issue/bulk', status: 503 };
     const failed = await addSampleStep(deps, REQUEST, 'admin-1');
     expect(failed).toMatchObject({ ok: false, message: 'Jira refused to create the exception tickets: Something went wrong' });
-    expect(stored()?.ticketRefs).toHaveLength(50);
+    expect(stored()?.ticketRefs).toHaveLength(25);
     expect(lines.join('\n')).toContain('Could not add the tickets');
     expect((await runAll(deps)).at(-1)?.done).toBe(true);
     expect(atl.issues).toHaveLength(339);
@@ -212,7 +221,7 @@ describe('adding the sample content', () => {
   it('makes only the tickets when the pages are left out', async () => {
     const { deps, atl } = setup({ confluence: false });
     const results = await runAll(deps, { ...REQUEST, spaceKey: null });
-    expect(results).toHaveLength(7);
+    expect(results).toHaveLength(14);
     expect(atl.calls.filter((c) => c.product === 'confluence')).toEqual([]);
     expect(atl.issues).toHaveLength(339);
   });

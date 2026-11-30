@@ -1,7 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, POLICIES } from '../src/generator/config';
-import { annuityPayment, generatePortfolio, policyFor, riskMultiplier, type GeneratedLoan } from '../src/generator/generator';
-import { monthsBetween } from '../src/period';
+import {
+  annuityPayment,
+  cohortMonths,
+  cohortsOf,
+  generateOriginationMonth,
+  generatePortfolio,
+  monthSeed,
+  policyFor,
+  riskMultiplier,
+  type GeneratedLoan,
+} from '../src/generator/generator';
+import { monthsBetween, periodRange } from '../src/period';
+import { Rng } from '../src/rng';
 import { origination } from './fixtures';
 
 const small = { ...DEFAULT_CONFIG, loansPerMonth: 150 };
@@ -97,5 +108,93 @@ describe('generatePortfolio', () => {
     for (const t of ['BECAME_DELINQUENT', 'ROLLED', 'CURED', 'RESTRUCTURED', 'DEFAULTED', 'PREPAID', 'MATURED', 'CHARGED_OFF', 'RECOVERY_RECEIVED', 'DEBT_SOLD']) {
       expect(types).toContain(t);
     }
+  });
+});
+
+describe('per-month random streams', () => {
+  const months = periodRange(DEFAULT_CONFIG.firstOriginationPeriod, DEFAULT_CONFIG.lastOriginationPeriod);
+  const book = [...generatePortfolio()];
+
+  it('gives the same loans for a month generated alone as in the whole book, in any order', () => {
+    const byMonth = new Map<string, GeneratedLoan[]>();
+    for (const loan of book) {
+      const p = loan.origination.originationDate.slice(0, 4) + loan.origination.originationDate.slice(5, 7);
+      const list = byMonth.get(p) ?? [];
+      list.push(loan);
+      byMonth.set(p, list);
+    }
+    expect([...byMonth.keys()]).toEqual(months);
+    for (const p of [...months].reverse()) {
+      expect([...generateOriginationMonth(DEFAULT_CONFIG, p)]).toEqual(byMonth.get(p));
+    }
+  });
+
+  it('numbers loans in one sequence across months', () => {
+    const seqs = book.map((l) => Number(l.origination.loanId.slice(-7)));
+    expect(seqs).toEqual(Array.from({ length: book.length }, (_, i) => i + 1));
+    expect(new Set(book.map((l) => l.origination.loanId)).size).toBe(book.length);
+  });
+
+  it('refuses a month outside the window and books nothing from the cut-off on', () => {
+    expect(() => [...generateOriginationMonth(DEFAULT_CONFIG, '202112')]).toThrow(/outside/);
+    expect(() => [...generateOriginationMonth(DEFAULT_CONFIG, '202510')]).toThrow(/outside/);
+    expect([...generateOriginationMonth({ ...DEFAULT_CONFIG, asOfPeriod: '202509' }, '202509')]).toEqual([]);
+  });
+
+  it('lists the cohort quarters and their months', () => {
+    const cohorts = cohortsOf(DEFAULT_CONFIG);
+    expect(cohorts).toHaveLength(15);
+    expect(cohorts[0]).toBe('2022Q1');
+    expect(cohorts.at(-1)).toBe('2025Q3');
+    expect(cohortMonths(DEFAULT_CONFIG, '2024Q2')).toEqual(['202404', '202405', '202406']);
+    expect(cohortMonths(DEFAULT_CONFIG, '2025Q4')).toEqual([]);
+    expect(cohorts.flatMap((c) => cohortMonths(DEFAULT_CONFIG, c))).toEqual(months);
+  });
+
+  describe('no two months share random draws', () => {
+    // Rng (mulberry32) steps its state by a fixed odd constant on every draw, so its states run
+    // round one cycle of 2^32. A stream that starts at state s and makes n draws covers positions
+    // pos(s) .. pos(s) + n - 1 of that cycle, where pos(s) = s × C^-1 mod 2^32. Two months would
+    // share draws if one month's span reached the start of another's.
+    const C = 0x6d2b79f5n;
+    const M = 1n << 32n;
+    let inverse = 1n;
+    for (let i = 0; i < 5; i++) inverse = (inverse * (2n - C * inverse)) % M;
+    inverse = (inverse + M) % M;
+    const position = (state: number): bigint => (BigInt(state) * inverse) % M;
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('steps the state by that constant, as the check assumes', () => {
+      expect((C * inverse) % M).toBe(1n);
+      const a = new Rng(12345);
+      for (let i = 0; i < 1000; i++) a.next();
+      expect(a.next()).toBe(new Rng(Number((12345n + 1000n * C) % M)).next());
+    });
+
+    it.each([DEFAULT_CONFIG.seed, 1, 2])('seed %i', (seed) => {
+      const config = { ...DEFAULT_CONFIG, seed };
+      const next = Rng.prototype.next;
+      let draws = 0;
+      vi.spyOn(Rng.prototype, 'next').mockImplementation(function (this: Rng) {
+        draws += 1;
+        return next.call(this);
+      });
+      const streams = months.map((p, i) => {
+        draws = 0;
+        for (const loan of generateOriginationMonth(config, p)) void loan;
+        return { start: position(monthSeed(seed, i)), draws: BigInt(draws) };
+      });
+      for (const a of streams) {
+        expect(a.draws).toBeGreaterThan(0n);
+        for (const b of streams) {
+          if (a === b) continue;
+          const gap = (b.start - a.start + M) % M;
+          expect(gap).toBeGreaterThanOrEqual(a.draws);
+        }
+      }
+    });
   });
 });

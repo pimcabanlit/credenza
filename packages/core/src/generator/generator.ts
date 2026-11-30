@@ -1,4 +1,4 @@
-import { addMonths, cohortOf, comparePeriods, periodRange, yearOf } from '../period';
+import { addMonths, cohortOf, comparePeriods, monthsBetween, periodRange, yearOf } from '../period';
 import { Rng } from '../rng';
 import type {
   AccountStatus,
@@ -294,22 +294,60 @@ export function simulateLoan(rng: Rng, o: LoanOrigination, asOf: Period): LoanPe
   return rows;
 }
 
+/** Seed for one origination month, so any month can be generated on its own. */
+export function monthSeed(seed: number, monthIndex: number): number {
+  return (seed ^ Math.imul(monthIndex + 1, 0x9e3779b1)) >>> 0;
+}
+
+/**
+ * Generate the loans booked in one origination month. Each month has its own
+ * random stream and its own block of sequence numbers, so the seed job can
+ * build the book a quarter at a time, in any order, and get the same loans.
+ */
+export function* generateOriginationMonth(
+  config: GeneratorConfig,
+  originationPeriod: Period,
+): Generator<GeneratedLoan> {
+  const monthIndex = monthsBetween(config.firstOriginationPeriod, originationPeriod);
+  if (monthIndex < 0 || comparePeriods(originationPeriod, config.lastOriginationPeriod) > 0) {
+    throw new Error(`${originationPeriod} is outside the configured origination window`);
+  }
+  if (comparePeriods(originationPeriod, config.asOfPeriod) >= 0) return;
+  const rng = new Rng(monthSeed(config.seed, monthIndex));
+  for (let i = 0; i < config.loansPerMonth; i++) {
+    const seq = monthIndex * config.loansPerMonth + i + 1;
+    const origination = originateLoan(rng, originationPeriod, seq);
+    const months = simulateLoan(rng, origination, config.asOfPeriod);
+    const events = deriveEvents(origination, months);
+    const summary = summarizeLoan(origination, months);
+    yield { origination, months, events, summary };
+  }
+}
+
 /**
  * Generate the whole synthetic book, one loan at a time, so callers can stream
  * rows into storage without holding the portfolio in memory.
  */
 export function* generatePortfolio(config: GeneratorConfig = DEFAULT_CONFIG): Generator<GeneratedLoan> {
-  const rng = new Rng(config.seed);
-  let seq = 0;
   for (const originationPeriod of periodRange(config.firstOriginationPeriod, config.lastOriginationPeriod)) {
-    if (comparePeriods(originationPeriod, config.asOfPeriod) >= 0) break;
-    for (let i = 0; i < config.loansPerMonth; i++) {
-      seq += 1;
-      const origination = originateLoan(rng, originationPeriod, seq);
-      const months = simulateLoan(rng, origination, config.asOfPeriod);
-      const events = deriveEvents(origination, months);
-      const summary = summarizeLoan(origination, months);
-      yield { origination, months, events, summary };
-    }
+    yield* generateOriginationMonth(config, originationPeriod);
   }
+}
+
+/** Origination months of one cohort quarter (for example `2024Q2`) inside the configured window. */
+export function cohortMonths(config: GeneratorConfig, cohort: string): Period[] {
+  return periodRange(config.firstOriginationPeriod, config.lastOriginationPeriod).filter(
+    (p) => cohortOf(p) === cohort && comparePeriods(p, config.asOfPeriod) < 0,
+  );
+}
+
+/** Every cohort quarter the configured window books loans in, oldest first. */
+export function cohortsOf(config: GeneratorConfig): string[] {
+  const out: string[] = [];
+  for (const p of periodRange(config.firstOriginationPeriod, config.lastOriginationPeriod)) {
+    if (comparePeriods(p, config.asOfPeriod) >= 0) break;
+    const c = cohortOf(p);
+    if (out[out.length - 1] !== c) out.push(c);
+  }
+  return out;
 }

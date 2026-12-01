@@ -241,7 +241,7 @@ one that adds a scope is a major version and needs `forge install --upgrade` on 
 | Period | Forge usage | Cost |
 | --- | --- | --- |
 | Nov 30, 2026 | A hello-world page in development; no SQL or storage | Not checked |
-| Nov 30, 2026 | Version 3.0.0, the schema (9 tables) and one load of the synthetic book in development | Waiting for the 12:00 UTC refresh (lesson 13) |
+| Nov 1 to 30, 2026 (Usage and charges, "Last month", read Dec 1) | Versions 3.0.0 to 4.4.0 in development: the schema, the book loaded twice, findings, the sample pages and tickets, and the Explain step. SQL compute 0.0262 of 1 hours; SQL requests 2,668 of 100,000; SQL total storage 0 GB-hours of 730; functions 188.2239 of 200,000 GB-seconds; KVS reads 0.0001 GB and writes 0 GB of 0.1 GB each; logs 0.0001 of 1 GB; object store, containers and LLM 0 | $0 extra usage; every figure within what is included. Storage shows 0 GB-hours although the book is in the database, so it is not yet metered or rounds down (lesson 13); check it again next month |
 
 Check it in the developer console before the first data load and at each deploy after that. The
 allowance is shared with Qorren, which is in the same Developer Space.
@@ -259,8 +259,9 @@ allowance is shared with Qorren, which is in the same Developer Space.
       (Phase 2, task 4), version 3.0.0, upgraded in Jira and installed in Confluence on Nov 30
 - [x] Load the synthetic book on one-atlas-cfcv from the admin page (Phase 2, task 6): the row counts
       and timings are in Verified
-- [ ] That day's SQL usage and the database size from the developer console, after the 12:00 UTC
-      refresh (lesson 13), in Observed cost
+- [x] November's usage from the developer console, after the 12:00 UTC refresh (lesson 13), in
+      Observed cost: $0, all within what is included
+- [ ] SQL total storage read 0 GB-hours for November; check it again on the January statement for December
 - [ ] Rovo agent and actions, tried on the demo site
 - [ ] Fresh-install test on a clean site (qorren-dev, or a new one)
 - [ ] Production deploy and the sharing link (needs Pim's go-ahead)

@@ -4,3 +4,5 @@ export { handler } from './resolvers';
 export { adminHandler } from './resolvers/admin';
 export { handler as lifecycleHandler } from './lifecycle';
 export { handler as jobsHandler } from './jobs/consumer';
+// The Credenza agent's actions in Rovo (manifest.yml, `action` modules; src/rovo/).
+export { rovoCurves, rovoExplain, rovoPolicy } from './rovo/handlers';

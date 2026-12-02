@@ -18,94 +18,52 @@ modules:
         function: page-resolver
       title: Credenza
 
+  # The agent and its actions, checked against the current manifest reference and the CLI's schema
+  # (15.1.0) on Dec 2 for Phase 4. The module key is `action` (not `rovo:action`); an agent's name is at
+  # most 30 characters, its description and each action's at most 255, each conversation starter at
+  # most 85; an action takes at most 10 inputs, each string, integer, number or boolean; function keys
+  # are at most 23 characters (Qorren's lesson 21). Any verb but GET makes Rovo ask the user first.
+  # No action creates a Jira issue: approval and the issue happen on the finding page. Task 1 is in
+  # apps/credenza/manifest.yml; task 2's two actions are below until they move there.
   rovo:agent:
     - key: credenza-agent
       name: Credenza
-      description: Investigates why a loan cohort defaults faster than the last one and drafts follow-up work.
-      prompt: resource:agent-prompt;prompt.md
-      conversationStarters:
-        - Why is the 2024 cohort defaulting faster than 2023?
-        - Which segment explains most of the CDR increase?
-        - What changed in underwriting policy for band C?
+      prompt: resource:agent-prompt;credenza-analyst.txt
       actions:
-        - get-cohort-curves
-        - explain-cdr-change
-        - find-policy-context
-        - propose-follow-ups
-        - create-approved-follow-up
+        - get-cohort-curves      # task 1, GET
+        - explain-cdr-change     # task 1, GET; saves the finding it ends on, once
+        - find-policy-context    # task 1, GET
+        - get-follow-ups         # task 2, GET: the drafts code wrote and the follow-ups proposed
+        - propose-follow-ups     # task 2, CREATE: saves PROPOSED follow-ups only
 
-  # Rovo actions. Check the current module name (rovo:action) and the input schema.
-  rovo:action:
-    - key: get-cohort-curves
-      name: Get cohort default curves
-      function: get-cohort-curves
+  action:
+    - key: get-follow-ups
+      name: Get follow-ups
+      function: rovo-follow-ups
       actionVerb: GET
-      description: CDR by months on book for one or more cohorts, optionally for one segment.
-      inputs:
-        cohorts:
-          title: Cohorts
-          type: string
-          required: true
-          description: Comma-separated origination years or quarters, for example "2023,2024".
-    - key: explain-cdr-change
-      name: Explain a CDR change
-      function: explain-cdr-change
-      actionVerb: GET
-      description: Splits the CDR change between two cohorts into segment rate and mix effects and drills down.
-      inputs:
-        target:
-          title: Target cohort
-          type: string
-          required: true
-          description: For example "2024".
-        baseline:
-          title: Baseline cohort
-          type: string
-          required: true
-          description: For example "2023".
-        monthsOnBook:
-          title: Months on book
-          type: integer
-          required: false
-          description: Defaults to 12.
-    - key: find-policy-context
-      name: Find policy context
-      function: find-policy-context
-      actionVerb: GET
-      description: Finds the Confluence policy pages and Jira issues for a segment's policy versions and exceptions.
+      description: A finding's follow-ups - the drafts Credenza wrote in code and not yet proposed, and those proposed with their status.
       inputs:
         findingId:
-          title: Finding
+          title: Finding id
           type: string
           required: true
-          description: The finding returned by explain-cdr-change.
+          description: The finding id explain-cdr-change returned.
     - key: propose-follow-ups
       name: Propose follow-ups
-      function: propose-follow-ups
+      function: rovo-propose
       actionVerb: CREATE
-      description: Saves proposed follow-up actions for a finding. Creates nothing in Jira.
+      description: Saves some of a finding's drafts, word for word, as PROPOSED follow-ups. Creates nothing in Jira; a person approves each one on the finding page.
       inputs:
         findingId:
-          title: Finding
+          title: Finding id
           type: string
           required: true
-          description: The finding to act on.
-        actions:
-          title: Actions
+          description: The finding id explain-cdr-change returned.
+        kinds:
+          title: Drafts
           type: string
-          required: true
-          description: JSON list of {description, ownerAccountId}.
-    - key: create-approved-follow-up
-      name: Create approved follow-up
-      function: create-approved-follow-up
-      actionVerb: CREATE
-      description: Creates the Jira issue for a follow-up the user has approved.
-      inputs:
-        actionId:
-          title: Action
-          type: string
-          required: true
-          description: A follow-up in APPROVED status.
+          required: false
+          description: The draft kinds to propose, separated by commas, from get-follow-ups. Empty for every draft not yet proposed.
 
   # Seed job: one event per chunk of origination months. Check the consumer syntax.
   consumer:
@@ -116,16 +74,10 @@ modules:
   function:
     - key: page-resolver
       handler: resolvers/index.handler
-    - key: get-cohort-curves
-      handler: actions/index.getCohortCurves
-    - key: explain-cdr-change
-      handler: actions/index.explainCdrChange
-    - key: find-policy-context
-      handler: actions/index.findPolicyContext
-    - key: propose-follow-ups
-      handler: actions/index.proposeFollowUps
-    - key: create-approved-follow-up
-      handler: actions/index.createApprovedFollowUp
+    - key: rovo-follow-ups
+      handler: index.rovoFollowUps
+    - key: rovo-propose
+      handler: index.rovoPropose
     - key: seed-worker
       handler: seed/index.handler
       timeoutSeconds: 900
@@ -139,7 +91,7 @@ resources:
   - key: workspace
     path: src/frontend/index.jsx
   - key: agent-prompt
-    path: src/prompts
+    path: src/rovo/prompt   # as in apps/credenza/manifest.yml since Phase 4, task 1
 
 permissions:
   scopes:

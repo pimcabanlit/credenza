@@ -90,10 +90,18 @@ export interface FindingDeps extends DrillDownDeps {
 }
 
 export async function runSaveFinding(payload: unknown, deps: FindingDeps): Promise<SaveFindingResult> {
+  return (await saveFindingFrom(payload, deps)).result;
+}
+
+/**
+ * Saves the finding the drill-down ends on, and hands back that drill-down too, so the agent's
+ * explain-cdr-change (src/rovo/) can show the figures it saved without running it twice.
+ */
+export async function saveFindingFrom(payload: unknown, deps: FindingDeps): Promise<{ result: SaveFindingResult; view: DrillDownView }> {
   const run = await readLatestSeedRun(deps.runner);
-  if (!run || run.status !== 'DONE') return { outcome: 'NO_BOOK' };
+  if (!run || run.status !== 'DONE') return { result: { outcome: 'NO_BOOK' }, view: { outcome: 'NO_BOOK' } };
   const view = await drillDownOn(payload, deps);
-  if (view.outcome !== 'FOUND') return notSaved(view);
+  if (view.outcome !== 'FOUND') return { result: notSaved(view), view };
 
   const last = view.steps.at(-1)!;
   const segment: SegmentFilter = Object.fromEntries(view.steps.map((s) => [s.dimension, s.segment]));
@@ -115,7 +123,7 @@ export async function runSaveFinding(payload: unknown, deps: FindingDeps): Promi
   if (!row) throw new Error(`Finding ${findingId} was not stored`);
   const alreadySaved = parseFinding(row).createdAt !== createdAt;
   deps.log(`Finding ${findingId} ${alreadySaved ? 'was already saved' : 'saved'}: ${view.headline.target} vs ${view.headline.baseline} at ${view.headline.monthsOnBook} months, ${view.steps.length} steps`);
-  return { outcome: 'SAVED', findingId, alreadySaved };
+  return { result: { outcome: 'SAVED', findingId, alreadySaved }, view };
 }
 
 export async function readFindings(runner: SqlRunner): Promise<FindingsList> {

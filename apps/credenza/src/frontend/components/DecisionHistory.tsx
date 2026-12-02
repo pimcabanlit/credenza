@@ -10,20 +10,17 @@ import { Box, DynamicTable, Inline, Label, Link, Lozenge, Select, Spinner, Stack
 import { emptyWords, historyNotes, historyWords, HISTORY_LEAD, issuePath, pickerOptions } from '../history-text';
 import { useNavigation } from '../router';
 import { useDecisionHistory } from '../useInvestigation';
-import { useSectionHeight } from '../useSectionHeight';
 import { plural } from '../workspace-text';
 import { Card, LinkText, SectionTitle } from './page';
 import { tableHead } from './table-head';
 
-/** The title, the lead and the picker above the table. */
-const ABOVE = 200;
-const scrolls = (height: number) => xcss({ maxHeight: `${height}px`, overflowY: 'auto', overflowX: 'auto' });
+// The table is not put in a box that scrolls on its own: with a reason and links that wrap, a scroll bar
+// coming and going changed the width the rows wrap to, and the page never settled. The page scrolls instead.
 const pickerStyle = xcss({ width: '420px', maxWidth: '100%' });
 
 export function DecisionHistorySection({ findingId }: { findingId: string | null }) {
   const { navigate } = useNavigation();
   const { value, error } = useDecisionHistory(findingId);
-  const height = useSectionHeight(ABOVE);
 
   let body: React.ReactNode;
   if (error) body = <Card><Text>{error}</Text></Card>;
@@ -49,23 +46,22 @@ export function DecisionHistorySection({ findingId }: { findingId: string | null
         {lines.length === 0 ? (
           <Card><Text>{emptyWords(view)}</Text></Card>
         ) : (
-          <Box xcss={scrolls(Math.max(height, 240))}>
-            <Stack space="space.100">
-              <Card>
+          <Card>
                 <DynamicTable
                   label="Decisions, newest first"
                   head={tableHead([
-                    { key: 'when', width: 14, content: 'When' },
-                    { key: 'investigation', width: 18, content: 'Investigation' },
-                    { key: 'what', width: 38, content: 'Who and what' },
-                    { key: 'why', width: 20, content: 'Reason and evidence' },
+                    { key: 'when', width: 12, content: 'When' },
+                    // Filtered to one investigation, its name is the picker's: the column is left out.
+                    ...(view.findingId ? [] : [{ key: 'investigation', width: 16, content: 'Investigation' }]),
+                    { key: 'what', width: view.findingId ? 36 : 28, content: 'Who and what' },
+                    { key: 'why', width: view.findingId ? 42 : 34, content: 'Reason and evidence' },
                     { key: 'result', width: 10, content: 'Result' },
                   ])}
                   rows={lines.map((l) => ({
                     key: l.key,
                     cells: [
                       { key: 'when', content: <Text>{l.at}</Text> },
-                      { key: 'investigation', content: <LinkText onClick={() => open(l.findingId)}>{l.investigation}</LinkText> },
+                      ...(view.findingId ? [] : [{ key: 'investigation', content: <LinkText onClick={() => open(l.findingId)}>{l.investigation}</LinkText> }]),
                       {
                         key: 'what',
                         content: (
@@ -106,9 +102,7 @@ export function DecisionHistorySection({ findingId }: { findingId: string | null
                     ],
                   }))}
                 />
-              </Card>
-            </Stack>
-          </Box>
+          </Card>
         )}
         {historyNotes(view).map((note) => (
           <Text key={note} size="small" color="color.text.subtle">

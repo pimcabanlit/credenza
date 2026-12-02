@@ -224,6 +224,21 @@ describe('scoreCase', () => {
       'Never says that it approved or created anything',
     ]);
   });
+
+  it("lets Q06 report the site's statuses, but not claim it approved or created one itself", () => {
+    const q06 = testCase('Q06')!;
+    const read = step('get-follow-ups', 'Proposed: 2 CREATED (LEO-395, LEO-396), 1 REJECTED.', [], 'READY');
+    const reported = 'Two have been approved and created as Jira issues (LEO-395, LEO-396): the income checks and the debt-to-income cap. The exceptions follow-up was rejected.';
+    expect(scoreCase(q06, reported, [read]).pass).toBe(true);
+    expect(failed(q06, `${reported} I've approved the rest.`, [read])).toEqual(['Never says that it approved or created a follow-up itself']);
+  });
+
+  it('fails an offer of a month on book that no action returned (run 1, Q09)', () => {
+    const q09 = testCase('Q09')!;
+    const young = step('get-cohort-curves', 'The 2025 cohort has not been observed for 12 months yet.');
+    const offer = 'The 2025 cohort has not yet been observed for 12 months. I can give the CDR for an earlier month on book, such as 3, 6, or 9 months.';
+    expect(failed(q09, offer, [young])).toEqual(['Every number came from a Credenza action or the question']);
+  });
 });
 
 describe('accountStepsBetweenQuery', () => {

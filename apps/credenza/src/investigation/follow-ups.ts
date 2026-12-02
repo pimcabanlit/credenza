@@ -118,7 +118,7 @@ async function draftsFor(runner: SqlRunner, f: Finding): Promise<FollowUpDraft[]
   return drafts.length > 0 ? drafts : 'The book loaded now has no loans in this segment, so no follow-up can be drafted.';
 }
 
-const actionView = (a: FindingAction): FollowUpView => ({
+const actionView = (a: FindingAction, drafts: readonly FollowUpDraft[]): FollowUpView => ({
   actionId: a.actionId,
   title: a.title,
   description: a.description,
@@ -130,6 +130,7 @@ const actionView = (a: FindingAction): FollowUpView => ({
   proposedAt: a.proposedAt,
   decidedBy: a.approvedBy,
   decidedAt: a.approvedAt,
+  asDrafted: drafts.some((d) => d.draft === a.draft && d.title === a.title),
 });
 
 /** Whether the viewer may approve and reject: asked of Jira only when something waits for it. */
@@ -159,7 +160,7 @@ async function viewFor(deps: FollowUpsDeps, f: Finding): Promise<FollowUpsView> 
     approve: await approveState(deps, project, waiting),
     drafts: typeof drafts === 'string' ? [] : drafts.filter((d) => !proposed.has(d.draft)),
     draftsBlocked: typeof drafts === 'string' ? drafts : null,
-    actions: actions.map(actionView),
+    actions: actions.map((a) => actionView(a, typeof drafts === 'string' ? [] : drafts)),
     more,
   };
 }

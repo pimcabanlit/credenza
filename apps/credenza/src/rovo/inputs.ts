@@ -30,6 +30,11 @@ export function cohortOf(value: unknown): string | { reason: string } | null {
   return GROUP.test(group) ? group : { reason: 'A cohort is a year, such as 2024, or a quarter, such as 2024Q1.' };
 }
 
+/** The same period a year before: 2023 for 2024, 2023Q1 for 2024Q1. The baseline when a target is given alone. */
+export function yearBefore(cohort: string): string {
+  return `${Number(cohort.slice(0, 4)) - 1}${cohort.slice(4)}`;
+}
+
 /** A list of cohorts, separated by commas or spaces, at most MAX_COHORTS, each once; or why not. */
 export function cohortList(value: unknown): string[] | { reason: string } | null {
   const v = given(value);

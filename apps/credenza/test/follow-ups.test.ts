@@ -423,6 +423,7 @@ describe("the tab's words", () => {
       proposedAt: '2026-12-02 01:18:00',
       decidedBy: 'approver-1',
       decidedAt: '2026-12-02 01:20:00',
+      asDrafted: true,
     };
     expect(actionLines(a, 'Asia/Manila')).toEqual([
       { verb: 'Proposed by', accountId: 'user-1', when: 'Dec 2, 2026, 9:18 AM' },

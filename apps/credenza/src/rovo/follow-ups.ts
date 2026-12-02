@@ -10,7 +10,7 @@
 // manifest gives propose-follow-ups the CREATE verb, so Rovo asks the person before it runs.
 //
 // A proposed follow-up's title can have been edited by a person on the page, so it comes back as quoted
-// text only, never in the summary.
+// text, never in the summary; while it is still word for word as Credenza drafts it, it is in the items too.
 
 import type { DraftKind } from '@credenza/core';
 import { comparisonWords, segmentWords } from '../frontend/findings-text';
@@ -79,9 +79,20 @@ function linksFor(base: LinkBase, findingId: string, view: Ready): ActionLink[] 
   return links;
 }
 
-/** The proposed follow-ups: their status in items, their titles (a person may have edited them) quoted. */
+/**
+ * The proposed follow-ups: their status in items, their titles (a person may have edited them) quoted. A title
+ * still word for word as Credenza drafts it from the book is code's text, so it is in items too, as the drafts are.
+ */
 function proposedParts(view: Ready): { items: unknown[]; quoted: Quoted[]; words: string } {
-  const items = view.actions.map((a) => ({ actionId: a.actionId, kind: a.draft, status: a.status, jiraKey: a.jiraKey, proposedAt: a.proposedAt, decidedAt: a.decidedAt }));
+  const items = view.actions.map((a) => ({
+    actionId: a.actionId,
+    kind: a.draft,
+    status: a.status,
+    jiraKey: a.jiraKey,
+    ...(a.asDrafted ? { draftedTitle: a.title } : {}),
+    proposedAt: a.proposedAt,
+    decidedAt: a.decidedAt,
+  }));
   const quoted = view.actions.map((a) => quote(`Title of the ${a.draft ?? 'follow-up'} follow-up (${a.status}${a.jiraKey ? `, ${a.jiraKey}` : ''})`, a.title));
   const byStatus = (['PROPOSED', 'APPROVED', 'CREATED', 'REJECTED'] as const)
     .map((s) => [s, view.actions.filter((a) => a.status === s)] as const)

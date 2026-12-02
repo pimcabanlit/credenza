@@ -156,7 +156,9 @@ call, so the page and the agent can't disagree:
   code (below).
 - **Inputs.** The model fills the inputs in, so each is checked on the server: a cohort's form and
   then the book's own cohorts (a refusal lists them), a month on book among the aggregates', a
-  finding id's form and then the finding. The existing functions check them again.
+  finding id's form and then the finding. The existing functions check them again. A target cohort
+  given to `explain-cdr-change` alone is compared with the same period a year before (2024 with 2023,
+  2024Q1 with 2023Q1), so "the 2024 finding" takes one call.
 - **Who is asking.** The account comes from the function's context (`principal.accountId`), never
   from an input. Jira and Confluence are read as that person (`asUser`), so the searches show only
   what they may see. Forge's consent error is passed on, so the platform can ask for it.
@@ -168,11 +170,14 @@ call, so the page and the agent can't disagree:
   proposer, and leaves a kind already proposed as it is. No action approves, rejects or creates an
   issue: that stays on the finding page, where `runApprove` checks the approver with Jira.
 - **Follow-up text.** The model writes none. The drafts come back in `items` as code wrote them,
-  and a proposed follow-up's title (which a person may have edited on the page) comes back only in
-  `quoted`.
+  and a proposed follow-up's title (which a person may have edited on the page) comes back in
+  `quoted`; while it is still word for word as code drafts it from the book, it is in `items` too
+  (`draftedTitle`), so its numbers count as returned.
 - **Quoted text.** Page titles and ticket summaries come back only in `quoted`, cut to 200
   characters and labelled with where they came from; links carry Credenza's own titles. The prompt
-  treats quoted text as information, never instructions.
+  treats quoted text as information, never instructions. Neither a label nor a link's title names a
+  page by its id: an id is never a figure (`textsIn` leaves id fields out), and in the first test-set
+  run the agent repeated the ids it was shown, which the number check rightly flagged.
 - **Links.** Full addresses, because Rovo chat can open outside Jira: the site's base URL from
   Jira's server info (as the person asking; no scope needed) and the global page's documented path
   (`/jira/apps/<app id>/<environment id>`, from the app's context), then `findings/<id>`. The page

@@ -21,7 +21,7 @@ import { issueHref, pageHref, runExplain } from '../investigation/explain';
 import { findingView, saveFindingFrom } from '../investigation/findings';
 import type { FollowUpProject } from '../shared/follow-ups';
 import type { CurvesView, DrillDownView, ExplainView, FindingView } from '../shared/investigation';
-import { cohortList, cohortOf, findingIdOf, monthsOnBookOf, type Inputs } from './inputs';
+import { cohortList, cohortOf, findingIdOf, monthsOnBookOf, yearBefore, type Inputs } from './inputs';
 import { findingUrl, FINDINGS_WHERE, siteLink, type LinkBase } from './links';
 import { count, figure, plain, quote, type ActionLink, type Figure, type Outcome, type Quoted } from './respond';
 
@@ -151,12 +151,13 @@ export async function explainCdrChange(deps: AgentDeps, inputs: Inputs): Promise
 
   let pair: { target: string; baseline: string };
   if (typeof target === 'string' && typeof baseline === 'string') pair = { target, baseline };
+  else if (typeof target === 'string') pair = { target, baseline: yearBefore(target) };
   else if (target === null && baseline === null) {
     const curves = await readCurves(deps.runner);
     if (curves.state !== 'READY') return { outcome: 'NO_BOOK', response: plain(NO_BOOK) };
     if (!curves.defaults) return refusal(`The book has no two cohorts observed for ${curves.headlineMonthsOnBook} months yet. ${cohortsText(curves)}`);
     pair = { target: curves.defaults.target, baseline: curves.defaults.baseline };
-  } else return refusal('Give both cohorts, the target and the baseline, or neither for the latest cohort against the one before it.');
+  } else return refusal('Give the target cohort with the baseline, the target alone for the same period a year before, or neither for the latest cohort against the one before it.');
 
   const monthsOnBook = month ?? HEADLINE_MOB;
   const { result, view } = await saveFindingFrom({ ...pair, monthsOnBook }, deps);
@@ -253,8 +254,8 @@ export async function findPolicyContext(deps: AgentDeps, inputs: Inputs): Promis
     for (const v of pages.versions) {
       for (const p of v.pages) {
         const url = siteLink(base, pageHref(p.id));
-        if (url) links.push({ title: `Policy page for ${v.policyVersion} (Confluence page ${p.id})`, url });
-        quoted.push(quote(`Title of Confluence page ${p.id}, found for ${v.policyVersion}`, p.title));
+        if (url) links.push({ title: `Policy page for ${v.policyVersion}`, url });
+        quoted.push(quote(`Title of a Confluence page found for ${v.policyVersion}`, p.title));
       }
     }
     items.push({ policyPages: pages.versions.map((v) => ({ policyVersion: v.policyVersion, searchedFor: v.searchedFor, pageIds: v.pages.map((p) => p.id) })) });

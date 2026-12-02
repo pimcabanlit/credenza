@@ -8,7 +8,7 @@ import { makeInvoke } from '@forge/bridge';
 import type { GlobalPageResolvers } from '../shared/resolvers';
 import type { ExplanationView } from '../shared/explanation';
 import type { FollowUpsResult, FollowUpsView, ProposeFollowUpsRequest } from '../shared/follow-ups';
-import type { ActivityView, DecisionResult, InvestigationState, InvestigationStatus } from '../shared/decisions';
+import type { ActivityView, DecisionHistoryView, DecisionResult, InvestigationState, InvestigationStatus } from '../shared/decisions';
 import type { AnalysisView, CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, RelatedWorkView, SaveFindingResult, Viewer } from '../shared/investigation';
 import type { RemediationView } from '../shared/remediation';
 
@@ -131,6 +131,8 @@ export const useFindings = (): Loaded<FindingsList> => useRead('list', () => inv
 
 /** Every follow-up across investigations, with Jira's side read as the viewer: read each time Remediation opens. */
 export const useRemediation = (): Loaded<RemediationView> => useRead('remediation', () => invoke('getRemediation'), 'Credenza could not read the follow-ups');
+export const useDecisionHistory = (findingId: string | null): Loaded<DecisionHistoryView> =>
+  useRead(`history ${findingId ?? 'all'}`, () => invoke('getDecisionHistory', findingId ? { findingId } : {}), 'Credenza could not read the decision history');
 
 /** One finding as saved, and the book loaded now against it. */
 export const useFinding = (findingId: string): Loaded<FindingPage> =>

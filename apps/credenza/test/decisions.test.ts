@@ -3,7 +3,9 @@
 // proposed, approved, rejected and created, none added by a second click or a rerun, and a failed event
 // never undoing the follow-up's change; a status changed only by someone who can create issues in the
 // follow-up project, with a reason, the event holding what the investigation held; and the activity read
-// back, with follow-ups decided before the log existed read from their own rows.
+// back, with follow-ups decided before the log existed read from their own rows; and Decision history
+// (Phase 6, task 6): the 2024 investigation's whole story in order with who and when, the same as its Activity,
+// for it alone and across investigations, and the agent's get-decision-history, which writes nothing.
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, generatePortfolio, parseEvent, parseFinding, type Statement } from '@credenza/core';
 import type { FollowUpProject, FollowUpsView } from '../src/shared/follow-ups';
@@ -16,6 +18,8 @@ vi.mock('../src/db/forge-sql', () => ({ forgeSql: { read: vi.fn(), write: vi.fn(
 const { runPropose, runApprove, runReject, runCreateIssue, readFollowUps, SCOPES_PENDING } = await import('../src/investigation/follow-ups');
 const { runChangeStatus, runChangeOwner, readActivity, getActivity, changeInvestigationStatus, changeInvestigationOwner } = await import('../src/investigation/decisions');
 const { runExplain } = await import('../src/investigation/explain');
+const { readDecisionHistory, getDecisionHistory } = await import('../src/investigation/history');
+const { getDecisionHistory: agentHistory } = await import('../src/rovo/history');
 const { runSaveFinding } = await import('../src/investigation/findings');
 const { explainCdrChange } = await import('../src/rovo/actions');
 const { addSampleStep } = await import('../src/sample/run');
@@ -394,5 +398,104 @@ describe("an investigation's activity", () => {
     expect(await getActivity({ findingId: 'x' })).toEqual({ outcome: 'NO_SETUP' });
     expect(await changeInvestigationStatus({}, 'manager-1')).toMatchObject({ ok: false, investigation: null, message: 'Credenza is still setting up its tables. Try again once setup is complete.' });
     expect(await changeInvestigationOwner({}, 'manager-1')).toMatchObject({ ok: false, investigation: null });
+  });
+});
+
+describe('Decision history', () => {
+  /** The 2024 investigation's whole story: saved, three follow-ups proposed, two approved and created, one rejected, confirmed. */
+  async function story() {
+    const s = await setup();
+    const [limit, income, exceptions] = await proposeAll(s.deps, s.findingId);
+    await runApprove({ actionId: limit!.actionId, title: limit!.title, description: limit!.description }, 'approver-1', s.deps);
+    await runApprove({ actionId: income!.actionId, title: income!.title, description: income!.description }, 'approver-1', s.deps);
+    await runReject({ actionId: exceptions!.actionId }, 'approver-2', s.deps);
+    expect((await runChangeStatus({ findingId: s.findingId, to: 'CONFIRMED', reason: 'UL-v3 raised the cap for band C web loans.' }, 'manager-1', s.deps)).ok).toBe(true);
+    return { ...s, limit: limit!, income: income!, exceptions: exceptions! };
+  }
+
+  it("reads the 2024 investigation's whole story back in order, with who and when, the same as its Activity", async () => {
+    const { db, deps, findingId, limit, income, exceptions } = await story();
+    const writes = db.writes.length;
+    const activity = await readActivity({ findingId }, deps);
+    if (activity.outcome !== 'READY') throw new Error('expected READY');
+
+    const one = await readDecisionHistory({ findingId }, { runner: deps.runner, log: () => undefined });
+    if (one.outcome !== 'READY') throw new Error('expected READY');
+    const lines = [...one.lines].reverse();
+    expect(lines.map((l) => [l.kind, l.to, l.actorAccountId, l.followUp?.actionId ?? null])).toEqual([
+      ['OPENED', 'OPEN', 'user-1', null],
+      // Proposed together in one second: the log keeps them in a fixed order, the same as Activity's.
+      ['FOLLOW_UP', 'PROPOSED', 'user-1', expect.any(String)],
+      ['FOLLOW_UP', 'PROPOSED', 'user-1', expect.any(String)],
+      ['FOLLOW_UP', 'PROPOSED', 'user-1', expect.any(String)],
+      ['FOLLOW_UP', 'APPROVED', 'approver-1', limit.actionId],
+      ['FOLLOW_UP', 'CREATED', 'approver-1', limit.actionId],
+      ['FOLLOW_UP', 'APPROVED', 'approver-1', income.actionId],
+      ['FOLLOW_UP', 'CREATED', 'approver-1', income.actionId],
+      ['FOLLOW_UP', 'REJECTED', 'approver-2', exceptions.actionId],
+      ['STATUS', 'CONFIRMED', 'manager-1', null],
+    ]);
+    expect(new Set(lines.filter((l) => l.to === 'PROPOSED').map((l) => l.followUp!.actionId))).toEqual(new Set([limit.actionId, income.actionId, exceptions.actionId]));
+    // Each line's time never goes back, and every one is from the log but the opening.
+    expect(lines.every((l, i) => i === 0 || l.at >= lines[i - 1]!.at)).toBe(true);
+    expect(lines.filter((l) => !l.logged).map((l) => l.kind)).toEqual(['OPENED']);
+    expect(lines.find((l) => l.kind === 'STATUS')!.reason).toBe('UL-v3 raised the cap for band C web loans.');
+    expect(lines.filter((l) => l.to === 'CREATED').map((l) => l.followUp!.jiraKey)).toEqual(['RISK-340', 'RISK-341']);
+    // Exactly its Activity, newest first, with the investigation named.
+    expect(lines.map(({ findingId: id, investigation, ...line }) => (expect(id).toBe(findingId), expect(investigation).toBe('Channel: Web, Risk band: C, Income: Not verified'), line))).toEqual(activity.lines);
+    expect(one).toMatchObject({ findingId, cutoff: null, more: false });
+    expect(one.investigations.map((i) => i.findingId)).toEqual([findingId]);
+
+    // Across investigations, the same lines in the same order.
+    const all = await readDecisionHistory({}, { runner: deps.runner, log: () => undefined });
+    if (all.outcome !== 'READY') throw new Error('expected READY');
+    expect(all.findingId).toBeNull();
+    expect(all.lines).toEqual(one.lines);
+    expect(all).toMatchObject({ cutoff: null, more: false });
+    // Reads only.
+    expect(db.writes.length).toBe(writes);
+  });
+
+  it('answers NOT_FOUND for an id it cannot read or that is not there, and nothing before setup is complete', async () => {
+    const { deps } = await story();
+    const d = { runner: deps.runner, log: () => undefined };
+    expect(await readDecisionHistory({ findingId: "x' OR 1=1" }, d)).toEqual({ outcome: 'NOT_FOUND' });
+    expect(await readDecisionHistory({ findingId: '00000000-0000-8000-8000-000000000000' }, d)).toEqual({ outcome: 'NOT_FOUND' });
+    expect((await readDecisionHistory(null, d)).outcome).toBe('READY');
+    expect(await getDecisionHistory({})).toEqual({ outcome: 'NO_SETUP' });
+  });
+
+  it("gives the agent the story in counts, people as you or a person, reasons quoted, a link to the page, and writes nothing", async () => {
+    const { db, deps, findingId } = await story();
+    const writes = db.writes.length;
+    const agentDeps = { runner: deps.runner, log: () => undefined, linkBase: async () => ({ site: 'https://example.atlassian.net', page: '/jira/apps/app/env' }) } as unknown as Parameters<typeof agentHistory>[0];
+
+    const mine = await agentHistory(agentDeps, { findingId }, 'approver-1');
+    expect(mine.outcome).toBe('READY');
+    expect(mine.response.summary).toMatch(/^For Channel: Web, Risk band: C, Income: Not verified: 1 status change, 0 owner changes, 8 follow-up changes, 1 investigation opened, newest first\./);
+    const items = mine.response.items as Array<{ by: string; kind: string; to: string | null }>;
+    expect(items.map((i) => [i.kind, i.to, i.by])).toEqual([
+      ['STATUS', 'CONFIRMED', 'a person'],
+      ['FOLLOW_UP', 'REJECTED', 'a person'],
+      ['FOLLOW_UP', 'CREATED', 'you'],
+      ['FOLLOW_UP', 'APPROVED', 'you'],
+      ['FOLLOW_UP', 'CREATED', 'you'],
+      ['FOLLOW_UP', 'APPROVED', 'you'],
+      ['FOLLOW_UP', 'PROPOSED', 'a person'],
+      ['FOLLOW_UP', 'PROPOSED', 'a person'],
+      ['FOLLOW_UP', 'PROPOSED', 'a person'],
+      ['OPENED', 'OPEN', 'a person'],
+    ]);
+    // No account id reaches the agent; the reason and titles are quoted text only.
+    expect(JSON.stringify(mine.response)).not.toMatch(/approver-1|approver-2|manager-1|user-1/);
+    expect(mine.response.summary).not.toContain('UL-v3 raised');
+    expect(mine.response.quoted.find((q) => q.source.startsWith('Reason written'))!.text).toBe('UL-v3 raised the cap for band C web loans.');
+    expect(mine.response.links).toEqual([{ title: "The investigation's Decision history in Credenza, with each person's name", url: `https://example.atlassian.net/jira/apps/app/env/history/${findingId}` }]);
+
+    const every = await agentHistory(agentDeps, {}, 'someone-else');
+    expect(every.response.summary).toMatch(/^Across 1 investigation: /);
+    expect(every.response.links[0]!.url).toBe('https://example.atlassian.net/jira/apps/app/env/history');
+    expect((await agentHistory(agentDeps, { findingId: 'nope' }, 'x')).outcome).toBe('REFUSED');
+    expect(db.writes.length).toBe(writes);
   });
 });

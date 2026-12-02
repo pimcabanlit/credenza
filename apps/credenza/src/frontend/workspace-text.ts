@@ -127,7 +127,7 @@ export function standingFacts(f: FindingView, timeZone?: string): { opened: stri
   return { opened: whenText(f.createdAt, timeZone), dataTo: periodText(f.asOfPeriod), statusChanged: f.statusChangedAt ? whenText(f.statusChangedAt, timeZone) : null };
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export interface NextStep {
   text: string;

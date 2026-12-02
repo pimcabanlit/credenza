@@ -26,6 +26,10 @@ modules:
           pages:
             - title: Remediation
               route: remediation
+        - header: Govern
+          pages:
+            - title: Decision history
+              route: history
   # Setup and the synthetic book, under Jira settings > Apps. Jira shows it to Jira admins only, and
   # every write its resolver makes checks Administer Jira again (src/atlassian/admin.ts).
   jira:adminPage:
@@ -91,6 +95,7 @@ modules:
         - get-follow-ups
         - propose-follow-ups
         - save-explanation
+        - get-decision-history
   # The GET actions are reads, so Rovo runs them without asking. explain-cdr-change saves the finding it
   # ends on to Credenza's own table, once, as "Start investigation" does; find-policy-context adds the page ids
   # and issue keys it finds to the finding, as Explain does; find-related-work keeps none of the graph's answer
@@ -202,6 +207,17 @@ modules:
           type: string
           required: true
           description: The explanation as written for the user, at most 4,000 characters, with each number exactly as an action returned it.
+    - key: get-decision-history
+      name: Get decision history
+      function: rovo-history
+      actionVerb: GET
+      description: Who decided what and when - each investigation's status and owner changes and its follow-ups proposed, approved, rejected or created - newest first, for one investigation or across all, with each written reason. Changes no decision.
+      inputs:
+        findingId:
+          title: Finding id
+          type: string
+          required: false
+          description: The finding id (a UUID) to read one investigation's history. Leave empty for every investigation. Never make one up.
   function:
     - key: resolver
       handler: index.handler
@@ -226,6 +242,8 @@ modules:
       handler: index.rovoPropose
     - key: rovo-explanation
       handler: index.rovoExplanation
+    - key: rovo-history
+      handler: index.rovoHistory
 resources:
   - key: main
     path: src/frontend/global-page.tsx

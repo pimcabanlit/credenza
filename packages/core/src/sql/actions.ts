@@ -131,6 +131,19 @@ export function actionsForFindingQuery(findingId: string): Statement {
   };
 }
 
+/** The most finding ids one `actionsForFindingsQuery` takes. */
+export const MAX_FINDINGS_FOR_ACTIONS = 100;
+
+/** The follow-ups of these findings (each checked, duplicates dropped): at most each one's cap in all, and one row past it so the caller can tell there are more. */
+export function actionsForFindingsQuery(findingIds: readonly string[]): Statement {
+  const ids = [...new Set(findingIds)];
+  if (ids.length === 0 || ids.length > MAX_FINDINGS_FOR_ACTIONS || !ids.every(isFindingId)) throw new Error('Invalid list of finding ids');
+  return {
+    query: `SELECT ${COLUMNS.join(', ')} FROM finding_action WHERE finding_id IN (${ids.map(() => '?').join(', ')}) ORDER BY finding_id, proposed_at, action_id ${limitClause(ids.length * MAX_ACTIONS)}`,
+    params: ids,
+  };
+}
+
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** The earliest and latest due dates taken: wide enough for a backdated one, narrow enough to catch a typo. */
 export const DUE_DATE_RANGE = { first: '2020-01-01', last: '2100-12-31' } as const;

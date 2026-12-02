@@ -61,6 +61,17 @@ Investigate has four sections, and Act has one:
   approved one is shown as "Not on the issue", and such a date never makes it overdue. Four tiles count those open in
   Jira, overdue, done and waiting for a decision. It reads only, needs no book, and the rules are
   a pure function (`remediationRows` in `src/investigation/remediation.ts`).
+- **Decision history** (Govern, Phase 6, task 6; `history`, and `history/<id>` for one investigation):
+  who decided what, when and why, newest first, from the append-only decision log. For one investigation
+  it is exactly its Activity (`readActivity`), newest first. Across investigations it is each one's
+  activity merged by core's `historyOf`, without reordering any one: the newest 300 events across the
+  log (`recentEventsQuery`, on `idx_event_created`), the newest 100 investigations and those the events
+  belong to, and their follow-ups; when either holds more, nothing older than the cutoff
+  (`historyCutoff`) is shown, and a line says so. Each line: when, the investigation (a link), who and
+  what, the written reason, the evidence on record then as links (Jira keys to Jira, the pages to the
+  investigation's Policies, the agent's explanation to its Explanation) and the result as a lozenge. A
+  picker filters by investigation. It decides nothing, offers no way to edit or delete anything, and needs no
+  book (`src/investigation/history.ts`, `components/DecisionHistory.tsx`, `history-text.ts`).
 
 The cohorts and the month on book are picked once, at the top of Cohort curves and What drives
 it, and carry over between the sections, as does the last drill-down. That header stays put while
@@ -245,6 +256,7 @@ call, so the page and the agent can't disagree:
 | `find-related-work` | GET | `runRelated`, as the Related work section, as the person asking | What Teamwork Graph links to the finding's policy pages, exception tickets and follow-up issues: counts in the summary and figures, the titles, summaries and names only in `quoted` |
 | `get-follow-ups` | GET | `readFollowUps`, as the Follow-ups section | The drafts code wrote and not yet proposed (kind, title, description), those proposed with their status and issue key, and who can approve them |
 | `propose-follow-ups` | CREATE | `runPropose`, as the Follow-ups section's "Propose" | The drafts it saved as PROPOSED, word for word, and that nothing reaches Jira until a person approves one on the finding page |
+| `get-decision-history` | GET | `readDecisionHistory`, as the Decision history section | One investigation's decisions (with a finding id) or every one's, newest first, at most 40: when, the investigation, what changed, from and to, and who as "you" (the person asking) or "a person", with counts in the summary, each written reason and follow-up title as quoted text, and the section's link for names. Decides nothing |
 | `save-explanation` | CREATE | `saveExplanation`, which writes an `agent_step` row with the text | That it saved the explanation on the finding, and the check: every number in it checked, or the ones no action returned |
 
 - **Figures.** Every answer has the same shape: a summary written by code, `figures` (each with

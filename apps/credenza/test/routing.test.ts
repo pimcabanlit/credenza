@@ -25,6 +25,7 @@ describe("the global page's sections", () => {
     expect(globalPage!.sections.map((s) => [s.header, s.pages.map((p) => p.route)])).toEqual([
       ['Investigate', ['overview', 'curves', 'drivers', 'investigations']],
       ['Act', ['remediation']],
+      ['Govern', ['history']],
     ]);
     const pages = globalPage!.sections.flatMap((s) => s.pages);
     expect(pages.map((p) => p.route)).toEqual([...ROUTES]);
@@ -38,6 +39,13 @@ describe("the global page's sections", () => {
     expect(parseRoute('/investigations')).toEqual({ section: 'investigations', findingId: null, part: null });
     expect(parseRoute('/remediation')).toEqual({ section: 'remediation', findingId: null, part: null });
     expect(parseRoute('/remediation/ca9d4ea6-2236-8e43-aea8-25fa2ee87cd1')).toEqual({ section: 'overview', findingId: null, part: null });
+    // Decision history, for every investigation or for one, and nothing deeper.
+    expect(parseRoute('/history')).toEqual({ section: 'history', findingId: null, part: null });
+    expect(parseRoute('/history/ca9d4ea6-2236-8e43-aea8-25fa2ee87cd1')).toEqual({ section: 'history', findingId: 'ca9d4ea6-2236-8e43-aea8-25fa2ee87cd1', part: null });
+    expect(parseRoute('/history/not-an-id')).toEqual({ section: 'overview', findingId: null, part: null });
+    expect(parseRoute('/history/ca9d4ea6-2236-8e43-aea8-25fa2ee87cd1/summary')).toEqual({ section: 'overview', findingId: null, part: null });
+    expect(routePath({ section: 'history', findingId: 'ca9d4ea6-2236-8e43-aea8-25fa2ee87cd1' })).toBe('/history/ca9d4ea6-2236-8e43-aea8-25fa2ee87cd1');
+    expect(routePath('history')).toBe('/history');
     for (const path of ['', undefined, '/drivers/extra', '/nowhere', '/investigations/a/b', '/findings/a/b']) expect(parseRoute(path)).toEqual(OVERVIEW);
   });
 

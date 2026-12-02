@@ -514,3 +514,78 @@ export function activityOf(finding: Finding, actions: readonly FindingAction[], 
     .sort((x, y) => x.sortAt.localeCompare(y.sortAt) || x.order - y.order || (x.actionId ?? '').localeCompare(y.actionId ?? ''))
     .map((e): ActivityEntry => ({ at: e.at, kind: e.kind, actorAccountId: e.actorAccountId, from: e.from, to: e.to, reason: e.reason, evidence: e.evidence, actionId: e.actionId, logged: e.logged }));
 }
+
+/** The most events Decision history reads across every investigation; it says when the log holds more. */
+export const MAX_RECENT_EVENTS = 300;
+
+/** The newest events across every investigation, one row past the cap (on `idx_event_created`). */
+export function recentEventsQuery(): Statement {
+  return { query: `SELECT ${COLUMNS.join(', ')} FROM decision_event ORDER BY created_at DESC, event_id ${limitClause(MAX_RECENT_EVENTS)}`, params: [] };
+}
+
+/** `recentEventsQuery`'s rows: at most the cap, and whether there were more. */
+export function parseRecentEvents(rows: readonly EventRow[]): { events: DecisionEvent[]; more: boolean } {
+  return { events: rows.slice(0, MAX_RECENT_EVENTS).map(parseEvent), more: rows.length > MAX_RECENT_EVENTS };
+}
+
+/** One line of Decision history: an activity line and the investigation it belongs to. */
+export interface HistoryEntry extends ActivityEntry {
+  findingId: string;
+}
+
+/**
+ * Where Decision history stops when it can't read everything: at the oldest event read when the log holds
+ * more, and at the oldest investigation read when there are more investigations. Null when all was read.
+ */
+export function historyCutoff(events: readonly DecisionEvent[], eventsMore: boolean, findings: readonly Pick<Finding, 'createdAt'>[], findingsMore: boolean): string | null {
+  const oldest = (times: string[]) => times.reduce((min, t) => (t < min ? t : min), '9999');
+  const cuts = [
+    ...(eventsMore && events.length > 0 ? [oldest(events.map((e) => e.createdAt))] : []),
+    ...(findingsMore && findings.length > 0 ? [oldest(findings.map((f) => f.createdAt))] : []),
+  ];
+  return cuts.length === 0 ? null : cuts.reduce((max, t) => (t > max ? t : max));
+}
+
+/**
+ * Every investigation's activity merged, newest first. Each investigation's lines are `activityOf`'s, in
+ * the same order as its Activity (reversed), and the investigations' lines are interleaved by time without
+ * reordering any one of them. Before `cutoff` nothing is shown, since what happened then may not all have
+ * been read; at the cutoff itself a line read from a follow-up's row is left out too, since its event may be
+ * among those not read. Pure.
+ */
+export function historyOf(findings: readonly Finding[], actions: readonly FindingAction[], events: readonly DecisionEvent[], cutoff: string | null = null): HistoryEntry[] {
+  // Each line is placed by a time that never goes up down its list (`placed`): a status change stamped a
+  // second before the one it followed, when two calls' clocks differ, is placed with that one, as Activity
+  // keeps it after.
+  type Placed = { line: HistoryEntry; placed: string };
+  const keep = ({ line, placed }: Placed) => cutoff === null || placed > cutoff || (placed === cutoff && (line.logged || line.kind === 'OPENED'));
+  const lists = [...findings]
+    .sort((a, b) => a.findingId.localeCompare(b.findingId))
+    .map((f) => {
+      let placed = '9999';
+      return activityOf(
+        f,
+        actions.filter((a) => a.findingId === f.findingId),
+        events.filter((e) => e.findingId === f.findingId),
+      )
+        .reverse()
+        .map((e): Placed => {
+          placed = e.at < placed ? e.at : placed;
+          return { line: { ...e, findingId: f.findingId }, placed };
+        })
+        .filter(keep);
+    })
+    .filter((l) => l.length > 0);
+  const merged: HistoryEntry[] = [];
+  const next = lists.map(() => 0);
+  for (;;) {
+    let pick = -1;
+    for (let i = 0; i < lists.length; i++) {
+      const head = lists[i]![next[i]!];
+      if (head && (pick < 0 || head.placed > lists[pick]![next[pick]!]!.placed)) pick = i;
+    }
+    if (pick < 0) return merged;
+    merged.push(lists[pick]![next[pick]!]!.line);
+    next[pick] = next[pick]! + 1;
+  }
+}

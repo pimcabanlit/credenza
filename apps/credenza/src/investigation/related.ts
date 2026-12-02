@@ -51,7 +51,7 @@ function add(list: string[], value: string): void {
 
 /** The graph's answer as the view lists it: repeats merged, each item with where it was found from. Pure. */
 export function relatedLists(parsed: ParsedRelated, pageIds: readonly string[], issues: readonly IssueId[]): Pick<Extract<RelatedWorkView, { outcome: 'READY' }>, 'started' | 'pages' | 'issues' | 'people'> {
-  const titleOf = (id: string) => parsed.pages.get(id)?.title ?? `Confluence page ${id}`;
+  const titleOf = (id: string) => parsed.pages.get(id)?.title ?? 'a policy page with no title';
   const pages = new Map<string, RelatedPage>();
   const people = new Map<string, { accountId: string; name: string; byPage: Map<string, Set<'Owner' | 'Contributor'>> }>();
   // The finding's own pages and issues are where the graph is asked from, so they are never listed as related to it.

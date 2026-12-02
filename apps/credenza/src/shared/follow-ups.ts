@@ -78,6 +78,8 @@ export interface FollowUpView {
   /** Who approved or rejected it, and when. */
   decidedBy: string | null;
   decidedAt: string | null;
+  /** Whether its title is still Credenza's draft for its kind, word for word, from the book loaded now. */
+  asDrafted: boolean;
 }
 
 /** Whether the viewer can approve and reject here, and if not, why. */

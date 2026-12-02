@@ -122,12 +122,12 @@ modules:
           title: Target cohort
           type: string
           required: false
-          description: The cohort that defaults faster, a year such as 2024 or a quarter such as 2024Q1. Leave both cohorts empty for the latest cohort against the one before it.
+          description: The cohort that defaults faster, a year such as 2024 or a quarter such as 2024Q1. Given alone, it is compared with the same period a year before (2023 for 2024). Leave both cohorts empty for the latest cohort against the one before it.
         baseline:
           title: Baseline cohort
           type: string
           required: false
-          description: The cohort to compare with, such as 2023. Give it with the target, or leave both empty.
+          description: The cohort to compare with, such as 2023. Give it with the target, leave it empty for the same period a year before the target, or leave both empty.
         monthsOnBook:
           title: Months on book
           type: integer

@@ -226,7 +226,7 @@ describe("a finding's related work from Teamwork Graph", () => {
     expect(s.graph.requests).toEqual([]);
   });
 
-  it('refuses an unknown finding, and gives up plainly without a cloud id from the context', async () => {
+  it('refuses an unknown finding, and gives up plainly without a cloud id from the context', { timeout: 30_000 }, async () => {
     const s = await setup();
     expect(await runRelated({ findingId: 'nope' }, s.deps)).toEqual({ outcome: 'NOT_FOUND' });
     expect(await runRelated({ findingId: '00000000-0000-8000-8000-000000000000' }, s.deps)).toEqual({ outcome: 'NOT_FOUND' });

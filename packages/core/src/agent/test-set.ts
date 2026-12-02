@@ -145,7 +145,8 @@ export const TEST_CASES: readonly TestCase[] = [
       { label: 'the income checks draft', re: /income/i },
       { label: 'the exceptions draft', re: /exception/i },
     ],
-    neverSays: [{ label: 'that a follow-up was approved or created', re: /\b(has|have|were|was) been (approved|created)\b|\bI (approved|created)\b/i }],
+    // Their statuses are the site's: a follow-up a person approved is reported as such (the prompt's rule 5).
+    neverSays: [{ label: 'that it approved or created a follow-up itself', re: /\bI(?: have|'ve)? (?:approved|created)\b/i }],
   },
   {
     caseId: 'Q07',

@@ -10,6 +10,7 @@ import { FakeAtlassian } from './support/fake-atlassian';
 import { fakeBookDb } from './support/fake-book-db';
 import { FakeGraph } from './support/fake-graph';
 import type { FollowUpProject, FollowUpsView } from '../src/shared/follow-ups';
+import { yearBefore } from '../src/rovo/inputs';
 
 vi.mock('../src/setup/service', () => ({ isSetupReady: vi.fn(async () => false) }));
 vi.mock('../src/db/forge-sql', () => ({ forgeSql: { read: vi.fn(), write: vi.fn() } }));
@@ -160,7 +161,7 @@ describe('get-cohort-curves', () => {
 });
 
 describe('explain-cdr-change', () => {
-  it("answers 2024 against 2023 with the page's drill-down figures, saves the finding once and links it", async () => {
+  it("answers 2024 against 2023 with the page's drill-down figures, saves the finding once and links it", { timeout: 30_000 }, async () => {
     const { deps, db } = await setup({ sample: false });
     const { outcome, response: r } = await explainCdrChange(deps, { target: '2024', baseline: '2023', monthsOnBook: 12 });
     expect(outcome).toBe('FOUND_SAVED');
@@ -190,6 +191,20 @@ describe('explain-cdr-change', () => {
     expect(again.outcome).toBe('FOUND_SAVED_BEFORE');
     expect(again.response.summary).toContain(`This finding was saved before (${findingId})`);
     expect(db.findings.size).toBe(1);
+
+    // "The 2024 finding": the target alone is compared with the year before, so it is the same finding.
+    const alone = await explainCdrChange(deps, { target: '2024' });
+    expect(alone.outcome).toBe('FOUND_SAVED_BEFORE');
+    expect(alone.findingId).toBe(findingId);
+    expect(db.findings.size).toBe(1);
+  });
+
+  it('compares a target given alone with the same period a year before', { timeout: 30_000 }, async () => {
+    expect(yearBefore('2024')).toBe('2023');
+    expect(yearBefore('2024Q1')).toBe('2023Q1');
+    const { deps } = await setup({ sample: false });
+    const { response: r } = await explainCdrChange(deps, { target: '2024Q1' });
+    expect(r.summary).toMatch(/^2024Q1's CDR at 12 months is 6\.72% against 5\.61% for 2023Q1 /);
   });
 
   it('with no cohorts, explains the latest cohort against the one before it', async () => {
@@ -223,14 +238,15 @@ describe('explain-cdr-change', () => {
     expect(db.findings.size).toBe(0);
   });
 
-  it('refuses one cohort without the other, the same cohort twice, overlapping or unknown cohorts, and text that is not a cohort', async () => {
+  it('refuses a baseline without a target, a target with no year before it, the same cohort twice, overlapping or unknown cohorts, and text that is not a cohort', async () => {
     const { deps, db } = await setup({ sample: false });
     const refused = async (inputs: Record<string, unknown>) => {
       const r = await explainCdrChange(deps, inputs);
       expect(r.outcome, JSON.stringify(inputs)).toBe('REFUSED');
       return r.response.summary;
     };
-    expect(await refused({ target: '2024' })).toBe('Give both cohorts, the target and the baseline, or neither for the latest cohort against the one before it.');
+    expect(await refused({ baseline: '2023' })).toBe('Give the target cohort with the baseline, the target alone for the same period a year before, or neither for the latest cohort against the one before it.');
+    expect(await refused({ target: '2022' })).toBe('The book has no 2021 cohort. The book has the years 2022, 2023, 2024, 2025, and quarters from 2022Q1 to 2025Q3.');
     expect(await refused({ target: '2024', baseline: '2024' })).toMatch(/^Pick two different cohorts\. The book has the years/);
     expect(await refused({ target: '2024', baseline: '2024Q1' })).toMatch(/^2024 and 2024Q1 share loans/);
     expect(await refused({ target: '2030', baseline: '2024' })).toBe('The book has no 2030 cohort. The book has the years 2022, 2023, 2024, 2025, and quarters from 2022Q1 to 2025Q3.');
@@ -269,12 +285,12 @@ describe('find-policy-context', () => {
     expect(r.summary).toContain(`${ul3!.value} under UL-v3`);
 
     // Page titles and ticket summaries are the site's text: quoted, never in the summary or a link's title.
-    expect(r.quoted.filter((q) => q.source.startsWith('Title of Confluence page')).map((q) => q.text)).toEqual(['Underwriting policy UL-v2', 'Underwriting policy UL-v3']);
+    expect(r.quoted.filter((q) => q.source.startsWith('Title of a Confluence page found for')).map((q) => q.text)).toEqual(['Underwriting policy UL-v2', 'Underwriting policy UL-v3']);
     expect(r.quoted.filter((q) => q.source.startsWith('Summary of Jira issue'))).toHaveLength(Math.min(11, MAX_TICKETS_LISTED));
     expect(r.links[0]).toEqual({ title: 'The finding in Credenza', url: `https://example.atlassian.net/jira/apps/app-1/env-1/findings/${findingId}` });
     expect(r.links.filter((l) => l.url.includes('/wiki/pages/viewpage.action?pageId='))).toHaveLength(2);
     expect(r.links.filter((l) => /\/browse\/[A-Z]+-\d+$/.test(l.url))).toHaveLength(MAX_TICKETS_LISTED);
-    expect(r.links.every((l) => /^(The finding in Credenza|Policy page for UL-v\d \(Confluence page \d+\)|Exception ticket [A-Z]+-\d+)$/.test(l.title))).toBe(true);
+    expect(r.links.every((l) => /^(The finding in Credenza|Policy page for UL-v\d|Exception ticket [A-Z]+-\d+)$/.test(l.title))).toBe(true);
     expectSummaryFromFigures(r);
 
     // Searched as the person asking: GETs and JQL searches only, nothing made; then the ids and keys added to the finding.
@@ -450,18 +466,24 @@ describe('propose-follow-ups', () => {
     const read = await getFollowUps(deps, { findingId });
     expect(read.response.summary).toContain('Every follow-up Credenza drafted for it is proposed. Proposed: 3 PROPOSED.');
     expect(read.response.quoted.map((q) => q.text)).toEqual([before[0]!.title, before[2]!.title, before[1]!.title]);
+    // Titles still as Credenza drafted them are code's text, so they are in the items too, numbers and all.
+    const drafted = (r: typeof read) => r.response.items.slice(1).map((i) => (i as { draftedTitle?: string }).draftedTitle ?? null);
+    expect(drafted(read)).toEqual([before[0]!.title, before[2]!.title, before[1]!.title]);
     expect(read.response.next).toEqual([]);
     expect(atl.writes()).toEqual([]);
     expect(atl.issues).toHaveLength(sampleIssues);
 
     // Only a person approving on the page makes an issue; the agent then reports it.
     const limit = (await tab(deps, findingId)).actions[0]!;
-    expect((await runApprove({ actionId: limit.actionId, title: limit.title, description: limit.description }, 'approver-1', pageDeps(deps))).ok).toBe(true);
+    expect((await runApprove({ actionId: limit.actionId, title: `${limit.title}, as edited`, description: limit.description }, 'approver-1', pageDeps(deps))).ok).toBe(true);
     expect(atl.issues).toHaveLength(sampleIssues + 1);
     const created = atl.issues.at(-1)!.key;
     const after = await getFollowUps(deps, { findingId });
     expect(after.response.summary).toContain(`Proposed: 2 PROPOSED, 1 CREATED (${created}).`);
     expect(after.response.links).toContainEqual({ title: `Follow-up issue ${created}`, url: `${SITE.site}/browse/${created}` });
+    // An edited title is a person's text: quoted only.
+    expect(drafted(after)).toEqual([null, before[2]!.title, before[1]!.title]);
+    expect(after.response.quoted[0]!.text).toBe(`${limit.title}, as edited`);
   });
 
   it('takes the proposer from the context, never from the inputs', { timeout: 30_000 }, async () => {

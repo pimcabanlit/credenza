@@ -41,9 +41,9 @@ export async function findRelatedWork(deps: AgentDeps, inputs: Inputs): Promise<
   }
   for (const p of view.pages.slice(0, MAX_RELATED_LISTED)) {
     const url = siteLink(base, p.href);
-    if (url) links.push({ title: `Confluence page ${p.id}`, url });
+    if (url) links.push({ title: 'A Confluence page linked from the policy pages', url });
     // The policy pages it is linked from are named by their titles, which are site text: only counted here.
-    quoted.push(quote(`Title of Confluence page ${p.id}, linked from ${plural(p.from.length, 'policy page', 'policy pages')}`, p.title));
+    quoted.push(quote(`Title of a Confluence page linked from ${plural(p.from.length, 'policy page', 'policy pages')}`, p.title));
   }
   for (const person of view.people.slice(0, MAX_RELATED_LISTED)) {
     // The roles name the policy pages by title, so they stay in the quoted text with the name.

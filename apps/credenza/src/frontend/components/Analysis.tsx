@@ -5,7 +5,7 @@
 // potential drivers until a risk manager confirms the investigation.
 
 import React from 'react';
-import { SectionMessage, Spinner, Stack, Text } from '@forge/react';
+import { Box, SectionMessage, Spinner, Stack, Text, xcss } from '@forge/react';
 import { drillAnswer, headlineTiles } from '../investigation-text';
 import type { Loaded } from '../useInvestigation';
 import { analysisNote, segmentLevel } from '../workspace-text';
@@ -18,6 +18,9 @@ type Curves = Extract<CurvesView, { state: 'READY' }>;
 
 /** The chart's height here: Analysis scrolls, so the chart needn't shrink to fit. */
 const CHART_SPACE = 372;
+
+const sideways = xcss({ overflowX: 'auto' });
+const tableWidth = xcss({ minWidth: '760px' });
 
 export function AnalysisSection({ finding: f, analysis }: { finding: FindingView; analysis: Loaded<AnalysisView> }) {
   if (analysis.error) return <Card>
@@ -67,7 +70,12 @@ export function AnalysisSection({ finding: f, analysis }: { finding: FindingView
               hint="Each step keeps the segment that explains the most of the change left, if it passes the thresholds on each column."
             />
             <DrillPath result={drill} />
-            <DrillTable result={drill} />
+            {/* Beside the menu the steps have less width than their columns need: the table scrolls sideways in its card. */}
+            <Box xcss={sideways}>
+              <Box xcss={tableWidth}>
+                <DrillTable result={drill} />
+              </Box>
+            </Box>
           </Stack>
         </Card>
       ) : drill.outcome === 'NO_BOOK' ? null : (

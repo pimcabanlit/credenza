@@ -6,7 +6,7 @@
 // relied on (the four evidence levels) and links to its source.
 
 import React, { useState } from 'react';
-import { Box, Button, DynamicTable, Heading, Inline, Lozenge, SectionMessage, Spinner, Stack, Text, User, xcss } from '@forge/react';
+import { Box, Button, DynamicTable, Heading, Inline, Lozenge, SectionMessage, Spinner, Stack, Text, Tooltip, User, xcss } from '@forge/react';
 import { segmentWords } from '../findings-text';
 import { useNavigation } from '../router';
 import type { Part } from '../routing';
@@ -108,6 +108,12 @@ function InvestigationsList() {
   );
 }
 
+const titleBox = xcss({ flexGrow: 1, minWidth: '0' });
+const titleText = xcss({ minWidth: '0' });
+// xcss has no flex-shrink, so what must not be squeezed gets the width of its longest words.
+const statusWidth = xcss({ minWidth: '84px' });
+const buttonWidth = xcss({ minWidth: '92px' });
+
 function InvestigationPage({ findingId, part }: { findingId: string; part: Part }) {
   const { navigate } = useNavigation();
   const { value, error } = useFinding(findingId);
@@ -180,15 +186,28 @@ function Workspace({ finding: f, book, part, parent }: WorkspaceProps) {
     sections: g.parts.map((p) => ({ key: p.part, label: p.label, icon: p.icon as NavIcon, count: counts[p.part], content: content[p.part] })),
   }));
 
+  // One line, so the header keeps the height the section under it is sized for: a long name is cut short,
+  // with the whole of it on hover, and the status and the button keep their width.
+  const title = segmentWords(f.segment);
   const header = (
     <Inline space="space.200" spread="space-between" alignBlock="center">
-      <Inline space="space.150" alignBlock="center">
-        <Heading as="h1" size="medium">
-          {segmentWords(f.segment)}
-        </Heading>
-        <Lozenge appearance={STATUS[f.status].appearance}>{STATUS[f.status].text}</Lozenge>
-      </Inline>
-      <Button onClick={askRovo}>Ask Rovo</Button>
+      <Box xcss={titleBox}>
+        <Inline space="space.150" alignBlock="center">
+          <Box xcss={titleText}>
+            <Tooltip content={title}>
+              <Text as="strong" size="large" weight="bold" maxLines={1}>
+                {title}
+              </Text>
+            </Tooltip>
+          </Box>
+          <Box xcss={statusWidth}>
+            <Lozenge appearance={STATUS[f.status].appearance}>{STATUS[f.status].text}</Lozenge>
+          </Box>
+        </Inline>
+      </Box>
+      <Box xcss={buttonWidth}>
+        <Button onClick={askRovo}>Ask Rovo</Button>
+      </Box>
     </Inline>
   );
   // Shown at the top of the open section, inside what scrolls, so the header keeps its height.

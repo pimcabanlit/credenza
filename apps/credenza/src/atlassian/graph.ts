@@ -132,6 +132,8 @@ export interface ParsedRelated {
   failed: number;
   /** The graph's error classifications, for the log only. */
   errorTypes: string[];
+  /** The first few errors with the query each is about and the graph's own words, for the log only. */
+  errorNotes: string[];
 }
 
 /** The nodes of one connection, or null when the field has no answer. */
@@ -173,7 +175,7 @@ function many<T>(value: unknown, as: (n: Record<string, unknown>) => T | null): 
 /** Reads the graph's answer to `relatedWorkQuery` for the same pages and issues. Pure. */
 export function parseRelated(answer: GraphResult | null, pageIds: readonly string[], issues: readonly StartIssue[]): ParsedRelated {
   const data = answer?.data && typeof answer.data === 'object' ? answer.data : {};
-  const out: ParsedRelated = { pages: new Map(), issues: new Map(), asked: 0, failed: 0, errorTypes: [] };
+  const out: ParsedRelated = { pages: new Map(), issues: new Map(), asked: 0, failed: 0, errorTypes: [], errorNotes: [] };
   const take = <T>(value: unknown, as: (n: Record<string, unknown>) => T | null): T[] => {
     out.asked += 1;
     const list = many(value, as);
@@ -203,6 +205,10 @@ export function parseRelated(answer: GraphResult | null, pageIds: readonly strin
     const ext = e.extensions && typeof e.extensions === 'object' ? (e.extensions as Record<string, unknown>) : {};
     const type = [ext.errorType, ext.classification, ext.code].find((v) => typeof v === 'string');
     out.errorTypes.push(typeof type === 'string' ? type.slice(0, 60) : 'UNKNOWN');
+    if (out.errorNotes.length < 3) {
+      const at = Array.isArray(e.path) ? e.path.slice(0, 4).map(String).join('.') : 'the request';
+      out.errorNotes.push(`${at}: ${clean(e.message, 200) ?? 'no message'}`);
+    }
   }
   return out;
 }

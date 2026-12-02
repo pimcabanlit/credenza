@@ -3,7 +3,7 @@
 // against what exists (the book's cohorts, the aggregates' months, a saved finding) by the action.
 // An empty string counts as left out, because Rovo sends one for an optional input it didn't fill.
 
-import { AGGREGATE_MOBS, DRAFT_KINDS, isDraftKind, isFindingId, type DraftKind } from '@credenza/core';
+import { AGGREGATE_MOBS, checkExplanationText, DRAFT_KINDS, isDraftKind, isFindingId, type DraftKind } from '@credenza/core';
 
 export type Inputs = Record<string, unknown>;
 
@@ -82,4 +82,10 @@ export function draftKindsOf(value: unknown): DraftKind[] | { reason: string } |
     if (!out.includes(kind)) out.push(kind);
   }
   return out.length > 0 ? out : null;
+}
+
+/** The agent's explanation, tidied by core's rules (quotes round the whole text taken off, at most 4,000 characters). */
+export function explanationOf(value: unknown): string | { reason: string } {
+  const tidy = checkExplanationText(value);
+  return typeof tidy === 'string' ? tidy : { reason: `${tidy.error} save-explanation takes the explanation as written for the person, with each number as an action returned it.` };
 }

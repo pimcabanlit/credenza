@@ -5,7 +5,8 @@
 // ON DUPLICATE KEY UPDATE does), its reads, a segment's loan count, its policy mix and exception
 // numbers, and the update of its links; finding_action's insert (the first row kept), its reads and
 // its conditional status updates (a row changes only from the status the statement names); and the
-// exceptions under a policy version, for the sample tickets. Core's integration tests hold
+// exceptions under a policy version, for the sample tickets; and agent_step's insert, a finding's newest
+// explanation and the steps it may draw on. Core's integration tests hold
 // the real queries on TiDB to the same in-memory figures, so this tests the app's side without a
 // database. `reload` swaps the book under it, as loading it again does. Anything else throws.
 
@@ -42,6 +43,8 @@ export interface FakeBookDb {
   findings: Map<string, FindingRow>;
   /** finding_action's rows, by id. */
   actions: Map<string, ActionRow>;
+  /** agent_step's rows, in the order written. */
+  steps: AgentStepRow[];
   /** Loads another book (or the same one) after the findings were saved: a new run, finished at `finishedAt`. */
   reload: (book: { config: GeneratorConfig; loans: readonly LoanSummary[] }, finishedAt: string, status?: string) => void;
 }
@@ -181,6 +184,8 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
       }));
 
   const actions = new Map<string, ActionRow>();
+  const steps: AgentStepRow[] = [];
+  const agentSteps = agentStepStatements(steps);
   function insertAction(s: Statement): number {
     const [action_id, finding_id, title, description, draft, proposed_by, proposed_at] = s.params as string[];
     if (actions.has(action_id!)) return 1;
@@ -218,6 +223,7 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
     writes,
     findings,
     actions,
+    steps,
     reload: (book, finishedAt, nextStatus = 'DONE') => {
       config = book.config;
       loans = book.loans;
@@ -227,6 +233,8 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
     runner: {
       write: async (s: Statement) => {
         writes.push(s);
+        const step = agentSteps.write(s);
+        if (step !== null) return step;
         if (/^INSERT INTO risk_finding /.test(s.query)) return insertFinding(s);
         if (/^UPDATE risk_finding SET confluence_page_ids = \?, jira_issue_keys = \? WHERE finding_id = \?$/.test(s.query)) {
           const row = findings.get(s.params[2] as string);
@@ -258,6 +266,8 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
       },
       read: async <T>(s: Statement) => {
         reads.push(s);
+        const stepRows = agentSteps.read(s);
+        if (stepRows !== null) return stepRows as T[];
         if (/FROM seed_run/.test(s.query)) return [run] as T[];
         if (/FROM seed_chunk/.test(s.query)) return [] as T[];
         if (/FROM loan_origination\s+WHERE policy_version = \? AND exception_ref IS NOT NULL/.test(s.query)) return exceptions(s.params[0] as string) as T[];
@@ -281,6 +291,50 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
         }
         throw new Error(`Unexpected read: ${s.query}`);
       },
+    },
+  };
+}
+
+/** An agent_step row as stored, every column. */
+export interface AgentStepRow {
+  step_id: string;
+  account_id: string;
+  action_key: string;
+  finding_id: string | null;
+  outcome: string;
+  figures_json: string;
+  numbers_json: string;
+  explanation: string | null;
+  created_at: string;
+}
+
+const STEPS_CAP = 101;
+const stepOrder = (a: AgentStepRow, b: AgentStepRow) => (a.created_at === b.created_at ? (a.step_id < b.step_id ? -1 : 1) : a.created_at > b.created_at ? -1 : 1);
+
+/** agent_step's statements: the insert (a step id used twice is refused, as the primary key does) and the two reads. */
+export function agentStepStatements(steps: AgentStepRow[]) {
+  return {
+    write(s: Statement): number | null {
+      if (!/^INSERT INTO agent_step /.test(s.query)) return null;
+      const [step_id, account_id, action_key, finding_id, outcome, figures_json, numbers_json, explanation, created_at] = s.params as (string | null)[];
+      if (steps.some((r) => r.step_id === step_id)) throw new Error(`Duplicate entry '${step_id}' for key 'agent_step.PRIMARY'`);
+      steps.push({ step_id: step_id!, account_id: account_id!, action_key: action_key!, finding_id: finding_id ?? null, outcome: outcome!, figures_json: figures_json!, numbers_json: numbers_json!, explanation: explanation ?? null, created_at: created_at! });
+      return 1;
+    },
+    read(s: Statement): AgentStepRow[] | null {
+      if (/FROM agent_step\nWHERE finding_id = \? AND action_key = \? AND explanation IS NOT NULL\nORDER BY created_at DESC, step_id LIMIT 2$/.test(s.query)) {
+        const [findingId, key] = s.params;
+        return steps.filter((r) => r.finding_id === findingId && r.action_key === key && r.explanation !== null).sort(stepOrder).slice(0, 2).map((r) => ({ ...r }));
+      }
+      if (/^SELECT .* FROM agent_step WHERE finding_id = \? AND action_key <> \?\nUNION ALL\nSELECT .* FROM agent_step WHERE account_id = \? AND created_at >= \? AND created_at <= \? AND finding_id IS NULL AND action_key = \?\nORDER BY created_at DESC, step_id LIMIT 101$/.test(s.query)) {
+        const [findingId, save, account, from, to, curves] = s.params as string[];
+        return steps
+          .filter((r) => (r.finding_id === findingId && r.action_key !== save) || (r.account_id === account && r.created_at >= from! && r.created_at <= to! && r.finding_id === null && r.action_key === curves))
+          .sort(stepOrder)
+          .slice(0, STEPS_CAP)
+          .map((r) => ({ ...r }));
+      }
+      return null;
     },
   };
 }

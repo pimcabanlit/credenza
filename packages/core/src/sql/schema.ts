@@ -184,6 +184,24 @@ export const MIGRATIONS: readonly Migration[] = [
   ADD COLUMN IF NOT EXISTS proposed_at DATETIME NULL,
   ADD COLUMN IF NOT EXISTS create_started_at DATETIME NULL`,
   },
+  {
+    // Phase 4, task 3: one row per call of a Credenza agent action, with the figures and numbers it
+    // returned, so the finding page can check the agent's saved explanation against them.
+    name: 'v011_create_agent_step',
+    sql: `CREATE TABLE IF NOT EXISTS agent_step (
+  step_id VARCHAR(36) NOT NULL PRIMARY KEY,
+  account_id VARCHAR(128) NOT NULL,
+  action_key VARCHAR(32) NOT NULL,
+  finding_id VARCHAR(36) NULL,
+  outcome VARCHAR(32) NOT NULL,
+  figures_json MEDIUMTEXT NOT NULL,
+  numbers_json MEDIUMTEXT NOT NULL,
+  explanation TEXT NULL,
+  created_at DATETIME NOT NULL,
+  KEY idx_step_finding (finding_id, created_at),
+  KEY idx_step_account (account_id, created_at)
+)`,
+  },
 ];
 
 /** Tables a reseed empties: the book and everything built from it. Findings and actions are kept. */
@@ -195,5 +213,5 @@ export const DATA_TABLES = [
   'roll_rate_agg',
 ] as const;
 
-/** Every table the migrations create. The seed run log is kept across reseeds, like the findings. */
-export const TABLES = [...DATA_TABLES, 'risk_finding', 'finding_action', 'seed_run', 'seed_chunk'] as const;
+/** Every table the migrations create. The seed run log and the agent's steps are kept across reseeds, like the findings. */
+export const TABLES = [...DATA_TABLES, 'risk_finding', 'finding_action', 'seed_run', 'seed_chunk', 'agent_step'] as const;

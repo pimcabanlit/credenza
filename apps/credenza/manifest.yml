@@ -85,10 +85,13 @@ modules:
         - find-policy-context
         - get-follow-ups
         - propose-follow-ups
+        - save-explanation
   # The GET actions are reads, so Rovo runs them without asking. explain-cdr-change saves the finding it
   # ends on to Credenza's own table, once, as "Save as finding" does; find-policy-context adds the page ids
   # and issue keys it finds to the finding, as Explain does. propose-follow-ups is CREATE, so Rovo shows a
   # "Please review" card first; it saves PROPOSED follow-ups only, and a person approves each on the page.
+  # save-explanation is CREATE too: it stores the agent's explanation on the finding, where the page checks
+  # every number in it against what these actions returned (each call is recorded as an agent_step row).
   action:
     - key: get-cohort-curves
       name: Get cohort curves
@@ -165,6 +168,22 @@ modules:
           type: string
           required: false
           description: The kinds to propose, separated by commas, as get-follow-ups lists them, such as "POLICY_LIMIT, EXCEPTIONS". Leave empty for every draft not yet proposed.
+    - key: save-explanation
+      name: Save explanation
+      function: rovo-explanation
+      actionVerb: CREATE
+      description: Saves the agent's explanation of a finding on its page, where Credenza checks every number in it against what its actions returned and marks any that don't match. Answers with that check.
+      inputs:
+        findingId:
+          title: Finding id
+          type: string
+          required: true
+          description: The finding id (a UUID) from explain-cdr-change. Never make one up.
+        explanation:
+          title: Explanation
+          type: string
+          required: true
+          description: The explanation as written for the user, at most 4,000 characters, with each number exactly as an action returned it.
   function:
     - key: resolver
       handler: index.handler
@@ -185,6 +204,8 @@ modules:
       handler: index.rovoFollowUps
     - key: rovo-propose
       handler: index.rovoPropose
+    - key: rovo-explanation
+      handler: index.rovoExplanation
 resources:
   - key: main
     path: src/frontend/global-page.tsx

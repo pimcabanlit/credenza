@@ -112,12 +112,14 @@ npm run lint        # ESLint for every workspace: core's purity rules (no clock,
 npm run typecheck   # tsc, strict, for every workspace
 npm test            # Vitest for every workspace: core's schema (held to data-model.md's "Stored tables"), stored rows,
                     #   seed chunks and log, the page's reads, findings' statements, the sample pages and tickets' content and read,
-                    #   follow-up drafts and their statements, metrics, events, generator, drill-down and planted-story checks; the app's
+                    #   follow-up drafts and their statements, the number check and the agent's steps' statements, metrics, events,
+                    #   generator, drill-down and planted-story checks; the app's
                     #   resolvers, setup rules, migration job, install trigger, admin check, the book's load, the cohort curves, the drill-down,
                     #   saving and reading a finding, explaining it (the loans by policy, its pages and tickets), the sample content
                     #   on a fake Jira and Confluence, the follow-up project, a finding's follow-ups proposed, approved and
                     #   created, the agent's actions (inputs, figures, the finding saved once, its policies and tickets, links,
-                    #   the account from the context, its follow-ups read and proposed with nothing created in Jira), the sidebar's
+                    #   the account from the context, its follow-ups read and proposed with nothing created in Jira, each call recorded
+                    #   as a step, its explanation saved and checked on the finding's Explanation tab), the sidebar's
                     #   routes and manifest (the agent and its actions within forge lint's limits)
 npm run check       # lint, typecheck and test
 npm run summary     # generate the book and print the investigation for 2024 vs 2023
@@ -125,8 +127,9 @@ CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integratio
                     #   twice, the full book's drill-down and metrics from the database, the book loaded chunk by
                     #   chunk as the seed job will, the page's reads on two seeds, a finding saved twice and read back with
                     #   its links, the segment's exception numbers, the newest policy's exceptions for the sample tickets,
-                    #   and follow-ups: v010 run again, a draft proposed twice, two approvals and two creates at once,
-                    #   one winner each),
+                    #   follow-ups: v010 run again, a draft proposed twice, two approvals and two creates at once,
+                    #   one winner each, and the agent's steps: v011 run again, the newest explanation and the steps it
+                    #   is checked against),
                     #   on a local TiDB:
                     #   docker run -d --name tidb -p 4000:4000 pingcap/tidb:v8.5.0
 
@@ -165,6 +168,10 @@ container. It uses no secrets and never deploys.
   `src/sql/actions.ts` (`finding_action`: `actionKey`, `checkFollowUpText`, the insert that keeps a draft proposed before,
   the reads, the three conditional status changes, each changing no row unless the status is the one before it, and
   `claimCreateStatement`, one search-and-create at a time),
+  `src/agent/numbers.ts` (the number check, after Qorren's: `numbersIn`, what counts as a figure and what is a name,
+  `canonical`, and `checkNumbers`, each figure matched exactly or as a rounding to fewer decimals), `src/sql/agent.ts`
+  (`agent_step`: `stepNumbers`, every number in an action's answer; the insert; `checkExplanationText`; the newest
+  explanation and the steps it may draw on, two selects on the two indexes; and `checkExplanation`),
   `src/rng.ts` (the seeded random
   generator; the only randomness allowed), `scripts/portfolio-summary.ts`, `test/` (unit tests;
   `schema.test.ts` reads `docs/data-model.md` and fails if its tables differ from the migrations),
@@ -237,27 +244,35 @@ container. It uses no secrets and never deploys.
   `src/investigation/findings.ts` (`saveFinding`: the picks checked and the drill-down run again on the server,
   the segment it ends on stored with the engine's figures, its id the SHA-256 of `findingKey` as a version 8 UUID,
   saved once; `listFindings`; `getFinding`: the finding as saved, and the book loaded now against it), shown by
-  `components/Findings.tsx` (the list, and a finding's page in four tabs: Finding, with its tiles, path, when saved,
-  and the book loaded now; Policies and Exception tickets from `components/Explain.tsx`; Follow-ups from `components/FollowUps.tsx`)
+  `components/Findings.tsx` (the list, and a finding's page in five tabs: Finding, with its tiles, path, when saved,
+  and the book loaded now; Policies and Exception tickets from `components/Explain.tsx`; Explanation from
+  `components/Explanation.tsx`, with its words in `explanation-text.ts`; Follow-ups from `components/FollowUps.tsx`)
   with the words in `findings-text.ts` and `explain-text.ts` and the reads in `useInvestigation.ts`.
   `src/investigation/explain.ts` (`explainFinding`: the loans by policy from SQL, the policy pages from Confluence and
   the exception tickets from Jira, both searched as the viewer, each part saying why when it can't run, and the ids
   and keys found added to the finding).
   The Credenza agent in Rovo (Phase 4; docs/architecture.md, "The agent"): `src/rovo/handlers.ts` (the entry points
   `src/index.ts` exports for the manifest's `action` modules: the account from the function's context, setup ready, one
-  log line a call, a failure in one sentence, a consent error passed on), `actions.ts` (`get-cohort-curves` from
+  log line a call, a failure in one sentence, a consent error passed on, and each call recorded as an `agent_step` row,
+  `recordStep`), `actions.ts` (`get-cohort-curves` from
   `readCurves`, `explain-cdr-change` from `saveFindingFrom` in `findings.ts`, `find-policy-context` from `runExplain`),
   `follow-ups.ts` (`get-follow-ups` from `readFollowUps`, and `propose-follow-ups`, the one `CREATE`: kinds only, code's drafts
-  saved as PROPOSED through `runPropose`, the proposer from the context), `inputs.ts` (each input's form), `links.ts` (full links: the site's base URL from Jira's server info and the global
+  saved as PROPOSED through `runPropose`, the proposer from the context), `explanation.ts` (`save-explanation`, `CREATE`: the
+  agent's text saved as a new `agent_step` row and the check's verdict; the tab's read, checked each time it opens, is
+  `src/investigation/explanation.ts`, behind the `getExplanation` resolver, with its contract in `src/shared/explanation.ts`),
+  `inputs.ts` (each input's form), `links.ts` (full links: the site's base URL from Jira's server info and the global
   page's path), `respond.ts` (the one answer shape: summary, figures as the page writes them, items, links, quoted text,
   next) and `prompt/credenza-analyst.txt` (the agent's prompt, the manifest's `agent-prompt` resource).
   `test/` holds its tests, `test/manifest.test.ts` among them (every handler exported, every resource
   there, the admin page's key, the consumer's queue, the scopes, and the agent: its actions, forge lint's limits, all
-  `GET` but `propose-follow-ups`, and a prompt that names exactly its actions), `test/rovo.test.ts` (the agent's actions on the fake book
+  `GET` but `propose-follow-ups` and `save-explanation`, and a prompt that names exactly its actions), `test/rovo.test.ts` (the agent's actions on the fake book
   and site: 2024 against 2023 with the page's figures, the finding saved once and linked, its policies, pages and tickets,
   every decimal in a summary among the figures, each refusal, the account from the context only, the links, and task 2's
   done-when: the drafts proposed from the agent, word for word, shown PROPOSED on the finding's Follow-ups tab, nothing
-  created in Jira until a person approves there), `test/investigation.test.ts` (the curves
+  created in Jira until a person approves there; and task 3's: an explanation with only returned numbers shows "Every number
+  checked", one with a planted number has it marked, checked against the finding's steps and the saver's own curves only,
+  each call recorded, a failed record leaving the answer as it was), `test/explanation.test.ts` (the Explanation tab's
+  words), `test/investigation.test.ts` (the curves
   on a stub runner and the page's pure helpers), `test/routing.test.ts` (the routes against the manifest's
   sidebar, and the pinned height), `test/drilldown.test.ts` (every outcome and refusal on
   `test/support/fake-book-db.ts`, which answers the reads and a finding's writes for a generated book in memory,

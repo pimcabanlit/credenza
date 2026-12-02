@@ -35,8 +35,10 @@ export interface AgentDeps {
   /** The follow-up project a Jira admin saved, and whether the person asking is a Jira admin (src/rovo/follow-ups.ts). */
   followUpProject: () => Promise<FollowUpProject | null>;
   isAdmin: () => Promise<boolean>;
-  /** The current time, for a finding's created_at and a follow-up's proposed_at. */
+  /** The current time, for a finding's created_at, a follow-up's proposed_at and a step's created_at. */
   clock: () => Date;
+  /** A new random id, for a step (`agent_step.step_id`). */
+  newId: () => string;
   /** Milliseconds, for log lines' timings. */
   now: () => number;
   log: (line: string) => void;
@@ -182,6 +184,7 @@ export async function explainCdrChange(deps: AgentDeps, inputs: Inputs): Promise
   }));
   return {
     outcome: result.alreadySaved ? 'FOUND_SAVED_BEFORE' : 'FOUND_SAVED',
+    findingId: result.findingId,
     response: { summary, figures, items: [{ findingId: result.findingId, segment: path }, ...items], links, quoted: [], next: [`find-policy-context with findingId ${result.findingId}, for the policies and exception tickets behind it`] },
   };
 }
@@ -208,9 +211,9 @@ export async function findPolicyContext(deps: AgentDeps, inputs: Inputs): Promis
     case 'NOT_FOUND':
       return refusal('There is no finding with that id on this site. explain-cdr-change saves one and returns its id.');
     case 'NO_BOOK':
-      return { outcome: 'NO_BOOK', response: plain(`${NO_BOOK} The finding is saved, but its loans can't be read until the book is loaded.`) };
+      return { outcome: 'NO_BOOK', findingId, response: plain(`${NO_BOOK} The finding is saved, but its loans can't be read until the book is loaded.`) };
     case 'NOT_EXPLAINED':
-      return { outcome: 'NOT_EXPLAINED', response: plain("This finding has no month on book, so its loans can't be told apart.") };
+      return { outcome: 'NOT_EXPLAINED', findingId, response: plain("This finding has no month on book, so its loans can't be told apart.") };
     case 'READY':
       break;
   }
@@ -271,7 +274,7 @@ export async function findPolicyContext(deps: AgentDeps, inputs: Inputs): Promis
   }
 
   const summary = `The finding: ${segment}, ${comparisonWords(f)}. Loans in the segment by policy version: ${sentences.join(' ')}${findingLink ? '' : ` Find the finding in ${FINDINGS_WHERE}.`}`;
-  return { outcome: 'READY', response: { summary, figures, items, links, quoted, next: [] } };
+  return { outcome: 'READY', findingId, response: { summary, figures, items, links, quoted, next: [] } };
 }
 
 /** Why a search shows nothing, in one sentence. */

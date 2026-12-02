@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { makeInvoke } from '@forge/bridge';
 import type { GlobalPageResolvers } from '../shared/resolvers';
+import type { ExplanationView } from '../shared/explanation';
 import type { FollowUpsResult, FollowUpsView, ProposeFollowUpsRequest } from '../shared/follow-ups';
 import type { CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, SaveFindingResult, Viewer } from '../shared/investigation';
 
@@ -132,6 +133,14 @@ export const useFinding = (findingId: string): Loaded<FindingPage> =>
 /** The policies and tickets behind a finding, searched as the viewer: read once per finding, after the finding itself. */
 export const useExplain = (findingId: string): Loaded<ExplainView> =>
   useRead(`explain ${findingId}`, () => invoke('explainFinding', { findingId }), 'Credenza could not look for the policies and tickets');
+
+/** The agent's newest explanation of a finding, checked; read when its tab opens, and again on "Read again". */
+export function useExplanation(findingId: string): Loaded<ExplanationView> & { reload: () => void } {
+  const [round, setRound] = useState(0);
+  const loaded = useRead(`explanation ${findingId} ${round}`, () => invoke('getExplanation', { findingId }), 'Credenza could not read the explanation');
+  const reload = useCallback(() => setRound((r) => r + 1), []);
+  return { ...loaded, reload };
+}
 
 export interface SaveState {
   saving: boolean;

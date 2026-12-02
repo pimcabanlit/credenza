@@ -5,7 +5,7 @@
 // the pages and tickets. Every decimal in a summary is one of the answer's figures. Then each refusal, the
 // account from the context only, and what the handler does around an action.
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_CONFIG, generatePortfolio, parseFinding } from '@credenza/core';
+import { DEFAULT_CONFIG, generatePortfolio, insertStepStatement, parseFinding, type Statement } from '@credenza/core';
 import { FakeAtlassian } from './support/fake-atlassian';
 import { fakeBookDb } from './support/fake-book-db';
 import type { FollowUpProject, FollowUpsView } from '../src/shared/follow-ups';
@@ -18,6 +18,9 @@ const { segmentWords } = await import('../src/frontend/findings-text');
 const { getFollowUps, proposeFollowUps } = await import('../src/rovo/follow-ups');
 const { readFollowUps, runApprove } = await import('../src/investigation/follow-ups');
 const { runAction, accountFrom, inputsOf, NO_ACCOUNT, NOT_READY, FAILED } = await import('../src/rovo/handlers');
+const { saveExplanation } = await import('../src/rovo/explanation');
+const { readExplanation } = await import('../src/investigation/explanation');
+const { checkHeadline, explanationLines, originRow } = await import('../src/frontend/explanation-text');
 const { runDrillDown } = await import('../src/investigation/drilldown');
 const { addSampleStep } = await import('../src/sample/run');
 const { percent, points, share, segmentText } = await import('../src/frontend/investigation-text');
@@ -69,6 +72,7 @@ async function setup(options: { sample?: boolean; status?: string; site?: typeof
   atl.calls = [];
   db.writes.length = 0;
   let linkReads = 0;
+  let ids = 0;
   const deps: AgentDeps = {
     runner: db.runner,
     atl,
@@ -81,6 +85,7 @@ async function setup(options: { sample?: boolean; status?: string; site?: typeof
     followUpProject: async () => (options.project === undefined ? RISK_TASK : options.project),
     isAdmin: async () => false,
     clock: () => new Date((at += 1000)),
+    newId: () => `00000000-0000-4000-8000-${String((ids += 1)).padStart(12, '0')}`,
     now: () => 0,
     log: (l) => lines.push(l),
   };
@@ -443,7 +448,15 @@ describe('follow-up kinds as the agent writes them', () => {
 
 describe('the handler around each action', () => {
   const ok = vi.fn(async () => ({ outcome: 'READY', response: { summary: 'ok', figures: [], items: [], links: [], quoted: [], next: [] } }));
-  const fakeDeps = () => ({}) as AgentDeps;
+  const written: Statement[] = [];
+  const handlerLines: string[] = [];
+  const fakeDeps = () =>
+    ({
+      runner: { write: async (st: Statement) => (written.push(st), 1), read: async () => [] },
+      clock: () => new Date('2026-12-02T03:10:00Z'),
+      newId: () => '00000000-0000-4000-8000-000000000001',
+      log: (l: string) => handlerLines.push(l),
+    }) as unknown as AgentDeps;
 
   it('reads the account from the context only, never from the inputs', async () => {
     expect(accountFrom({ principal: { accountId: '5b10ac8d82e05b22cc7d4ef5' } })).toBe('5b10ac8d82e05b22cc7d4ef5');
@@ -458,7 +471,7 @@ describe('the handler around each action', () => {
     expect(ok).not.toHaveBeenCalled();
 
     await runAction('get-cohort-curves', ok, { cohorts: '2024', context: { cloudId: 'c-1' } }, { principal: { accountId: 'user-1' } }, fakeDeps, async () => true);
-    expect(ok).toHaveBeenCalledWith({}, { cohorts: '2024' }, 'user-1');
+    expect(ok).toHaveBeenCalledWith(expect.anything(), { cohorts: '2024' }, 'user-1');
     // One line per call, with no payload or context in it.
     expect(lines).toEqual(['[credenza-rovo] get-cohort-curves: NO_ACCOUNT', expect.stringMatching(/^\[credenza-rovo\] get-cohort-curves: READY in \d+ ms$/)]);
     log.mockRestore();
@@ -511,5 +524,170 @@ describe('links', () => {
     expect(findingUrl(SITE, id)).toBe(`https://example.atlassian.net/jira/apps/app-1/env-1/findings/${id}`);
     expect(findingUrl({ site: SITE.site, page: null }, id)).toBeNull();
     expect(siteLink({ site: null, page: null }, '/browse/RISK-1')).toBeNull();
+  });
+});
+
+describe("save-explanation and the finding's Explanation tab (task 3)", () => {
+  const ready = async () => true;
+  const as = (accountId: string) => ({ principal: { accountId } });
+  const quiet = () => vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  const figureOf = (r: Response, name: string, about?: string) => {
+    const f = r.figures.find((x) => x.name === name && (about === undefined || x.about === about));
+    if (!f) throw new Error(`no figure ${name} ${about ?? ''}`);
+    return f.value;
+  };
+  async function tabOf(db: { runner: AgentDeps['runner'] }, findingId: string) {
+    const v = await readExplanation({ findingId }, db.runner);
+    if (v.outcome !== 'READY') throw new Error(`expected READY, got ${v.outcome}`);
+    return v;
+  }
+
+  /** The agent's work for "Why is the 2024 cohort defaulting faster than 2023?", through the handler, so each call is a step. */
+  async function investigated() {
+    const s = await setup();
+    const log = quiet();
+    const curves = await runAction('get-cohort-curves', getCohortCurves, { cohorts: '2023, 2024', monthsOnBook: 12 }, as('user-1'), () => s.deps, ready);
+    const explained = await runAction('explain-cdr-change', explainCdrChange, { target: '2024', baseline: '2023' }, as('user-1'), () => s.deps, ready);
+    const findingId = (explained.items[0] as { findingId: string }).findingId;
+    const policy = await runAction('find-policy-context', findPolicyContext, { findingId }, as('user-1'), () => s.deps, ready);
+    log.mockRestore();
+    s.atl.calls = [];
+    return { ...s, curves, explained, policy, findingId };
+  }
+
+  /** An explanation the agent could write, with only numbers its actions returned. */
+  function honest(t: Awaited<ReturnType<typeof investigated>>) {
+    const segment = figureOf(t.explained, 'Share of the rise explained');
+    return (
+      `2024's CDR at 12 months is ${figureOf(t.explained, 'CDR at 12 months', '2024')} against ${figureOf(t.explained, 'CDR at 12 months', '2023')} for 2023, ` +
+      `${figureOf(t.explained, 'Change in CDR', '2024 against 2023')} higher, across ${figureOf(t.curves, 'Loans observed for 12 months', '2024')} loans observed.\n\n` +
+      `Web loans explain ${segment} of the rise. The segment's loans were booked under UL-v3, and ${figureOf(t.policy, 'Exception tickets found')} exception tickets were found in Jira.`
+    );
+  }
+
+  it('done when: only returned numbers shows "Every number checked"; a number no action returned is marked', { timeout: 30_000 }, async () => {
+    const t = await investigated();
+    const { db, deps, findingId } = t;
+    expect(await readExplanation({ findingId }, db.runner)).toEqual({ outcome: 'NONE' });
+
+    // Saved with only returned numbers.
+    const text = honest(t);
+    const log = quiet();
+    const saved = await runAction('save-explanation', saveExplanation, { findingId, explanation: `"${text}"` }, as('user-1'), () => deps, ready);
+    log.mockRestore();
+    expect(saved.summary).toMatch(/^Saved the explanation on the finding for Channel: Web, Risk band: C, Income: Not verified\. Every number in it is one a Credenza action returned for this finding \(7 checked\)\. It shows on the finding's Explanation tab\.$/);
+    expect(saved.links).toEqual([{ title: 'The finding in Credenza, where its Explanation tab shows it', url: `${SITE.site}${SITE.page}/findings/${findingId}` }]);
+
+    const clean = await tabOf(db, findingId);
+    expect(clean.unchecked).toEqual([]);
+    expect(clean.origins).toHaveLength(7);
+    expect(clean.savedBy).toBe('user-1');
+    expect(clean.segments.map((x) => x.text).join('')).toBe(text);
+    expect(clean.segments.filter((x) => x.checked === false)).toEqual([]);
+    expect(checkHeadline(clean)).toEqual({ appearance: 'success', title: `Every number checked (${clean.origins.length})`, line: 'Each number in it is one a Credenza action returned for this finding.' });
+    // Each number points at the figure and the action that returned it: the loans observed at the curves.
+    const loans = figureOf(t.curves, 'Loans observed for 12 months', '2024');
+    const origin = clean.origins.find((o) => o.number === loans)!;
+    expect(origin).toMatchObject({ part: 'FIGURE', actionKey: 'get-cohort-curves', figure: { name: 'Loans observed for 12 months', value: loans, about: '2024', source: 'cohort_default_agg' } });
+    expect(originRow(origin, 'UTC')).toEqual({ number: loans, figure: `Loans observed for 12 months: ${loans}`, about: '2024 (cohort_default_agg)', returnedBy: expect.stringMatching(/^get-cohort-curves, Dec 2, 2026, \d{1,2}:\d{2} AM$/) });
+
+    // Saved again with a number no action returned: the newest is shown, with that number marked.
+    const planted = `${text} About 40% of the rise comes from the policy change.`;
+    const log2 = quiet();
+    const marked = await runAction('save-explanation', saveExplanation, { findingId, explanation: planted }, as('user-1'), () => deps, ready);
+    log2.mockRestore();
+    expect(marked.summary).toContain("1 number in it is not among those Credenza's actions returned for this finding: 40. The finding page marks them as not checked.");
+    const tab = await tabOf(db, findingId);
+    expect(tab.unchecked).toEqual(['40']);
+    expect(tab.segments.filter((x) => x.checked === false)).toEqual([{ text: '40', checked: false }]);
+    expect(checkHeadline(tab)).toMatchObject({ appearance: 'warning', title: '1 number not checked' });
+    const lines = explanationLines(tab.segments);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]!.find((x) => x.checked === false)).toEqual({ text: '40%', checked: false });
+
+    // Every call was recorded, with its finding; the saves hold the text; nothing was written to Jira or Confluence.
+    expect(db.steps.map((r) => [r.action_key, r.finding_id === findingId ? 'finding' : r.finding_id, r.account_id])).toEqual([
+      ['get-cohort-curves', null, 'user-1'],
+      ['explain-cdr-change', 'finding', 'user-1'],
+      ['find-policy-context', 'finding', 'user-1'],
+      ['save-explanation', 'finding', 'user-1'],
+      ['save-explanation', 'finding', 'user-1'],
+    ]);
+    expect(db.steps.slice(3).map((r) => [r.outcome, r.explanation])).toEqual([
+      ['SAVED', text],
+      ['SAVED_MARKED', planted],
+    ]);
+    expect(t.atl.writes()).toEqual([]);
+  });
+
+  it("checks against the finding's steps and the saver's own curves of the 2 hours before, never a save's verdict", { timeout: 30_000 }, async () => {
+    const t = await investigated();
+    const { db, deps, findingId } = t;
+    const log = quiet();
+    // Someone else reads the 24-month curves; the saver doesn't.
+    const other = await runAction('get-cohort-curves', getCohortCurves, { cohorts: '2023', monthsOnBook: 24 }, as('user-2'), () => deps, ready);
+    const cdr24 = figureOf(other, 'CDR at 24 months', '2023');
+    await runAction('save-explanation', saveExplanation, { findingId, explanation: `2023 reached ${cdr24} by then.` }, as('user-1'), () => deps, ready);
+    expect((await tabOf(db, findingId)).unchecked).toEqual([cdr24.replace('%', '')]);
+    // The verdict named that number; saving it again doesn't make it count.
+    await runAction('save-explanation', saveExplanation, { findingId, explanation: `2023 reached ${cdr24} by then.` }, as('user-1'), () => deps, ready);
+    expect((await tabOf(db, findingId)).unchecked).toEqual([cdr24.replace('%', '')]);
+    // Once the saver has read those curves, a new save checks.
+    await runAction('get-cohort-curves', getCohortCurves, { cohorts: '2023', monthsOnBook: 24 }, as('user-1'), () => deps, ready);
+    await runAction('save-explanation', saveExplanation, { findingId, explanation: `2023 reached ${cdr24} by then.` }, as('user-1'), () => deps, ready);
+    expect((await tabOf(db, findingId)).unchecked).toEqual([]);
+    log.mockRestore();
+    // Another finding's numbers don't count for this one.
+    const other2 = '0f8e2b9c-1d2e-8f00-9a00-000000000000';
+    await db.runner.write(
+      insertStepStatement({ stepId: '00000000-0000-4000-8000-0000000000ff', accountId: 'user-1', actionKey: 'explain-cdr-change', findingId: other2, outcome: 'READY', figures: [], numbers: [{ value: '31.4', in: 'SUMMARY' }], explanation: null, createdAt: '2026-12-02 03:00:00' }),
+    );
+    await saveExplanation(deps, { findingId, explanation: 'It is 31.4%.' }, 'user-1');
+    expect((await tabOf(db, findingId)).unchecked).toEqual(['31.4']);
+  });
+
+  it('refuses what is not a finding or not an explanation, and saves nothing', async () => {
+    const t = await investigated();
+    const { db, deps, findingId } = t;
+    const before = db.steps.length;
+    const say = async (inputs: Record<string, unknown>) => (await saveExplanation(deps, inputs, 'user-1')).response.summary;
+    expect(await say({ findingId: 'the 2024 finding', explanation: 'x' })).toBe('That is not a finding id. explain-cdr-change saves a finding and returns its id.');
+    expect(await say({ findingId: '0f8e2b9c-1d2e-8f00-9a00-000000000000', explanation: 'x' })).toBe('There is no finding with that id on this site. explain-cdr-change saves one and returns its id.');
+    expect(await say({ findingId })).toMatch(/^Give the explanation as text\./);
+    expect(await say({ findingId, explanation: '  ``  ' })).toMatch(/^The explanation is empty\./);
+    expect(await say({ findingId, explanation: 'x'.repeat(4_001) })).toMatch(/^Keep the explanation to 4,000 characters; this one has 4,001\./);
+    expect(db.steps).toHaveLength(before);
+    // Through the handler a refusal records no step, since save-explanation writes its own only when it saves.
+    const log = quiet();
+    await runAction('save-explanation', saveExplanation, { findingId }, as('user-1'), () => deps, ready);
+    log.mockRestore();
+    expect(db.steps).toHaveLength(before);
+  });
+
+  it('takes who saved it from the context, never from the inputs', async () => {
+    const { db, deps, findingId } = await investigated();
+    const log = quiet();
+    await runAction('save-explanation', saveExplanation, { findingId, explanation: 'UL-v3 loans drive it.', accountId: 'forged-1', savedBy: 'forged-2' }, as('user-7'), () => deps, ready);
+    log.mockRestore();
+    expect((await tabOf(db, findingId)).savedBy).toBe('user-7');
+    expect(checkHeadline(await tabOf(db, findingId))).toEqual({ appearance: 'information', title: 'No numbers to check', line: 'This explanation states no figures.' });
+  });
+
+  it("keeps an action's answer when its step can't be written, and logs one line without the payload", async () => {
+    const { deps } = await setup({ sample: false });
+    const lines: string[] = [];
+    const broken: AgentDeps = { ...deps, runner: { read: deps.runner.read, write: async () => { throw new Error('ForgeSQLAPIError: table agent_step is full'); } }, log: (l) => lines.push(l) };
+    const log = quiet();
+    const r = await runAction('get-cohort-curves', getCohortCurves, { cohorts: '2024' }, as('user-1'), () => broken, ready);
+    log.mockRestore();
+    expect(r.summary).toMatch(/^CDR at 12 months on book: 2024 7\.88%/);
+    expect(lines).toEqual(['get-cohort-curves: step not recorded: ForgeSQLAPIError: table agent_step is full']);
+  });
+
+  it('reads nothing for a page without setup, a finding that is not there, or a bad id', async () => {
+    const { db } = await setup({ sample: false });
+    expect(await readExplanation({ findingId: 'nope' }, db.runner)).toEqual({ outcome: 'NOT_FOUND' });
+    expect(await readExplanation({ findingId: '0f8e2b9c-1d2e-8f00-9a00-000000000000' }, db.runner)).toEqual({ outcome: 'NOT_FOUND' });
+    expect(await readExplanation(null, db.runner)).toEqual({ outcome: 'NOT_FOUND' });
   });
 });

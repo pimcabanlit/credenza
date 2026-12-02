@@ -267,7 +267,13 @@ read action and `propose-follow-ups` (`CREATE`, kinds only), so no text the mode
 Jira; a test proposes from the agent, reads the finding page's Follow-ups tab (PROPOSED, the
 proposer from the context, code's text) and finds nothing created in Jira until a person approves
 there. Task 2 is merged (PR #33). Both were deployed to development on Dec 2 as 4.7.0 and met
-their done-whens in Rovo on one-atlas-cfcv (forge-setup.md, "What was verified").
+their done-whens in Rovo on one-atlas-cfcv (forge-setup.md, "What was verified"). Task 3 is
+built, as Pim approved on Dec 2 (the plan's three choices: every action call recorded, the
+person's own curves of the 2 hours before a save counted, and an "Ask Credenza" button): each call
+is an `agent_step` row (migration `v011`), `save-explanation` (`CREATE`) stores the agent's text on
+the finding, and the finding page's new Explanation tab checks every number in it each time it
+opens (architecture.md, "The checked explanation"). A test saves an explanation with only returned
+numbers ("Every number checked (7)") and one with a planted 40% (marked, "1 number not checked").
 
 1. **The agent and its read actions.** A `rovo:agent` with its prompt as a resource file, and `GET`
    actions for the cohort curves, explaining a CDR change (it saves the finding and returns its

@@ -17,25 +17,25 @@ const at = (iso: string) => Date.parse(iso);
 describe('setup status', () => {
   it("expects core's tables and its last migration", () => {
     expect(EXPECTED_TABLES).toEqual(TABLES);
-    expect(EXPECTED_TABLES).toHaveLength(9);
+    expect(EXPECTED_TABLES).toHaveLength(10);
     expect(LATEST_MIGRATION).toBe(MIGRATIONS.at(-1)!.name);
-    expect(LATEST_MIGRATION).toBe('v010_finding_action_drafts');
+    expect(LATEST_MIGRATION).toBe('v011_create_agent_step');
   });
 
   it('is READY only when a run finished at the last migration, whatever tables exist', () => {
-    expect(computeSetupStatus([], { schemaVersion: LATEST_MIGRATION })).toEqual({ state: 'READY', tablesReady: 9, tablesTotal: 9 });
+    expect(computeSetupStatus([], { schemaVersion: LATEST_MIGRATION })).toEqual({ state: 'READY', tablesReady: 10, tablesTotal: 10 });
     // Every table exists, but the recorded run is from a version with fewer migrations.
-    expect(computeSetupStatus([...TABLES], { schemaVersion: 'v008_create_seed_run' })).toEqual({ state: 'SETTING_UP', tablesReady: 9, tablesTotal: 9 });
+    expect(computeSetupStatus([...TABLES], { schemaVersion: 'v008_create_seed_run' })).toEqual({ state: 'SETTING_UP', tablesReady: 10, tablesTotal: 10 });
   });
 
   it('counts only the tables this version expects', () => {
-    expect(computeSetupStatus(['loan_origination', 'loan_outcome', 'something_else'], {})).toEqual({ state: 'SETTING_UP', tablesReady: 2, tablesTotal: 9 });
-    expect(computeSetupStatus(null, {})).toEqual({ state: 'SETTING_UP', tablesReady: 0, tablesTotal: 9 });
+    expect(computeSetupStatus(['loan_origination', 'loan_outcome', 'something_else'], {})).toEqual({ state: 'SETTING_UP', tablesReady: 2, tablesTotal: 10 });
+    expect(computeSetupStatus(null, {})).toEqual({ state: 'SETTING_UP', tablesReady: 0, tablesTotal: 10 });
   });
 
   it('is FAILED until a run is queued after the failure', () => {
     const failed = { lastError: 'ForgeSQLAPIError: rate limited', failedAt: '2026-12-01T09:10:00.000Z', queuedAt: '2026-12-01T09:00:00.000Z' };
-    expect(computeSetupStatus(['seed_run'], failed)).toEqual({ state: 'FAILED', tablesReady: 1, tablesTotal: 9, error: failed.lastError });
+    expect(computeSetupStatus(['seed_run'], failed)).toEqual({ state: 'FAILED', tablesReady: 1, tablesTotal: 10, error: failed.lastError });
     expect(computeSetupStatus(['seed_run'], { ...failed, queuedAt: '2026-12-01T09:11:00.000Z' }).state).toBe('SETTING_UP');
   });
 
@@ -45,8 +45,8 @@ describe('setup status', () => {
     expect(shouldRequeue(settingUp, {}, now)).toBe(true);
     expect(shouldRequeue(settingUp, { queuedAt: new Date(now - REQUEUE_AFTER_MS + 1000).toISOString() }, now)).toBe(false);
     expect(shouldRequeue(settingUp, { queuedAt: new Date(now - REQUEUE_AFTER_MS - 1000).toISOString() }, now)).toBe(true);
-    expect(shouldRequeue({ state: 'READY', tablesReady: 9, tablesTotal: 9 }, {}, now)).toBe(false);
-    expect(shouldRequeue({ state: 'FAILED', tablesReady: 0, tablesTotal: 9 }, {}, now)).toBe(false);
+    expect(shouldRequeue({ state: 'READY', tablesReady: 10, tablesTotal: 10 }, {}, now)).toBe(false);
+    expect(shouldRequeue({ state: 'FAILED', tablesReady: 0, tablesTotal: 10 }, {}, now)).toBe(false);
   });
 
   it('lets an admin run setup again at most once a minute', () => {
@@ -65,9 +65,9 @@ describe('setup status', () => {
 
 describe("the pages' setup message", () => {
   it('says how far setup has got, and who can run it again', () => {
-    expect(setupMessage({ state: 'SETTING_UP', tablesReady: 3, tablesTotal: 9 }, 'page').body).toContain('3 of 9 tables');
-    expect(setupMessage({ state: 'READY', tablesReady: 9, tablesTotal: 9 }, 'page')).toMatchObject({ appearance: 'success', title: 'Credenza is set up' });
-    const failed = { state: 'FAILED', tablesReady: 4, tablesTotal: 9 } as const;
+    expect(setupMessage({ state: 'SETTING_UP', tablesReady: 3, tablesTotal: 10 }, 'page').body).toContain('3 of 10 tables');
+    expect(setupMessage({ state: 'READY', tablesReady: 10, tablesTotal: 10 }, 'page')).toMatchObject({ appearance: 'success', title: 'Credenza is set up' });
+    const failed = { state: 'FAILED', tablesReady: 4, tablesTotal: 10 } as const;
     expect(setupMessage(failed, 'page').body).toContain('Jira settings > Apps > Credenza admin');
     expect(setupMessage(failed, 'admin').body).toContain('Run setup again below');
     expect(setupMessage(failed, 'admin').appearance).toBe('error');

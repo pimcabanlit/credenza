@@ -117,6 +117,7 @@ export async function getFollowUps(deps: AgentDeps, inputs: Inputs): Promise<Out
       : [];
   return {
     outcome: 'READY',
+    findingId,
     response: { summary, figures: [], items: [{ findingId, drafts: draftItems(view) }, ...proposed.items], links: linksFor(base, findingId, view), quoted: proposed.quoted, next },
   };
 }
@@ -148,7 +149,7 @@ export async function proposeFollowUps(deps: AgentDeps, inputs: Inputs, accountI
   const base = await deps.linkBase();
   if (chosen.length === 0) {
     const summary = already.length > 0 ? `Already proposed, so nothing changed: ${kindList(already)}. ${approveWords(view)}` : `Every follow-up Credenza drafted for this finding is already proposed. ${approveWords(view)}`;
-    return { outcome: 'NOTHING', response: { summary, figures: [], items: proposedParts(view).items, links: linksFor(base, findingId, view), quoted: proposedParts(view).quoted, next: [] } };
+    return { outcome: 'NOTHING', findingId, response: { summary, figures: [], items: proposedParts(view).items, links: linksFor(base, findingId, view), quoted: proposedParts(view).quoted, next: [] } };
   }
 
   const result = await runPropose({ findingId, drafts: chosen.map(({ draft, title, description }) => ({ draft, title, description })) }, accountId, followUpsDeps(deps));
@@ -163,6 +164,7 @@ export async function proposeFollowUps(deps: AgentDeps, inputs: Inputs, accountI
     (findingUrl(base, findingId) ? '' : ` Find the finding in ${FINDINGS_WHERE}.`);
   return {
     outcome: 'PROPOSED',
+    findingId,
     response: {
       summary,
       figures: [],

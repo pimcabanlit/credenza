@@ -134,8 +134,8 @@ describe('Forge SQL migrations', () => {
     }
   });
 
-  it('keep findings, actions and the seed log out of what a reseed empties', () => {
-    for (const t of ['risk_finding', 'finding_action', 'seed_run', 'seed_chunk']) {
+  it("keep findings, actions, the seed log and the agent's steps out of what a reseed empties", () => {
+    for (const t of ['risk_finding', 'finding_action', 'seed_run', 'seed_chunk', 'agent_step']) {
       expect(DATA_TABLES).not.toContain(t as never);
       expect(TABLES).toContain(t as never);
     }

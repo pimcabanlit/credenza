@@ -21,3 +21,5 @@ export * from './sql/findings';
 export * from './sql/sample';
 export * from './actions/drafts';
 export * from './sql/actions';
+export * from './agent/numbers';
+export * from './sql/agent';

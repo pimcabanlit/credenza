@@ -51,7 +51,8 @@ Apps > Credenza > Investigate are four sections:
   figures as saved, the path, when it was saved and the data's cut-off, and what the book loaded
   now says about it (loaded again since, and the segment's loans in each cohort; a warning when a
   cohort has none). Findings need no book, only setup: a finding is read back as saved. The page
-  has four tabs: Finding (all of that), Policies and Exception tickets (Explain, below), and Follow-ups (Act, below).
+  has five tabs: Finding (all of that), Policies and Exception tickets (Explain, below), Explanation
+  (the agent's, checked; "The checked explanation", below) and Follow-ups (Act, below).
 
 The cohorts and the month on book are picked once, at the top of Cohort curves and What drives
 it, and carry over between the sections, as does the last drill-down. That header stays put while
@@ -144,12 +145,13 @@ call, so the page and the agent can't disagree:
 | `find-policy-context` | GET | `runExplain`, as the person asking | The segment's loans by policy version and exceptions, the policy pages and the exception tickets, and the finding's link |
 | `get-follow-ups` | GET | `readFollowUps`, as the Follow-ups tab | The drafts code wrote and not yet proposed (kind, title, description), those proposed with their status and issue key, and who can approve them |
 | `propose-follow-ups` | CREATE | `runPropose`, as the Follow-ups tab's "Propose" | The drafts it saved as PROPOSED, word for word, and that nothing reaches Jira until a person approves one on the finding page |
+| `save-explanation` | CREATE | `saveExplanation`, which writes an `agent_step` row with the text | That it saved the explanation on the finding, and the check: every number in it checked, or the ones no action returned |
 
 - **Figures.** Every answer has the same shape: a summary written by code, `figures` (each with
   its value as the page writes it, what it is about and where it came from), `items`, `links`,
   `quoted` and `next`. The prompt (`src/rovo/prompt/credenza-analyst.txt`, a manifest resource)
-  forbids any number an action didn't return, and Phase 4, task 3 checks the saved explanation in
-  code.
+  forbids any number an action didn't return, and the finding page checks the saved explanation in
+  code (below).
 - **Inputs.** The model fills the inputs in, so each is checked on the server: a cohort's form and
   then the book's own cohorts (a refusal lists them), a month on book among the aggregates', a
   finding id's form and then the finding. The existing functions check them again.
@@ -174,8 +176,36 @@ call, so the page and the agent can't disagree:
   (`/jira/apps/<app id>/<environment id>`, from the app's context), then `findings/<id>`. The page
   address in an action's payload comes from the browser and isn't used. Without the base URL, the
   answer says where to find the finding instead.
-- **Logs.** One line per call: the action, its outcome and its time, never the payload or the
-  context.
+- **Logs and steps.** One line per call: the action, its outcome and its time, never the payload or
+  the context. Each call that ran is also recorded as an `agent_step` row (docs/data-model.md): who
+  asked, the action, the finding, the outcome, and the figures and numbers its answer returned. A
+  failure to record is one log line and never changes the answer.
+
+### The checked explanation
+
+The agent writes its explanation of a finding in its own words; `save-explanation` (`CREATE`, so
+Rovo asks the person first) stores it on the finding as a new `agent_step` row, and the finding
+page's Explanation tab shows the newest one. Code checks every number in it (core's
+`checkExplanation`, `packages/core/src/agent/numbers.ts`, after Qorren's number check):
+
+- **What counts as a number.** Digits that state a figure. Dates and times, years and quarters
+  used as names (the 2024 cohort), policy versions (UL-v3), Jira keys and exception numbers, ids,
+  links, list markers, ordinals and "step 2" are names, not figures. Numbers in words are not read.
+- **What it is checked against.** Every number the actions returned (the figures' values, names
+  and what they are about, the summary and the details; never quoted site text) in the steps the
+  explanation may draw on: every step about the finding, by anyone, and the curves the person who
+  saved it read in the 2 hours before. A `save-explanation` row never counts, so its own verdict
+  can't make a number pass. The two reads are separate selects on the table's two indexes.
+- **How it matches.** Commas and signs aside, a number must equal a returned one; a percentage,
+  points or a number with decimals may be that number rounded to fewer decimals (27.8% or 28% for
+  27.75%), but a count must be exact, and a number in an answer's details (raw values) must match
+  exactly. A number the model worked out itself is marked unless an action returned it.
+- **When.** Each time the tab opens, never from a stored verdict. The action gives the agent the
+  same check when it saves, so it can tell the person and, if asked, correct and save again.
+- **The tab.** "Every number checked (N)", or how many are not, with each of those in bold red
+  and "(not checked)" after it; "Where each number came from" lists each checked number with the
+  figure it matched and the action that returned it, and when. With none saved, "Ask Credenza"
+  opens Rovo chat with the agent and sends nothing. The text is shown as text only.
 
 ## Why these pieces
 

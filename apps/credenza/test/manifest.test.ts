@@ -126,13 +126,14 @@ describe('manifest.yml', () => {
       }
     });
 
-    it('reads, but for propose-follow-ups: CREATE, so Rovo asks the person before it saves a proposal', () => {
+    it('reads, but for propose-follow-ups and save-explanation: CREATE, so Rovo asks the person before either saves', () => {
       expect(actions.map((a) => [a.key, a.actionVerb])).toEqual([
         ['get-cohort-curves', 'GET'],
         ['explain-cdr-change', 'GET'],
         ['find-policy-context', 'GET'],
         ['get-follow-ups', 'GET'],
         ['propose-follow-ups', 'CREATE'],
+        ['save-explanation', 'CREATE'],
       ]);
       // No action approves, rejects or creates an issue: that stays on the finding page.
       expect(actions.map((a) => a.key).filter((k) => /approve|reject|issue/.test(k))).toEqual([]);

@@ -261,9 +261,12 @@ functions, every input checked on the server, the account from the context, and 
 an answer as the page writes it (docs/architecture.md, "The agent"). `forge lint` passes; it
 refused the first prompt now and then with "Agent not allowed" until the prompt said the agent
 works only on aggregate figures of a synthetic book and never judges a person or a loan
-application (forge-setup.md, lesson 16). Not yet deployed. For task 2 Pim chose that the agent
-proposes the code's drafts word for word, through a `get-follow-ups` read action and
-`propose-follow-ups`, so no text the model wrote heads for Jira.
+application (forge-setup.md, lesson 16). Task 1 is merged (PR #32), not yet deployed. Task 2 is
+built: as Pim chose, the agent proposes the code's drafts word for word, through a `get-follow-ups`
+read action and `propose-follow-ups` (`CREATE`, kinds only), so no text the model wrote heads for
+Jira; a test proposes from the agent, reads the finding page's Follow-ups tab (PROPOSED, the
+proposer from the context, code's text) and finds nothing created in Jira until a person approves
+there. Not yet deployed.
 
 1. **The agent and its read actions.** A `rovo:agent` with its prompt as a resource file, and `GET`
    actions for the cohort curves, explaining a CDR change (it saves the finding and returns its

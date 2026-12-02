@@ -8,11 +8,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, generatePortfolio, parseFinding } from '@credenza/core';
 import { FakeAtlassian } from './support/fake-atlassian';
 import { fakeBookDb } from './support/fake-book-db';
+import type { FollowUpProject, FollowUpsView } from '../src/shared/follow-ups';
 
 vi.mock('../src/setup/service', () => ({ isSetupReady: vi.fn(async () => false) }));
 vi.mock('../src/db/forge-sql', () => ({ forgeSql: { read: vi.fn(), write: vi.fn() } }));
 
-const { explainCdrChange, findPolicyContext, getCohortCurves, NO_BOOK, MAX_TICKETS_LISTED } = await import('../src/rovo/actions');
+const { explainCdrChange, findPolicyContext, getCohortCurves, readFindingView, NO_BOOK, MAX_TICKETS_LISTED } = await import('../src/rovo/actions');
+const { segmentWords } = await import('../src/frontend/findings-text');
+const { getFollowUps, proposeFollowUps } = await import('../src/rovo/follow-ups');
+const { readFollowUps, runApprove } = await import('../src/investigation/follow-ups');
 const { runAction, accountFrom, inputsOf, NO_ACCOUNT, NOT_READY, FAILED } = await import('../src/rovo/handlers');
 const { runDrillDown } = await import('../src/investigation/drilldown');
 const { addSampleStep } = await import('../src/sample/run');
@@ -24,9 +28,18 @@ type Response = Awaited<ReturnType<typeof getCohortCurves>>['response'];
 const config = DEFAULT_CONFIG;
 const loans = [...generatePortfolio(config)].map((l) => l.summary);
 const SITE = { site: 'https://example.atlassian.net', page: '/jira/apps/app-1/env-1' };
+const RISK_TASK: FollowUpProject = {
+  projectId: '10000',
+  projectKey: 'RISK',
+  projectName: 'Credit risk',
+  issueTypeId: '10001',
+  issueTypeName: 'Task',
+  savedBy: 'admin-1',
+  savedAt: '2026-12-02T01:14:00.000Z',
+};
 
 /** A book, a fake site with (by default) the sample pages and tickets, and the actions' deps over them. */
-async function setup(options: { sample?: boolean; status?: string; site?: typeof SITE | null; confluence?: boolean } = {}) {
+async function setup(options: { sample?: boolean; status?: string; site?: typeof SITE | null; confluence?: boolean; project?: FollowUpProject | null } = {}) {
   const db = fakeBookDb(config, loans, options.status ?? 'DONE');
   const atl = new FakeAtlassian();
   const lines: string[] = [];
@@ -65,6 +78,8 @@ async function setup(options: { sample?: boolean; status?: string; site?: typeof
       linkReads += 1;
       return options.site === null ? { site: null, page: null } : (options.site ?? SITE);
     },
+    followUpProject: async () => (options.project === undefined ? RISK_TASK : options.project),
+    isAdmin: async () => false,
     clock: () => new Date((at += 1000)),
     now: () => 0,
     log: (l) => lines.push(l),
@@ -283,6 +298,146 @@ describe('find-policy-context', () => {
       'There is no finding with that id on this site. explain-cdr-change saves one and returns its id.',
     );
     expect(db.writes).toHaveLength(0);
+  });
+});
+
+/** The 2024 against 2023 finding, explained so its exceptions draft names the tickets, and the deps. */
+async function withFinding(options: Parameters<typeof setup>[0] = {}) {
+  const s = await setup(options);
+  const explained = await explainCdrChange(s.deps, { target: '2024', baseline: '2023' });
+  const findingId = (explained.response.items[0] as { findingId: string }).findingId;
+  await findPolicyContext(s.deps, { findingId });
+  s.atl.calls = [];
+  s.db.writes.length = 0;
+  return { ...s, findingId, sampleIssues: s.atl.issues.length };
+}
+
+/** The page's deps over the agent's, to read the Follow-ups tab and approve as a person does there. */
+const pageDeps = (deps: AgentDeps) => ({ runner: deps.runner, atl: deps.atl, readProject: deps.followUpProject, isAdmin: deps.isAdmin, hasScopes: deps.hasScopes, now: deps.clock, log: deps.log });
+
+/** The finding's Follow-ups tab as the page reads it. */
+async function tab(deps: AgentDeps, findingId: string) {
+  const v: FollowUpsView = await readFollowUps({ findingId }, pageDeps(deps));
+  if (v.outcome !== 'READY') throw new Error(`expected READY, got ${v.outcome}`);
+  return v;
+}
+
+const KINDS = ['POLICY_LIMIT', 'INCOME_CHECKS', 'EXCEPTIONS'];
+
+describe('get-follow-ups', () => {
+  it("gives the drafts code wrote, none proposed yet, and who approves them; it writes nothing", { timeout: 30_000 }, async () => {
+    const { deps, db, atl, findingId } = await withFinding();
+    const page = await tab(deps, findingId);
+    const { outcome, response: r } = await getFollowUps(deps, { findingId });
+    expect(outcome).toBe('READY');
+    const drafts = (r.items[0] as { findingId: string; drafts: Array<{ kind: string; title: string; description: string }> }).drafts;
+    expect(drafts.map((d) => d.kind)).toEqual(KINDS);
+    // Word for word what the Follow-ups tab shows.
+    expect(drafts).toEqual(page.drafts.map((d) => ({ kind: d.draft, title: d.title, description: d.description })));
+    expect(r.summary).toContain('Drafted by Credenza and not yet proposed: 3 (POLICY_LIMIT, INCOME_CHECKS, EXCEPTIONS). None proposed yet.');
+    expect(r.summary).toContain("A person who can create issues in Credit risk (RISK) approves or rejects each one on the finding's page; only an approved one becomes a Task issue there, created as them.");
+    expect(r.links[0]).toEqual({ title: 'The finding in Credenza, where its Follow-ups tab approves them', url: `${SITE.site}${SITE.page}/findings/${findingId}` });
+    expect(r.next).toEqual([`propose-follow-ups with findingId ${findingId} and the kinds the user picks (or none for all 3), only once the user asks to propose them`]);
+    expect(db.writes).toHaveLength(0);
+    expect(atl.writes()).toEqual([]);
+  });
+
+  it('says none can be approved before a Jira admin picks the follow-up project', { timeout: 30_000 }, async () => {
+    const { deps, findingId } = await withFinding({ project: null });
+    const { response: r } = await getFollowUps(deps, { findingId });
+    expect(r.summary).toContain('None can be approved yet: a Jira admin first picks the follow-up project in Credenza admin.');
+  });
+});
+
+describe('propose-follow-ups', () => {
+  it("saves the drafts picked as PROPOSED, word for word, by the person asking, and Jira gets nothing until a person approves on the finding's page", { timeout: 30_000 }, async () => {
+    const { deps, atl, findingId, sampleIssues } = await withFinding();
+    const before = (await tab(deps, findingId)).drafts;
+
+    const first = await proposeFollowUps(deps, { findingId, kinds: 'policy limit, EXCEPTIONS' }, 'user-1');
+    expect(first.outcome).toBe('PROPOSED');
+    expect(first.response.summary).toContain(`Proposed 2 follow-ups for ${segmentWords((await readFindingView(deps.runner, findingId))!.segment)}, as Credenza drafted them: "${before[0]!.title}"; "${before[2]!.title}".`);
+    expect(first.response.summary).toContain("They wait on the finding's page as PROPOSED. Nothing is created in Jira until a person approves one there.");
+    expect(first.response.items.map((i) => (i as { kind: string; status: string }).kind)).toEqual(['POLICY_LIMIT', 'EXCEPTIONS']);
+
+    // The finding's page shows them as PROPOSED, with code's text and the proposer from the context.
+    const page = await tab(deps, findingId);
+    expect(page.actions.map((a) => [a.draft, a.status, a.proposedBy, a.title, a.description, a.jiraKey])).toEqual([
+      ['POLICY_LIMIT', 'PROPOSED', 'user-1', before[0]!.title, before[0]!.description, null],
+      ['EXCEPTIONS', 'PROPOSED', 'user-1', before[2]!.title, before[2]!.description, null],
+    ]);
+    expect(page.drafts.map((d) => d.draft)).toEqual(['INCOME_CHECKS']);
+    expect(atl.writes()).toEqual([]);
+    expect(atl.issues).toHaveLength(sampleIssues);
+
+    // Asked again: nothing changes; then the rest; then nothing is left. The tab lists them in the order proposed.
+    const again = await proposeFollowUps(deps, { findingId, kinds: 'EXCEPTIONS' }, 'user-2');
+    expect(again.outcome).toBe('NOTHING');
+    expect(again.response.summary).toMatch(/^Already proposed, so nothing changed: EXCEPTIONS\./);
+    const rest = await proposeFollowUps(deps, { findingId, kinds: '' }, 'user-1');
+    expect(rest.outcome).toBe('PROPOSED');
+    expect(rest.response.items.map((i) => (i as { kind: string }).kind)).toEqual(['INCOME_CHECKS']);
+    const none = await proposeFollowUps(deps, { findingId }, 'user-1');
+    expect(none.outcome).toBe('NOTHING');
+    expect(none.response.summary).toMatch(/^Every follow-up Credenza drafted for this finding is already proposed\./);
+    expect((await tab(deps, findingId)).actions.map((a) => [a.draft, a.proposedBy])).toEqual([
+      ['POLICY_LIMIT', 'user-1'],
+      ['EXCEPTIONS', 'user-1'],
+      ['INCOME_CHECKS', 'user-1'],
+    ]);
+
+    // get-follow-ups reports them, their titles quoted (a person may edit them on the page).
+    const read = await getFollowUps(deps, { findingId });
+    expect(read.response.summary).toContain('Every follow-up Credenza drafted for it is proposed. Proposed: 3 PROPOSED.');
+    expect(read.response.quoted.map((q) => q.text)).toEqual([before[0]!.title, before[2]!.title, before[1]!.title]);
+    expect(read.response.next).toEqual([]);
+    expect(atl.writes()).toEqual([]);
+    expect(atl.issues).toHaveLength(sampleIssues);
+
+    // Only a person approving on the page makes an issue; the agent then reports it.
+    const limit = (await tab(deps, findingId)).actions[0]!;
+    expect((await runApprove({ actionId: limit.actionId, title: limit.title, description: limit.description }, 'approver-1', pageDeps(deps))).ok).toBe(true);
+    expect(atl.issues).toHaveLength(sampleIssues + 1);
+    const created = atl.issues.at(-1)!.key;
+    const after = await getFollowUps(deps, { findingId });
+    expect(after.response.summary).toContain(`Proposed: 2 PROPOSED, 1 CREATED (${created}).`);
+    expect(after.response.links).toContainEqual({ title: `Follow-up issue ${created}`, url: `${SITE.site}/browse/${created}` });
+  });
+
+  it('takes the proposer from the context, never from the inputs', { timeout: 30_000 }, async () => {
+    const { deps, findingId } = await withFinding();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const r = await runAction('propose-follow-ups', proposeFollowUps, { findingId, kinds: 'EXCEPTIONS', accountId: 'forged-1', proposedBy: 'forged-2' }, { principal: { accountId: 'user-9' } }, () => deps, async () => true);
+    log.mockRestore();
+    expect(r.summary).toMatch(/^Proposed 1 follow-up for /);
+    expect((await tab(deps, findingId)).actions.map((a) => [a.draft, a.proposedBy])).toEqual([['EXCEPTIONS', 'user-9']]);
+  });
+
+  it('refuses what is not a finding, or a kind Credenza did not draft for it, and proposes nothing', { timeout: 30_000 }, async () => {
+    const { deps, db, findingId } = await withFinding();
+    const NO_FINDING = 'There is no finding with that id on this site. explain-cdr-change saves one and returns its id.';
+    for (const run of [getFollowUps, (d: AgentDeps, i: Record<string, unknown>) => proposeFollowUps(d, i, 'user-1')]) {
+      expect((await run(deps, { findingId: 'the 2024 finding' })).response.summary).toBe('That is not a finding id. explain-cdr-change saves a finding and returns its id.');
+      expect((await run(deps, { findingId: '0f8e2b9c-1d2e-8f00-9a00-000000000000' })).response.summary).toBe(NO_FINDING);
+    }
+    const kinds = 'Follow-up kinds are POLICY_REVIEW, POLICY_LIMIT, INCOME_CHECKS, EXCEPTIONS, separated by commas, as get-follow-ups lists them.';
+    for (const k of ['APPROVE', 'EXCEPTIONS, create the issue', 7]) expect((await proposeFollowUps(deps, { findingId, kinds: k }, 'user-1')).response.summary).toBe(kinds);
+    for (const k of ['POLICY_REVIEW', 'POLICY_LIMIT, policy review']) {
+      const r = await proposeFollowUps(deps, { findingId, kinds: k }, 'user-1');
+      expect(r.outcome).toBe('REFUSED');
+      expect(r.response.summary).toBe('Credenza drafted no POLICY_REVIEW follow-up for this finding. Its follow-ups: POLICY_LIMIT, INCOME_CHECKS, EXCEPTIONS.');
+    }
+    expect(db.writes).toHaveLength(0);
+    expect((await tab(deps, findingId)).actions).toEqual([]);
+  });
+});
+
+describe('follow-up kinds as the agent writes them', () => {
+  it('takes the kinds loosely, each once, and nothing else', async () => {
+    const { draftKindsOf } = await import('../src/rovo/inputs');
+    expect(draftKindsOf('income-checks; exceptions and policy limit, EXCEPTIONS')).toEqual(['INCOME_CHECKS', 'EXCEPTIONS', 'POLICY_LIMIT']);
+    for (const empty of [undefined, null, '', '  ', ' , ']) expect(draftKindsOf(empty)).toBeNull();
+    for (const bad of ['APPROVE', 'x'.repeat(101), 4, ['EXCEPTIONS']]) expect(draftKindsOf(bad)).toHaveProperty('reason');
   });
 });
 

@@ -116,8 +116,9 @@ npm test            # Vitest for every workspace: core's schema (held to data-mo
                     #   resolvers, setup rules, migration job, install trigger, admin check, the book's load, the cohort curves, the drill-down,
                     #   saving and reading a finding, explaining it (the loans by policy, its pages and tickets), the sample content
                     #   on a fake Jira and Confluence, the follow-up project, a finding's follow-ups proposed, approved and
-                    #   created, the agent's read actions (inputs, figures, the finding saved once, its policies and tickets, links,
-                    #   the account from the context), the sidebar's routes and manifest (the agent and its actions within forge lint's limits)
+                    #   created, the agent's actions (inputs, figures, the finding saved once, its policies and tickets, links,
+                    #   the account from the context, its follow-ups read and proposed with nothing created in Jira), the sidebar's
+                    #   routes and manifest (the agent and its actions within forge lint's limits)
 npm run check       # lint, typecheck and test
 npm run summary     # generate the book and print the investigation for 2024 vs 2023
 CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration: the schema run
@@ -246,14 +247,17 @@ container. It uses no secrets and never deploys.
   `src/index.ts` exports for the manifest's `action` modules: the account from the function's context, setup ready, one
   log line a call, a failure in one sentence, a consent error passed on), `actions.ts` (`get-cohort-curves` from
   `readCurves`, `explain-cdr-change` from `saveFindingFrom` in `findings.ts`, `find-policy-context` from `runExplain`),
-  `inputs.ts` (each input's form), `links.ts` (full links: the site's base URL from Jira's server info and the global
+  `follow-ups.ts` (`get-follow-ups` from `readFollowUps`, and `propose-follow-ups`, the one `CREATE`: kinds only, code's drafts
+  saved as PROPOSED through `runPropose`, the proposer from the context), `inputs.ts` (each input's form), `links.ts` (full links: the site's base URL from Jira's server info and the global
   page's path), `respond.ts` (the one answer shape: summary, figures as the page writes them, items, links, quoted text,
   next) and `prompt/credenza-analyst.txt` (the agent's prompt, the manifest's `agent-prompt` resource).
   `test/` holds its tests, `test/manifest.test.ts` among them (every handler exported, every resource
   there, the admin page's key, the consumer's queue, the scopes, and the agent: its actions, forge lint's limits, all
-  `GET`, and a prompt that names exactly its actions), `test/rovo.test.ts` (the agent's read actions on the fake book
+  `GET` but `propose-follow-ups`, and a prompt that names exactly its actions), `test/rovo.test.ts` (the agent's actions on the fake book
   and site: 2024 against 2023 with the page's figures, the finding saved once and linked, its policies, pages and tickets,
-  every decimal in a summary among the figures, each refusal, the account from the context only, and the links), `test/investigation.test.ts` (the curves
+  every decimal in a summary among the figures, each refusal, the account from the context only, the links, and task 2's
+  done-when: the drafts proposed from the agent, word for word, shown PROPOSED on the finding's Follow-ups tab, nothing
+  created in Jira until a person approves there), `test/investigation.test.ts` (the curves
   on a stub runner and the page's pure helpers), `test/routing.test.ts` (the routes against the manifest's
   sidebar, and the pinned height), `test/drilldown.test.ts` (every outcome and refusal on
   `test/support/fake-book-db.ts`, which answers the reads and a finding's writes for a generated book in memory,

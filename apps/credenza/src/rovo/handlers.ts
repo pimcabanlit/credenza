@@ -6,11 +6,13 @@
 // rule 1). The agent gets the action's answer; a failure is one plain sentence, with the detail in the
 // log. Forge's consent error is passed on, so the platform can ask the person.
 
-import { isAuthError } from '../atlassian/admin';
+import { isAuthError, isJiraAdmin } from '../atlassian/admin';
 import { asUserClient, confluenceInstalled, hasScopes } from '../atlassian/client';
 import { forgeSql } from '../db/forge-sql';
+import { kvsFollowUpProjectStore } from '../follow-ups/store';
 import { isSetupReady } from '../setup/service';
 import { explainCdrChange, findPolicyContext, getCohortCurves, type AgentDeps } from './actions';
+import { getFollowUps, proposeFollowUps } from './follow-ups';
 import type { Inputs } from './inputs';
 import { globalPagePath, siteUrl, type LinkBase } from './links';
 import { plain, type ActionResponse, type Outcome } from './respond';
@@ -54,6 +56,8 @@ function forgeDeps(): AgentDeps {
     confluenceInstalled,
     hasScopes,
     linkBase: () => (base ??= siteUrl(atl).then((site) => ({ site, page: globalPagePath() }))),
+    followUpProject: kvsFollowUpProjectStore.read,
+    isAdmin: () => isJiraAdmin(),
     clock: () => new Date(),
     now: () => performance.now(),
     log,
@@ -88,3 +92,5 @@ const handler =
 export const rovoCurves = handler('get-cohort-curves', getCohortCurves);
 export const rovoExplain = handler('explain-cdr-change', explainCdrChange);
 export const rovoPolicy = handler('find-policy-context', findPolicyContext);
+export const rovoFollowUps = handler('get-follow-ups', getFollowUps);
+export const rovoPropose = handler('propose-follow-ups', proposeFollowUps);

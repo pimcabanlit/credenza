@@ -71,20 +71,24 @@ modules:
   rovo:agent:
     - key: credenza-agent
       name: Credenza
-      description: Finds why a loan cohort defaults faster than the one before - the segment driving it, the policies its loans were booked under and the exception tickets. Every figure comes from Credenza's risk engine.
+      description: Finds why a loan cohort defaults faster than the one before - the segment driving it, the policies its loans were booked under, the exception tickets - and proposes follow-ups a person approves. Every figure comes from Credenza's risk engine.
       prompt: resource:agent-prompt;credenza-analyst.txt
       conversationStarters:
         - Which cohort is defaulting faster than the one before?
         - Why is the latest cohort defaulting faster than the one before it?
         - Which policies were the loans behind the rise booked under?
-      followUpPrompt: Suggest up to three short questions a credit risk analyst would ask next - another month on book, another pair of cohorts, the policies or the exception tickets behind a finding. Never suggest approving anything or creating an issue.
+        - What follow-ups did Credenza draft for this finding?
+      followUpPrompt: Suggest up to three short questions a credit risk analyst would ask next - another month on book, another pair of cohorts, the policies, the exception tickets or the follow-ups drafted for a finding. Never suggest approving anything or creating an issue.
       actions:
         - get-cohort-curves
         - explain-cdr-change
         - find-policy-context
-  # Reads only, so Rovo runs them without asking (any other verb shows a "Please review" card first).
-  # explain-cdr-change saves the finding it ends on to Credenza's own table, once, as "Save as finding"
-  # does; find-policy-context adds the page ids and issue keys it finds to the finding, as Explain does.
+        - get-follow-ups
+        - propose-follow-ups
+  # The GET actions are reads, so Rovo runs them without asking. explain-cdr-change saves the finding it
+  # ends on to Credenza's own table, once, as "Save as finding" does; find-policy-context adds the page ids
+  # and issue keys it finds to the finding, as Explain does. propose-follow-ups is CREATE, so Rovo shows a
+  # "Please review" card first; it saves PROPOSED follow-ups only, and a person approves each on the page.
   action:
     - key: get-cohort-curves
       name: Get cohort curves
@@ -134,6 +138,33 @@ modules:
           type: string
           required: true
           description: The finding id (a UUID) from explain-cdr-change, or one the user copied from the Credenza page. Never make one up.
+    - key: get-follow-ups
+      name: Get follow-ups
+      function: rovo-follow-ups
+      actionVerb: GET
+      description: A finding's follow-ups - the drafts Credenza wrote in code and not yet proposed, and those proposed with their status - and who can approve them.
+      inputs:
+        findingId:
+          title: Finding id
+          type: string
+          required: true
+          description: The finding id (a UUID) from explain-cdr-change, or one the user copied from the Credenza page. Never make one up.
+    - key: propose-follow-ups
+      name: Propose follow-ups
+      function: rovo-propose
+      actionVerb: CREATE
+      description: Saves some of a finding's drafts, word for word, as PROPOSED follow-ups. Creates nothing in Jira; a person approves each one on the finding page.
+      inputs:
+        findingId:
+          title: Finding id
+          type: string
+          required: true
+          description: The finding id (a UUID) from explain-cdr-change or get-follow-ups. Never make one up.
+        kinds:
+          title: Follow-ups
+          type: string
+          required: false
+          description: The kinds to propose, separated by commas, as get-follow-ups lists them, such as "POLICY_LIMIT, EXCEPTIONS". Leave empty for every draft not yet proposed.
   function:
     - key: resolver
       handler: index.handler
@@ -150,6 +181,10 @@ modules:
       handler: index.rovoExplain
     - key: rovo-policy
       handler: index.rovoPolicy
+    - key: rovo-follow-ups
+      handler: index.rovoFollowUps
+    - key: rovo-propose
+      handler: index.rovoPropose
 resources:
   - key: main
     path: src/frontend/global-page.tsx

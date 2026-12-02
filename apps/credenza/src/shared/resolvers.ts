@@ -12,7 +12,8 @@ import type {
   SaveFollowUpProjectRequest,
   SaveFollowUpProjectResult,
 } from './follow-ups';
-import type { CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, RelatedWorkView, SaveFindingResult, Viewer } from './investigation';
+import type { ActivityView } from './decisions';
+import type { AnalysisView, CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, RelatedWorkView, SaveFindingResult, Viewer } from './investigation';
 import type { AddSampleRequest, AddSampleResult, SampleView } from './sample';
 import type { RunSetupAgainResult, SetupStatus } from './setup';
 import type { TestSetResult, TestSetView } from './test-set';
@@ -34,6 +35,10 @@ export type GlobalPageResolvers = {
   saveFinding: (request: DrillDownRequest) => SaveFindingResult;
   listFindings: () => FindingsList;
   getFinding: (request: { findingId: string }) => FindingPage;
+  /** The drill-down for an investigation's own cohorts and month, run again on the book loaded now. Reads only. */
+  getAnalysis: (request: { findingId: string }) => AnalysisView;
+  /** An investigation's activity, oldest first: its decision log, and what its rows say where the log has no event. Reads only, but for finishing a change that stopped half way. */
+  getActivity: (request: { findingId: string }) => ActivityView;
   /** The policies and exceptions behind a finding: SQL, then Confluence and Jira searched as the viewer. Stores the links found. */
   explainFinding: (request: { findingId: string }) => ExplainView;
   /** What Teamwork Graph links to a finding's policy pages, exception tickets and follow-up issues, read as the viewer. Keeps none of the graph's answer; runs Explain first when the finding has no pages or tickets yet. */

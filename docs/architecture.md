@@ -46,19 +46,40 @@ Apps > Credenza > Investigate are four sections:
   table, the month on book picked in bold.
 - **What drives it**: the drill-down's answer as three figures, the path as chips, and the steps
   as a table, with "Save as finding" under it.
-- **Findings**: the saved findings, newest first (segment, cohorts, CDR before and after, change,
-  when saved), each opening its own page at `findings/<id>`: the segment as its title, the three
-  figures as saved, the path, when it was saved and the data's cut-off, and what the book loaded
-  now says about it (loaded again since, and the segment's loans in each cohort; a warning when a
-  cohort has none). Findings need no book, only setup: a finding is read back as saved. The page
-  has five tabs: Finding (all of that), Policies and Exception tickets (Explain, below), Explanation
-  (the agent's, checked; "The checked explanation", below) and Follow-ups (Act, below).
+- **Investigations** (Findings until Phase 5): the saved findings, newest first (segment, status,
+  owner, cohorts with the month on book, CDR before and after, change, when opened). Investigations
+  need no book, only setup: an investigation is read back as saved. Each opens as a workspace, below.
 
 The cohorts and the month on book are picked once, at the top of Cohort curves and What drives
 it, and carry over between the sections, as does the last drill-down. That header stays put while
 the section under it scrolls: UI Kit has no sticky position, so the section's height comes from
 the window's (`pinned-height.ts`, from Qorren). Every explanation is a tooltip on an info icon or
 on the figure, and dates are written for people, in the viewer's time zone.
+
+### The investigation workspace
+
+An investigation opens at `investigations/<id>`, and each section of its side menu at
+`investigations/<id>/<part>` (an address saved as `findings/<id>` opens the same place). The menu is
+Qorren's (`SectionNav.tsx`), in the order a risk manager works, the decision last:
+
+| Group | Section | What it shows | Evidence level |
+| --- | --- | --- | --- |
+| Investigation | Summary | The three figures as saved; where it stands (status, owner, who opened it and when); the path; what the book loaded now says about it; the next step, written by code from the status and the follow-ups | Observed for the figures; Potential driver for the segment, Confirmed finding once the status is CONFIRMED |
+| | Analysis | The two cohorts' curves, and the drill-down for the investigation's own cohorts and month run again on the book loaded now (`getAnalysis`), with a line saying whether it still ends on the segment saved | Observed for the curves; Potential driver for the steps (Confirmed finding once CONFIRMED, while the run still ends as saved) |
+| Evidence | Policies | The loans by policy, and the policy pages (Explain, below) | Observed; Context |
+| | Exception tickets | The tickets (Explain) | Context |
+| | Related work | What Teamwork Graph links ("Related work", below) | Context |
+| Decision | Explanation | The agent's, checked ("The checked explanation", below) | Potential driver: its numbers are checked, its reasoning is not a confirmed finding |
+| | Follow-ups | Act, below | None: actions |
+| | Activity | Who opened it and every change to it and its follow-ups, newest first, from `decision_event` and, for changes from before the log, the follow-ups' own rows (`getActivity`) | None: a log |
+
+The menu, the title with its status and "Ask Rovo" stay put while the open section scrolls (the
+heights come from `pinned-height.ts`). A section is drawn when first opened and then only hidden, so
+it keeps its place. Each card carries one evidence level as a lozenge whose meaning shows on hover
+(`workspace-text.ts`, `EVIDENCE`), and links to its source: the Analysis, a Confluence page, a Jira
+ticket, a follow-up's section or its issue. "Ask Rovo" opens the chat with the Credenza agent and
+sends nothing. Menu counts show what a section holds once it has been read. Past decisions joins
+Evidence in Phase 5, task 4. The page does not change a status or an owner until task 3.
 
 ## The investigation flow
 
@@ -82,7 +103,7 @@ on the figure, and dates are written for people, in the viewer's time zone.
    says so in a sentence. "Save as finding" sends the picks again; the
    server runs the drill-down once more and stores the segment it ends on in
    `risk_finding`, with the engine's figures and the inputs, once.
-3. **Explain.** A finding's page has two more tabs. **Policies**: for the
+3. **Explain.** A finding's page has two more sections. **Policies**: for the
    segment's loans in each group (observed for the finding's month on book),
    how many were booked under each `policyVersion` and how many carry an
    `exceptionRef`, from SQL; then, for each version (at most 5, read from the
@@ -98,9 +119,9 @@ on the figure, and dates are written for people, in the viewer's time zone.
    site's own text, shown as text only. The page ids and issue keys found are
    added to the finding's `confluence_page_ids` and `jira_issue_keys`, with one
    UPDATE only when they change and never dropping one, because each viewer
-   sees only what they may. A fourth tab, **Related work**, asks Teamwork Graph
+   sees only what they may. A fourth section, **Related work**, asks Teamwork Graph
    what is linked to those pages and tickets (below, "Related work").
-4. **Act.** A finding's last tab, **Follow-ups**, offers drafts written in
+4. **Act.** A finding's last section, **Follow-ups**, offers drafts written in
    code from the finding, the loans by policy and the generator's `POLICIES`
    (core's `followUpDrafts`): the debt-to-income cap a policy changed for the
    segment, its income checks, the exceptions booked under it (naming the
@@ -124,7 +145,7 @@ on the figure, and dates are written for people, in the viewer's time zone.
    approval leaves it APPROVED with "Create the issue" to run the last three
    steps again; the minute's claim keeps two from running at once and lets
    Jira's search catch up with an issue whose answer was lost.
-   Until a project is saved the tab says so, and offers a Jira admin the way
+   Until a project is saved the section says so, and offers a Jira admin the way
    to Credenza admin. The agent (Phase 4, task 2) will propose through the
    same functions.
 5. **Decide.** A finding is an investigation with a status (Phase 5, task 1):
@@ -169,9 +190,9 @@ call, so the page and the agent can't disagree:
 | `get-cohort-curves` | GET | `readCurves` | Each cohort's CDR and loans observed by month on book; with no cohorts, the pair the page opens on; a cohort short of the month asked, the months it has reached |
 | `explain-cdr-change` | GET | `saveFindingFrom` (the drill-down, then the finding saved once) | The two CDRs, each step's figures, and the finding's id and link; or why there is nothing to explain, and with no rise or no segment, the other months on book both cohorts have reached |
 | `find-policy-context` | GET | `runExplain`, as the person asking | The segment's loans by policy version and exceptions, the policy pages and the exception tickets, and the finding's link |
-| `find-related-work` | GET | `runRelated`, as the Related work tab, as the person asking | What Teamwork Graph links to the finding's policy pages, exception tickets and follow-up issues: counts in the summary and figures, the titles, summaries and names only in `quoted` |
-| `get-follow-ups` | GET | `readFollowUps`, as the Follow-ups tab | The drafts code wrote and not yet proposed (kind, title, description), those proposed with their status and issue key, and who can approve them |
-| `propose-follow-ups` | CREATE | `runPropose`, as the Follow-ups tab's "Propose" | The drafts it saved as PROPOSED, word for word, and that nothing reaches Jira until a person approves one on the finding page |
+| `find-related-work` | GET | `runRelated`, as the Related work section, as the person asking | What Teamwork Graph links to the finding's policy pages, exception tickets and follow-up issues: counts in the summary and figures, the titles, summaries and names only in `quoted` |
+| `get-follow-ups` | GET | `readFollowUps`, as the Follow-ups section | The drafts code wrote and not yet proposed (kind, title, description), those proposed with their status and issue key, and who can approve them |
+| `propose-follow-ups` | CREATE | `runPropose`, as the Follow-ups section's "Propose" | The drafts it saved as PROPOSED, word for word, and that nothing reaches Jira until a person approves one on the finding page |
 | `save-explanation` | CREATE | `saveExplanation`, which writes an `agent_step` row with the text | That it saved the explanation on the finding, and the check: every number in it checked, or the ones no action returned |
 
 - **Figures.** Every answer has the same shape: a summary written by code, `figures` (each with
@@ -205,7 +226,7 @@ call, so the page and the agent can't disagree:
   run the agent repeated the ids it was shown, which the number check rightly flagged.
 - **Links.** Full addresses, because Rovo chat can open outside Jira: the site's base URL from
   Jira's server info (as the person asking; no scope needed) and the global page's documented path
-  (`/jira/apps/<app id>/<environment id>`, from the app's context), then `findings/<id>`. The page
+  (`/jira/apps/<app id>/<environment id>`, from the app's context), then `investigations/<id>`. The page
   address in an action's payload comes from the browser and isn't used. Without the base URL, the
   answer says where to find the finding instead.
 - **Logs and steps.** One line per call: the action, its outcome and its time, never the payload or
@@ -217,7 +238,7 @@ call, so the page and the agent can't disagree:
 
 The agent writes its explanation of a finding in its own words; `save-explanation` (`CREATE`, so
 Rovo asks the person first) stores it on the finding as a new `agent_step` row, and the finding
-page's Explanation tab shows the newest one. Code checks every number in it (core's
+page's Explanation section shows the newest one. Code checks every number in it (core's
 `checkExplanation`, `packages/core/src/agent/numbers.ts`, after Qorren's number check):
 
 - **What counts as a number.** Digits that state a figure, both ends of a range (4.1-5.2%)
@@ -236,24 +257,24 @@ page's Explanation tab shows the newest one. Code checks every number in it (cor
   points or a number with decimals may be that number rounded to fewer decimals, in the same unit
   (27.8% or 28% for 27.75%, but not 6% for a lift of 5.81), but a count must be exact, and a number in an answer's details (raw values) must match
   exactly. A number the model worked out itself is marked unless an action returned it.
-- **When.** Each time the tab opens (and on "Read again"), never from a stored verdict. The action gives the agent the
+- **When.** Each time the section opens (and on "Read again"), never from a stored verdict. The action gives the agent the
   same check when it saves, so it can tell the person and, if asked, correct and save again.
-- **The tab.** "Every number checked (N)", or how many are not, with each of those in bold red
+- **The section.** "Every number checked (N)", or how many are not, with each of those in bold red
   and "(not checked)" after it; "Where each number came from" lists each checked number with the
   figure it matched and the action that returned it, and when. With none saved, "Ask Credenza"
   opens Rovo chat with the agent and sends nothing, or says why it can't (Rovo off on the site). The text is shown as text only.
 
 ### Related work
 
-A finding's **Related work** tab, and the agent's `find-related-work`, ask Teamwork Graph what is
+A finding's **Related work** section, and the agent's `find-related-work`, ask Teamwork Graph what is
 linked to what Explain found (Phase 4, task 4; `src/investigation/related.ts`), as the viewer, through
 the graph's curated queries (Preview; `requestTeamworkGraph`, operation `credenza_relatedWork`). No
-query is registered and none of the answer is kept: each time the tab opens, one request.
+query is registered and none of the answer is kept: each time the section opens, one request.
 
 - **Where it starts.** The finding's policy pages (at most 5), its exception tickets (at most 15) and
   its follow-ups' created issues (at most 5). When the finding stores none yet, Explain runs first and
-  stores what it finds, as the Policies tab does; a finding Explain found nothing for runs it again
-  each time, and the tab says there is nothing to ask about.
+  stores what it finds, as the Policies section does; a finding Explain found nothing for runs it again
+  each time, and the section says there is nothing to ask about.
   The tickets' keys become issue ids through Jira's bulk fetch, as the viewer, which leaves out an
   issue they can't see.
 - **What it asks.** In one request, each id a variable and every field aliased: for each policy page,
@@ -266,9 +287,9 @@ query is registered and none of the answer is kept: each time the tab opens, one
   tickets and follow-ups, the pages linked from the policy pages, and the policy pages' owners and
   contributors, each with what it is linked from. Titles, summaries and names are the site's own text,
   shown as text only. When part of the request fails, what came back shows with a warning; when all
-  of it fails, the graph is off, or the call throws, the tab says "Teamwork Graph didn't answer..." and
-  the Policies and Exception tickets tabs still work. Until a site admin accepts the three graph
-  scopes (a major version), the tab says so and asks nothing.
+  of it fails, the graph is off, or the call throws, the section says "Teamwork Graph didn't answer..." and
+  the Policies and Exception tickets sections still work. Until a site admin accepts the three graph
+  scopes (a major version), the section says so and asks nothing.
 - **Who is asking.** The viewer (`asUser`), so the graph answers only what they may see. The site's
   cloud id comes from the resolver's context, or, for the agent, from the function's install context.
 
@@ -397,7 +418,7 @@ answer's first 1,500 characters) is kept in one Forge KVS entry, `credenza:agent
 ## Open questions
 
 - Teamwork Graph API access is in Preview and limited to curated queries. The
-  Explain step works from plain Jira and Confluence search; the Related work tab
+  Explain step works from plain Jira and Confluence search; the Related work section
   adds the graph and says so plainly when it doesn't answer.
 - Free developer sites do not show Rovo chat, so the demo needs a site with
   Rovo enabled.

@@ -5,7 +5,9 @@
 // project (src/investigation/follow-ups.ts). Otherwise Jira and Confluence are only searched, as the viewer.
 
 import { makeResolver } from '@forge/resolver';
+import { getAnalysis } from '../investigation/analysis';
 import { getCurves, getViewer } from '../investigation/curves';
+import { getActivity } from '../investigation/decisions';
 import { drillDown } from '../investigation/drilldown';
 import { explainFinding } from '../investigation/explain';
 import { getExplanation } from '../investigation/explanation';
@@ -35,6 +37,9 @@ export const handler = makeResolver<GlobalPageResolvers>({
   saveFinding: ({ payload, context }) => saveFinding(payload, accountOf(context)),
   listFindings,
   getFinding: ({ payload }) => getFinding(payload),
+  // Only the id is taken from the page: the cohorts and the month are the finding's own, as stored.
+  getAnalysis: ({ payload }) => getAnalysis(payload),
+  getActivity: ({ payload }) => getActivity(payload),
   // Searches as the viewer; only the page ids and issue keys found are stored on the finding.
   explainFinding: ({ payload }) => explainFinding(payload),
   // As the viewer: Teamwork Graph from the finding's pages, tickets and follow-up issues, keeping none of its

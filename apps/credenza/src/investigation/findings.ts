@@ -16,6 +16,7 @@ import {
   parseSegmentLoans,
   readLatestSeedRun,
   segmentLoansQuery,
+  settle,
   sqlDateTime,
   type Finding,
   type FindingInput,
@@ -65,6 +66,11 @@ export function findingView(f: Finding): FindingView {
     currentValue: f.current,
     delta: f.delta,
     createdAt: f.createdAt,
+    status: f.status,
+    ownerAccountId: f.ownerAccountId,
+    openedBy: f.createdBy,
+    statusChangedBy: f.statusChangedBy,
+    statusChangedAt: f.statusChangedAt,
   };
 }
 
@@ -153,9 +159,9 @@ async function checkBook(runner: SqlRunner, f: Finding): Promise<FindingBookChec
 export async function readFinding(payload: unknown, runner: SqlRunner): Promise<FindingPage> {
   const findingId = payload && typeof payload === 'object' ? (payload as Record<string, unknown>).findingId : undefined;
   if (!isFindingId(findingId)) return { outcome: 'NOT_FOUND' };
-  const [row] = await runner.read<FindingRow>(findingQuery(findingId));
-  if (!row) return { outcome: 'NOT_FOUND' };
-  const finding = parseFinding(row);
+  // A status or owner change that stopped between its event and its row is finished here, before it is shown.
+  const finding = await settle(runner, findingId, uuidFor);
+  if (!finding) return { outcome: 'NOT_FOUND' };
   return { outcome: 'FOUND', finding: findingView(finding), book: await checkBook(runner, finding) };
 }
 

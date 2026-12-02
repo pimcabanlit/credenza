@@ -56,6 +56,52 @@ export function DriversSection({ running, result, error, onSave, saving, saveAns
     );
   }
 
+  return (
+    <Stack space="space.200">
+      {tiles}
+      <DrillPath result={result} />
+      <Card>
+        <DrillTable result={result} />
+      </Card>
+      <Inline space="space.150" alignBlock="center">
+        <Box>
+          <Button isDisabled={saving} onClick={onSave}>
+            Save as finding
+          </Button>
+        </Box>
+        {saving ? <Spinner label="Saving the finding" size="small" /> : null}
+      </Inline>
+      {saveAnswer ? (
+        <SectionMessage appearance="warning" title="Nothing was saved">
+          <Text>{saveAnswer}</Text>
+        </SectionMessage>
+      ) : null}
+    </Stack>
+  );
+}
+
+type Found = Extract<DrillDownView, { outcome: 'FOUND' }>;
+
+/** The path the drill-down narrowed the rise down, as chips: all loans, then each step's segment. */
+export function DrillPath({ result }: { result: Found }) {
+  const chips = pathChips(result.steps);
+  return (
+    <Inline space="space.100" rowSpace="space.100" alignBlock="center" shouldWrap>
+      <Text size="small" weight="medium" color="color.text.subtle">
+        Narrowed down
+      </Text>
+      {chips.map((chip, i) => (
+        <Inline key={chip} space="space.100" alignBlock="center">
+          {i > 0 ? <Icon glyph="chevron-right" label="then" size="small" /> : null}
+          <Tag text={chip} />
+        </Inline>
+      ))}
+    </Inline>
+  );
+}
+
+/** The steps as a table, one line each, every name and figure explained on hover. */
+export function DrillTable({ result }: { result: Found }) {
   const columns = stepColumns(result.headline);
   const head = tableHead(
     columns.map((name, i) => {
@@ -75,37 +121,5 @@ export function DriversSection({ running, result, error, onSave, saving, saveAns
       return { key: `c${j}`, content: FIGURES.has(j) ? <End>{content}</End> : content };
     }),
   }));
-  const chips = pathChips(result.steps);
-  return (
-    <Stack space="space.200">
-      {tiles}
-      <Inline space="space.100" rowSpace="space.100" alignBlock="center" shouldWrap>
-        <Text size="small" weight="medium" color="color.text.subtle">
-          Narrowed down
-        </Text>
-        {chips.map((chip, i) => (
-          <Inline key={chip} space="space.100" alignBlock="center">
-            {i > 0 ? <Icon glyph="chevron-right" label="then" size="small" /> : null}
-            <Tag text={chip} />
-          </Inline>
-        ))}
-      </Inline>
-      <Card>
-        <DynamicTable head={head} rows={rows} label="The steps that narrow the rise down" />
-      </Card>
-      <Inline space="space.150" alignBlock="center">
-        <Box>
-          <Button isDisabled={saving} onClick={onSave}>
-            Save as finding
-          </Button>
-        </Box>
-        {saving ? <Spinner label="Saving the finding" size="small" /> : null}
-      </Inline>
-      {saveAnswer ? (
-        <SectionMessage appearance="warning" title="Nothing was saved">
-          <Text>{saveAnswer}</Text>
-        </SectionMessage>
-      ) : null}
-    </Stack>
-  );
+  return <DynamicTable head={head} rows={rows} label="The steps that narrow the rise down" />;
 }

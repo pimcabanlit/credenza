@@ -1,10 +1,11 @@
 // The global page's sections: the routes the app reads match the sidebar the manifest declares, in the
-// same order; a finding opens under Findings at its id; and any other address opens the overview.
+// same order; an investigation opens under Investigations at its id, each section of its menu at its own
+// address, and an address from when the section was Findings at the same place; any other address opens the overview.
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { parseRoute, routePath, ROUTES, routeTitle } from '../src/frontend/routing';
+import { parseRoute, PARTS, routePath, ROUTES, routeTitle } from '../src/frontend/routing';
 import { pageHeight, pinnedHeight } from '../src/frontend/pinned-height';
 
 interface Page {
@@ -16,6 +17,7 @@ const manifest = parse(readFileSync(new URL('../manifest.yml', import.meta.url),
 };
 const [globalPage] = manifest.modules['jira:globalPage'];
 const ID = '0f3c2a1b-9d8e-8c7b-a6f5-e4d3c2b1a090';
+const OVERVIEW = { section: 'overview', findingId: null, part: null };
 
 describe("the global page's sections", () => {
   it("are the manifest's sidebar, one section of four pages, each named as the page names it", () => {
@@ -27,21 +29,38 @@ describe("the global page's sections", () => {
   });
 
   it('read the address after the app, and open the overview for anything else', () => {
-    for (const section of ROUTES) expect(parseRoute(routePath(section))).toEqual({ section, findingId: null });
-    expect(parseRoute('/drivers/')).toEqual({ section: 'drivers', findingId: null });
-    expect(parseRoute('/curves?x=1')).toEqual({ section: 'curves', findingId: null });
-    expect(parseRoute('/findings')).toEqual({ section: 'findings', findingId: null });
-    for (const path of ['', undefined, '/drivers/extra', '/nowhere', '/findings/a/b']) expect(parseRoute(path)).toEqual({ section: 'overview', findingId: null });
+    for (const section of ROUTES) expect(parseRoute(routePath(section))).toEqual({ section, findingId: null, part: null });
+    expect(parseRoute('/drivers/')).toEqual({ section: 'drivers', findingId: null, part: null });
+    expect(parseRoute('/curves?x=1')).toEqual({ section: 'curves', findingId: null, part: null });
+    expect(parseRoute('/investigations')).toEqual({ section: 'investigations', findingId: null, part: null });
+    for (const path of ['', undefined, '/drivers/extra', '/nowhere', '/investigations/a/b', '/findings/a/b']) expect(parseRoute(path)).toEqual(OVERVIEW);
   });
 
-  it('open a finding under Findings at its id, and nothing else there', () => {
-    const route = { section: 'findings', findingId: ID } as const;
-    expect(routePath(route)).toBe(`/findings/${ID}`);
+  it('open an investigation under Investigations at its id, and nothing else there', () => {
+    const route = { section: 'investigations', findingId: ID, part: null } as const;
+    expect(routePath(route)).toBe(`/investigations/${ID}`);
+    expect(routePath({ section: 'investigations', findingId: ID })).toBe(`/investigations/${ID}`);
     expect(parseRoute(routePath(route))).toEqual(route);
-    expect(parseRoute(`/findings/${ID}?from=list`)).toEqual(route);
-    // Only a lower-case UUID: anything else is not a finding's address.
-    for (const id of [ID.toUpperCase(), 'x', "x' OR '1'='1", `${ID}0`]) expect(parseRoute(`/findings/${id}`)).toEqual({ section: 'overview', findingId: null });
-    expect(parseRoute(`/curves/${ID}`)).toEqual({ section: 'overview', findingId: null });
+    expect(parseRoute(`/investigations/${ID}?from=list`)).toEqual(route);
+    // Only a lower-case UUID: anything else is not an investigation's address.
+    for (const id of [ID.toUpperCase(), 'x', "x' OR '1'='1", `${ID}0`]) expect(parseRoute(`/investigations/${id}`)).toEqual(OVERVIEW);
+    expect(parseRoute(`/curves/${ID}`)).toEqual(OVERVIEW);
+  });
+
+  it("open each section of an investigation's menu at its own address, Summary at the investigation's", () => {
+    for (const part of PARTS) {
+      const route = { section: 'investigations', findingId: ID, part } as const;
+      expect(routePath(route)).toBe(part === 'summary' ? `/investigations/${ID}` : `/investigations/${ID}/${part}`);
+      expect(parseRoute(`/investigations/${ID}/${part}`)).toEqual({ ...route, part: part === 'summary' ? null : part });
+    }
+    expect(PARTS).toEqual(['summary', 'analysis', 'policies', 'tickets', 'related', 'explanation', 'follow-ups', 'activity']);
+    for (const path of [`/investigations/${ID}/nowhere`, `/investigations/${ID}/policies/more`, `/investigations/${ID}/Policies`, `/curves/${ID}/policies`]) expect(parseRoute(path)).toEqual(OVERVIEW);
+  });
+
+  it('open an address saved while Investigations was Findings at the same place', () => {
+    expect(parseRoute('/findings')).toEqual({ section: 'investigations', findingId: null, part: null });
+    expect(parseRoute(`/findings/${ID}`)).toEqual({ section: 'investigations', findingId: ID, part: null });
+    expect(parseRoute(`/findings/${ID}/follow-ups`)).toEqual({ section: 'investigations', findingId: ID, part: 'follow-ups' });
   });
 
   it('give the section under the pinned header the window less the browser, Jira and the header', () => {

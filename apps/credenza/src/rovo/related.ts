@@ -1,6 +1,6 @@
 // The Credenza agent's find-related-work action (Phase 4, task 4; docs/architecture.md, "Related work"):
 // what Teamwork Graph links to a finding's policy pages, exception tickets and follow-up issues, read as
-// the person asking through the function the finding page's Related work tab calls (runRelated). It
+// the person asking through the function the finding page's Related work section calls (runRelated). It
 // writes nothing. Page titles, issue summaries and people's names are the site's: they come back only as
 // quoted text and links, never in the summary, which code writes from counts.
 
@@ -31,8 +31,8 @@ export async function findRelatedWork(deps: AgentDeps, inputs: Inputs): Promise<
   const base = await deps.linkBase();
   const links: ActionLink[] = [];
   const quoted: Quoted[] = [];
-  const findingLink = findingUrl(base, findingId);
-  if (findingLink) links.push({ title: 'The finding in Credenza (Related work tab)', url: findingLink });
+  const findingLink = findingUrl(base, findingId, 'related');
+  if (findingLink) links.push({ title: 'The finding in Credenza (Related work section)', url: findingLink });
 
   for (const i of view.issues.slice(0, MAX_RELATED_LISTED)) {
     const url = siteLink(base, i.href);
@@ -64,7 +64,7 @@ export async function findRelatedWork(deps: AgentDeps, inputs: Inputs): Promise<
       ? 'It links nothing to them yet.'
       : `It links ${plural(view.issues.length, 'work item', 'work items')} to the tickets and follow-ups, ${plural(view.pages.length, 'page', 'pages')} to the policy pages, and names ${plural(view.people.length, 'person', 'people')} as their owners or contributors (in the quoted text).`;
   const partial = view.partial ? ' Teamwork Graph answered only part of the request, so some items may be missing.' : '';
-  const where = findingLink ? '' : ` Find the finding in ${FINDINGS_WHERE}, on its Related work tab.`;
+  const where = findingLink ? '' : ` Find the finding in ${FINDINGS_WHERE}, on its Related work section.`;
   const summary = `Teamwork Graph, read as you, for the finding ${segmentWords(f.segment)}, ${comparisonWords(f)}: asked about ${asked.join(' and ')}. ${found}${partial}${where}`;
   const items = [
     {

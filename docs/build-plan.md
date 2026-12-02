@@ -347,6 +347,10 @@ investigation's own status and owner, and keeps the four evidence levels apart.
    Every item says its evidence level and links to its source.
    Done when: on the dev site the 2024 investigation shows everything today's six tabs show, each item
    labelled and linked, with the menu, title and main button fixed at 1280 × 665 and in full screen.
+   As built: three groups (Investigation: Summary, Analysis; Evidence: Policies, Exception tickets,
+   Related work; Decision: Explanation, Follow-ups, Activity), each section at its own address
+   (`investigations/<id>/<part>`; `findings/<id>` still opens). Analysis runs the drill-down again on
+   the book loaded now and says whether it still ends as saved. Past decisions joins Evidence in task 4.
 3. **Potential drivers, confirm and dismiss.** The page's words follow the evidence levels ("What drives
    it" becomes "Potential drivers"). A risk manager confirms or dismisses an investigation in a dialog
    that requires a reason and lists the evidence reviewed; the event stores both. The agent's prompt

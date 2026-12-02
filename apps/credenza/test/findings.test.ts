@@ -13,7 +13,7 @@ vi.mock('../src/setup/service', () => ({ isSetupReady: vi.fn(async () => false) 
 vi.mock('../src/db/forge-sql', () => ({ forgeSql: { read: vi.fn(), write: vi.fn() } }));
 
 const { findingIdFor, getFinding, groupName, listFindings, readFinding, readFindings, runSaveFinding, saveFinding } = await import('../src/investigation/findings');
-const { bookNote, comparisonWords, findingRows, findingTiles, saveAnswer, segmentWords } = await import('../src/frontend/findings-text');
+const { bookNote, comparisonWords, findingTiles, saveAnswer, segmentWords } = await import('../src/frontend/findings-text');
 
 const book = (over: Partial<typeof DEFAULT_CONFIG> = {}) => {
   const config = { ...DEFAULT_CONFIG, ...over };
@@ -222,6 +222,11 @@ describe('the Findings section in words', () => {
     currentValue: 0.27751,
     delta: 0.095809,
     createdAt: '2026-11-30 07:50:12',
+    status: 'OPEN' as const,
+    ownerAccountId: null,
+    openedBy: null,
+    statusChangedBy: null,
+    statusChangedAt: null,
   };
   const loaded = { state: 'LOADED' as const, asOfPeriod: '202510', loadedAfterSaving: false, targetLoans: 858, baselineLoans: 169 };
 
@@ -233,9 +238,6 @@ describe('the Findings section in words', () => {
       ['2023, CDR at 12 months', '18.17%'],
       ['2024, CDR at 12 months', '27.75%'],
       ['Change', '+9.58 points'],
-    ]);
-    expect(findingRows([f], 'Asia/Manila')).toEqual([
-      { findingId: f.findingId, segment: 'Channel: Web, Risk band: C, Income: Not verified', cohorts: '2024 against 2023', monthsOnBook: '12', values: '18.17% to 27.75%', change: '+9.58', saved: 'Nov 30, 2026, 3:50 PM' },
     ]);
   });
 

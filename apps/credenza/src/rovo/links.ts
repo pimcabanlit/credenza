@@ -1,14 +1,14 @@
 // Links the agent gives: a finding's page, a policy page, a ticket. Rovo chat can open outside Jira, so
 // each is a full address: the site's base URL from Jira's server info, read as the user, then the global
 // page's documented address (`/jira/apps/<app id>/<environment id>`, from the app's context) and its
-// `findings/<id>` route (src/frontend/routing.ts), or Jira's and Confluence's own paths. Nothing about the
+// `investigations/<id>` route (src/frontend/routing.ts), or Jira's and Confluence's own paths. Nothing about the
 // site is written into the code. The page address in an action's payload comes from the browser, so it
 // is not used to build links. Without the base URL a link is left out and the answer says where to look.
 
 import { getAppContext, route } from '@forge/api';
 import { isAuthError } from '../atlassian/admin';
 import { jiraCall, type Atlassian } from '../atlassian/client';
-import { routePath } from '../frontend/routing';
+import { routePath, type Part } from '../frontend/routing';
 
 /** An https origin, nothing after the host: what Jira's server info should answer. */
 const ORIGIN = /^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/;
@@ -43,11 +43,12 @@ export interface LinkBase {
   page: string | null;
 }
 
-/** A finding's page, or null when the site's address or the page's path is unknown. */
-export const findingUrl = (base: LinkBase, findingId: string) => (base.site && base.page ? `${base.site}${base.page}${routePath({ section: 'findings', findingId })}` : null);
+/** A finding's page (its investigation), or one section of it, or null when the site's address or the page's path is unknown. */
+export const findingUrl = (base: LinkBase, findingId: string, part: Part | null = null) =>
+  base.site && base.page ? `${base.site}${base.page}${routePath({ section: 'investigations', findingId, part })}` : null;
 
 /** A path on the site, such as `/browse/CRX-1` (src/investigation/explain.ts), as a full address. */
 export const siteLink = (base: LinkBase, path: string) => (base.site ? `${base.site}${path}` : null);
 
 /** Where to find a finding when there is no link: the page's own words. */
-export const FINDINGS_WHERE = 'Jira > Apps > Credenza > Findings';
+export const FINDINGS_WHERE = 'Jira > Apps > Credenza > Investigations';

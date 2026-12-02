@@ -5,6 +5,7 @@ import React from 'react';
 import { Box, DynamicTable, Inline, LineChart, Stack, Text, xcss } from '@forge/react';
 import { chartRows, CURVES_HINT, CURVES_TITLE, curveTable } from '../investigation-text';
 import type { CurvesView } from '../../shared/investigation';
+import type { EvidenceLevel } from '../workspace-text';
 import { Card, CardHeading } from './page';
 import { End, tableHead } from './table-head';
 
@@ -12,6 +13,8 @@ type Ready = Extract<CurvesView, { state: 'READY' }>;
 
 const chartBox = xcss({ flexGrow: 1, width: '0px', minWidth: '420px' });
 const tableBox = xcss({ width: '320px' });
+/** With an evidence level beside the heading, which needs the room to stay on one line. */
+const tableBoxLabelled = xcss({ width: '380px' });
 
 interface Props {
   view: Ready;
@@ -20,13 +23,15 @@ interface Props {
   monthsOnBook: number;
   /** The space the section has under the pinned header; the chart shrinks to fit it, so it isn't cut off. */
   height: number;
+  /** The cards' evidence level, where the section shows one (an investigation's Analysis). */
+  level?: EvidenceLevel;
 }
 
 /** The chart card's heading and padding, which the chart itself doesn't get. */
 const CHART_CHROME = 72;
 const chartHeight = (space: number) => Math.min(320, Math.max(220, space - CHART_CHROME));
 
-export function CurvesSection({ view, target, baseline, monthsOnBook, height }: Props) {
+export function CurvesSection({ view, target, baseline, monthsOnBook, height, level }: Props) {
   const rows = chartRows(view, [target, baseline]);
   const table = curveTable(view, target, baseline, monthsOnBook);
   if (rows.length === 0) return null;
@@ -39,16 +44,16 @@ export function CurvesSection({ view, target, baseline, monthsOnBook, height }: 
       <Box xcss={chartBox}>
         <Card>
           <Stack space="space.100">
-            <CardHeading title={CURVES_TITLE} hint={CURVES_HINT} />
+            <CardHeading title={CURVES_TITLE} hint={CURVES_HINT} level={level} />
             <LineChart data={rows} xAccessor="monthsOnBook" yAccessor="cdr" colorAccessor="cohort" height={chartHeight(height)} showBorder={false} />
           </Stack>
         </Card>
       </Box>
       {target !== baseline ? (
-        <Box xcss={tableBox}>
+        <Box xcss={level ? tableBoxLabelled : tableBox}>
           <Card>
             <Stack space="space.150">
-              <CardHeading title="CDR by months on book" hint={CURVES_HINT} />
+              <CardHeading title="CDR by months on book" hint={CURVES_HINT} level={level} />
               <DynamicTable
                 label="CDR by months on book"
                 head={tableHead([

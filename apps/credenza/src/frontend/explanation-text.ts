@@ -1,4 +1,4 @@
-// What the finding page's Explanation tab says (Phase 4, task 3), apart from UI Kit so it can be unit
+// What the finding page's Explanation section says (Phase 4, task 3), apart from UI Kit so it can be unit
 // tested: the check's headline, the explanation in lines with each number marked, and where each number
 // came from.
 

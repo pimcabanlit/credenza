@@ -1,7 +1,7 @@
 // What the Findings section shows, apart from UI Kit so it can be unit tested: a finding's name, its
 // tiles, the list's rows, what "Save as finding" answers, and what the book loaded now says about it.
 
-import { periodText, whenText } from './book-text';
+import { periodText } from './book-text';
 import { percent, points, segmentText, type Tile } from './investigation-text';
 import type { FindingBookCheck, FindingView, SaveFindingResult, SegmentPart } from '../shared/investigation';
 
@@ -27,41 +27,6 @@ export function findingTiles(f: FindingView): Tile[] {
 
 /** The path as chips: all loans, then each step's segment. */
 export const findingChips = (f: FindingView) => ['All loans', ...f.segment.map((s) => segmentText(s.dimension, s.segment))];
-
-export interface FindingRow {
-  findingId: string;
-  segment: string;
-  /** `2024 against 2023`. */
-  cohorts: string;
-  /** The month on book, `12`; empty for a metric without one. */
-  monthsOnBook: string;
-  /** The figure for each group in the segment, before and after: `18.17% to 27.75%`. */
-  values: string;
-  /** In points: `+9.58`. */
-  change: string;
-  saved: string;
-}
-
-/** The list's rows, newest first as the server sends them. */
-export function findingRows(findings: readonly FindingView[], timeZone?: string): FindingRow[] {
-  return findings.map((f) => ({
-    findingId: f.findingId,
-    segment: segmentWords(f.segment),
-    cohorts: `${f.target} against ${f.baseline}`,
-    monthsOnBook: f.monthsOnBook === null ? '' : String(f.monthsOnBook),
-    values: `${percent(f.baselineValue)} to ${percent(f.currentValue)}`,
-    change: points(f.delta),
-    saved: whenText(f.createdAt, timeZone),
-  }));
-}
-
-/** What the finding page says beside the figures: when it was saved and which data they came from. */
-export function savedFacts(f: FindingView, timeZone?: string): { label: string; value: string }[] {
-  return [
-    { label: 'Saved', value: whenText(f.createdAt, timeZone) },
-    { label: 'Data to', value: periodText(f.asOfPeriod) },
-  ];
-}
 
 export interface BookNote {
   /** A warning only when the book loaded now can't back the finding; otherwise plain lines. */

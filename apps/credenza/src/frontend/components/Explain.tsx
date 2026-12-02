@@ -7,7 +7,7 @@ import { Box, DynamicTable, Link, Spinner, Stack, Text, xcss } from '@forge/reac
 import { blockedText, policyRows, ticketLines } from '../explain-text';
 import type { ExplainView, FindingView } from '../../shared/investigation';
 import type { Loaded } from '../useInvestigation';
-import { Card, CardHeading, Hinted } from './page';
+import { Card, CardHeading, Hinted, LinkText } from './page';
 import { End, tableHead } from './table-head';
 
 /** The head band and five rows (about 42px and 28px each on the dev site), then the list scrolls inside its box. */
@@ -32,7 +32,8 @@ function notReady(explain: Loaded<ExplainView>): React.ReactNode | null {
   }
 }
 
-export function PoliciesTab({ finding, explain }: { finding: FindingView; explain: Loaded<ExplainView> }) {
+/** `onAnalysis` opens the investigation's Analysis, where the drill-down that found this segment is. */
+export function PoliciesTab({ finding, explain, onAnalysis }: { finding: FindingView; explain: Loaded<ExplainView>; onAnalysis?: () => void }) {
   const waiting = notReady(explain);
   if (waiting || explain.value?.outcome !== 'READY') return <Card>{waiting}</Card>;
   const { policies, pages } = explain.value;
@@ -49,7 +50,7 @@ export function PoliciesTab({ finding, explain }: { finding: FindingView; explai
     <Stack space="space.200">
       <Card>
         <Stack space="space.150">
-          <CardHeading title="Loans by policy" hint={`The loans in this segment${observed}, by the underwriting policy they were booked under, from the book loaded now.`} />
+          <CardHeading title="Loans by policy" level="OBSERVED" hint={`The loans in this segment${observed}, by the underwriting policy they were booked under, from the book loaded now.`} />
           {rows.length === 0 ? (
             <Text>The book loaded now has no loans in this segment.</Text>
           ) : (
@@ -73,11 +74,16 @@ export function PoliciesTab({ finding, explain }: { finding: FindingView; explai
               }))}
             />
           )}
+          {onAnalysis ? (
+            <Box>
+              <LinkText onClick={onAnalysis}>Open the analysis</LinkText>
+            </Box>
+          ) : null}
         </Stack>
       </Card>
       <Card>
         <Stack space="space.150">
-          <CardHeading title="Policy pages in Confluence" hint="Searched as you, so only the pages you can see are listed." />
+          <CardHeading title="Policy pages in Confluence" level="CONTEXT" hint="Searched as you, so only the pages you can see are listed." />
           {pages.state !== 'READY' ? (
             <Text>{blockedText(pages, 'pages')}</Text>
           ) : pages.versions.length === 0 ? (
@@ -114,7 +120,7 @@ export function TicketsTab({ finding, explain }: { finding: FindingView; explain
   return (
     <Card>
       <Stack space="space.150">
-        <CardHeading title="Exception tickets in Jira" hint="Tickets labelled with the exception numbers on this segment’s loans, searched as you, so only the tickets you can see are listed." />
+        <CardHeading title="Exception tickets in Jira" level="CONTEXT" hint="Tickets labelled with the exception numbers on this segment’s loans, searched as you, so only the tickets you can see are listed." />
         {tickets.state !== 'READY' ? (
           <Text>{blockedText(tickets, 'tickets')}</Text>
         ) : (
@@ -134,7 +140,14 @@ export function TicketsTab({ finding, explain }: { finding: FindingView; explain
                   rows={tickets.tickets.map((t) => ({
                     key: t.key,
                     cells: [
-                      { key: 'key', content: <Link href={t.href}>{t.key}</Link> },
+                      {
+                        key: 'key',
+                        content: (
+                          <Link href={t.href} openNewTab>
+                            {t.key}
+                          </Link>
+                        ),
+                      },
                       { key: 'summary', content: t.summary },
                       { key: 'status', content: t.status ?? '' },
                     ],

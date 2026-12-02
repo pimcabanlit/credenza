@@ -20,7 +20,7 @@ function ListCard({ card, empty, children }: { card: { title: string; hint: stri
   return (
     <Card>
       <Stack space="space.150">
-        <CardHeading title={card.title} hint={card.hint} />
+        <CardHeading title={card.title} hint={card.hint} level="CONTEXT" />
         {empty ? <Text color="color.text.subtle">{NOTHING_LINKED}</Text> : <Box xcss={fiveRows}>{children}</Box>}
       </Stack>
     </Card>

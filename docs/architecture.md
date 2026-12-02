@@ -56,7 +56,9 @@ Investigate has four sections, and Act has one:
   and due date now, read in one bulk fetch as the viewer (`issueStates`). An issue Jira doesn't
   return to them shows only what Credenza holds, and so does every row when Jira can't be read,
   with a line saying why. **Overdue** is a due date before today, in UTC, on an issue not in a Done
-  status (Jira's status category); a rejected follow-up never is. Four tiles count those open in
+  status (Jira's status category); a rejected follow-up never is. When Jira answers and the issue carries no assignee
+  or due date but one was approved in Credenza (left out when it was made, or cleared in Jira since), the
+  approved one is shown as "Not on the issue", and such a date never makes it overdue. Four tiles count those open in
   Jira, overdue, done and waiting for a decision. It reads only, needs no book, and the rules are
   a pure function (`remediationRows` in `src/investigation/remediation.ts`).
 

@@ -373,6 +373,12 @@ investigation's own status and owner, and keeps the four evidence levels apart.
    need a new scope: Pim, Dec 2), and `find-policy-context` returns them to the agent.
    Done when: on the dev site the 2024 investigation lists the UL-v3 committee decision, and running
    the sample step again creates nothing.
+   **As built (Dec 2, PR #46, version 5.9.0 on development):** met on the dev site. Before the sample
+   step, Past decisions said nothing was found and what it had searched for. The sample step, run in
+   Pim's Chrome at his request with space Legal and project Legal Team, made the two decision pages
+   (UL-v2 and UL-v3) and no ticket; the run after it made nothing. The 2024 investigation's Past
+   decisions lists both, UL-v3 first, as Context. Not tried there yet: the agent's answer in Rovo with
+   the decisions, and Related work starting from four pages.
 
 ### Phase 6: Act and Govern (Mon Dec 7 to Thu Dec 10)
 

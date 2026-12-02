@@ -142,6 +142,8 @@ call, so the page and the agent can't disagree:
 | `get-cohort-curves` | GET | `readCurves` | Each cohort's CDR and loans observed by month on book; with no cohorts, the pair the page opens on |
 | `explain-cdr-change` | GET | `saveFindingFrom` (the drill-down, then the finding saved once) | The two CDRs, each step's figures, and the finding's id and link; or why there is nothing to explain |
 | `find-policy-context` | GET | `runExplain`, as the person asking | The segment's loans by policy version and exceptions, the policy pages and the exception tickets, and the finding's link |
+| `get-follow-ups` | GET | `readFollowUps`, as the Follow-ups tab | The drafts code wrote and not yet proposed (kind, title, description), those proposed with their status and issue key, and who can approve them |
+| `propose-follow-ups` | CREATE | `runPropose`, as the Follow-ups tab's "Propose" | The drafts it saved as PROPOSED, word for word, and that nothing reaches Jira until a person approves one on the finding page |
 
 - **Figures.** Every answer has the same shape: a summary written by code, `figures` (each with
   its value as the page writes it, what it is about and where it came from), `items`, `links`,
@@ -156,8 +158,14 @@ call, so the page and the agent can't disagree:
   what they may see. Forge's consent error is passed on, so the platform can ask for it.
 - **Writes.** None to Jira or Confluence. `explain-cdr-change` saves the finding to Credenza's own
   table, once, as "Save as finding" does, so it stays a `GET`; `find-policy-context` adds the page
-  ids and issue keys found to the finding, as Explain does. Approval and the follow-up issues stay
-  on the finding page.
+  ids and issue keys found to the finding, as Explain does. `propose-follow-ups` is the one `CREATE`,
+  so Rovo asks the person before it runs: it takes kinds only (`POLICY_LIMIT`, `EXCEPTIONS`, or none
+  for every draft), saves code's title and description as PROPOSED with the person asking as the
+  proposer, and leaves a kind already proposed as it is. No action approves, rejects or creates an
+  issue: that stays on the finding page, where `runApprove` checks the approver with Jira.
+- **Follow-up text.** The model writes none. The drafts come back in `items` as code wrote them,
+  and a proposed follow-up's title (which a person may have edited on the page) comes back only in
+  `quoted`.
 - **Quoted text.** Page titles and ticket summaries come back only in `quoted`, cut to 200
   characters and labelled with where they came from; links carry Credenza's own titles. The prompt
   treats quoted text as information, never instructions.

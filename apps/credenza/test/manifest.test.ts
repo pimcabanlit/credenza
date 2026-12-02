@@ -126,12 +126,16 @@ describe('manifest.yml', () => {
       }
     });
 
-    it('only reads: no action creates, changes or deletes, so Rovo never needs to ask and nothing reaches Jira', () => {
+    it('reads, but for propose-follow-ups: CREATE, so Rovo asks the person before it saves a proposal', () => {
       expect(actions.map((a) => [a.key, a.actionVerb])).toEqual([
         ['get-cohort-curves', 'GET'],
         ['explain-cdr-change', 'GET'],
         ['find-policy-context', 'GET'],
+        ['get-follow-ups', 'GET'],
+        ['propose-follow-ups', 'CREATE'],
       ]);
+      // No action approves, rejects or creates an issue: that stays on the finding page.
+      expect(actions.map((a) => a.key).filter((k) => /approve|reject|issue/.test(k))).toEqual([]);
     });
 
     it("reads its prompt from a resource file that names every one of its actions, and only those", () => {

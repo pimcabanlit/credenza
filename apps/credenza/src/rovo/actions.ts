@@ -18,6 +18,7 @@ import { drillAnswer, percent, points, segmentText, share } from '../frontend/in
 import { readCurves } from '../investigation/curves';
 import { issueHref, pageHref, runExplain } from '../investigation/explain';
 import { findingView, saveFindingFrom } from '../investigation/findings';
+import type { FollowUpProject } from '../shared/follow-ups';
 import type { CurvesView, DrillDownView, ExplainView, FindingView } from '../shared/investigation';
 import { cohortList, cohortOf, findingIdOf, monthsOnBookOf, type Inputs } from './inputs';
 import { findingUrl, FINDINGS_WHERE, siteLink, type LinkBase } from './links';
@@ -31,7 +32,10 @@ export interface AgentDeps {
   hasScopes: (scopes: readonly string[]) => boolean;
   /** The site's address and the global page's path, for links; read once per call, when a link is needed. */
   linkBase: () => Promise<LinkBase>;
-  /** The current time, for a finding's created_at. */
+  /** The follow-up project a Jira admin saved, and whether the person asking is a Jira admin (src/rovo/follow-ups.ts). */
+  followUpProject: () => Promise<FollowUpProject | null>;
+  isAdmin: () => Promise<boolean>;
+  /** The current time, for a finding's created_at and a follow-up's proposed_at. */
   clock: () => Date;
   /** Milliseconds, for log lines' timings. */
   now: () => number;
@@ -47,7 +51,7 @@ function cohortsText(view: Extract<CurvesView, { state: 'READY' }>): string {
   return `The book has the years ${view.years.join(', ')}${quarters}.`;
 }
 
-const refusal = (summary: string): Outcome => ({ outcome: 'REFUSED', response: plain(summary) });
+export const refusal = (summary: string): Outcome => ({ outcome: 'REFUSED', response: plain(summary) });
 
 // get-cohort-curves
 
@@ -184,7 +188,7 @@ export async function explainCdrChange(deps: AgentDeps, inputs: Inputs): Promise
 
 // find-policy-context
 
-async function readFindingView(runner: SqlRunner, findingId: string): Promise<FindingView | null> {
+export async function readFindingView(runner: SqlRunner, findingId: string): Promise<FindingView | null> {
   const [row] = await runner.read<FindingRow>(findingQuery(findingId));
   return row ? findingView(parseFinding(row)) : null;
 }

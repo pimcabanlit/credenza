@@ -3,7 +3,7 @@
 // against what exists (the book's cohorts, the aggregates' months, a saved finding) by the action.
 // An empty string counts as left out, because Rovo sends one for an optional input it didn't fill.
 
-import { AGGREGATE_MOBS, isFindingId } from '@credenza/core';
+import { AGGREGATE_MOBS, DRAFT_KINDS, isDraftKind, isFindingId, type DraftKind } from '@credenza/core';
 
 export type Inputs = Record<string, unknown>;
 
@@ -63,4 +63,23 @@ export function findingIdOf(value: unknown): string | { reason: string } {
   const id = typeof v === 'string' ? v.toLowerCase() : v;
   if (!isFindingId(id)) return { reason: 'That is not a finding id. explain-cdr-change saves a finding and returns its id.' };
   return id;
+}
+
+/**
+ * Follow-up kinds, as get-follow-ups names them (`EXCEPTIONS`, `POLICY_LIMIT`), separated by commas, each
+ * once; written loosely (`policy limit`, `income-checks`) too. Null when left out; or why not.
+ */
+export function draftKindsOf(value: unknown): DraftKind[] | { reason: string } | null {
+  const v = given(value);
+  if (v === null) return null;
+  const reason = { reason: `Follow-up kinds are ${DRAFT_KINDS.join(', ')}, separated by commas, as get-follow-ups lists them.` };
+  if (typeof v !== 'string' || v.length > 100) return reason;
+  const out: DraftKind[] = [];
+  for (const part of v.split(/[,;]|\s+and\s+/i)) {
+    const kind = part.trim().toUpperCase().replace(/[\s-]+/g, '_');
+    if (kind === '') continue;
+    if (!isDraftKind(kind)) return reason;
+    if (!out.includes(kind)) out.push(kind);
+  }
+  return out.length > 0 ? out : null;
 }

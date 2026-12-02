@@ -222,6 +222,7 @@ describe("a finding's follow-ups", () => {
 });
 
 describe('who may approve and reject', () => {
+  // Two setups (a book, the sample tickets and Explain, twice) can take more than Vitest's 5 seconds on CI.
   it("says so when no follow-up project is saved, and offers a Jira admin the way to it; nothing is decided", async () => {
     for (const admin of [false, true]) {
       const { db, atl, deps, finding } = await setup({ project: null, admin });
@@ -235,7 +236,7 @@ describe('who may approve and reject', () => {
       expect(db.actions.get(a.actionId)!.status).toBe('PROPOSED');
       expect(atl.writes()).toEqual([]);
     }
-  });
+  }, 30_000);
 
   it("refuses someone who can't create issues in the follow-up project, and asks Jira as them", async () => {
     const { db, atl, deps, finding } = await setup();

@@ -377,7 +377,13 @@ and the same change written twice is one row (`ON DUPLICATE KEY UPDATE event_id
   reached, so a second click or a retry adds nothing. A failure to write it is
   logged and never undoes the follow-up's change; the Activity list then reads
   that change from `finding_action`'s own columns, as it does for follow-ups
-  decided before this table existed (`activityOf`).
+  decided before this table existed (`activityOf`). A CREATED event names who
+  ran the step that stored the issue's key, and when: usually the approver, or
+  whoever used "Create the issue" after a failure.
+
+The Activity list reads an investigation's newest 200 events and shows status
+and owner changes in the order of their `seq`, whatever second each was
+stamped with.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -390,7 +396,7 @@ and the same change written twice is one row (`ON DUPLICATE KEY UPDATE event_id
 | `to_value` | VARCHAR(128), null | What it became; empty when an owner was removed |
 | `actor_account_id` | VARCHAR(128) | Atlassian account that made the change, from the platform's context |
 | `reason` | TEXT, null | The reason the person wrote, for a STATUS event (required, at most 2,000 characters); empty otherwise |
-| `evidence_json` | TEXT | JSON object of what the investigation held then, read by the server: `pages` (Confluence page ids), `issues` (Jira issue keys), `followUps` (each with its action id, status and issue key) and `explanationStepId` (the newest saved explanation's `agent_step.step_id`) |
+| `evidence_json` | TEXT | JSON object of what the event rests on, read by the server, never sent by the page: `pages` (Confluence page ids), `issues` (Jira issue keys), `followUps` (each with its action id, status and issue key) and `explanationStepId` (the newest saved explanation's `agent_step.step_id`). A STATUS event holds all four as the investigation had them then; a FOLLOW_UP event holds the finding's pages and issues and that one follow-up; an OWNER event holds none |
 | `created_at` | DATETIME | When the change was made, UTC |
 
 ## Metrics

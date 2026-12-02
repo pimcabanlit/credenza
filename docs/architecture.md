@@ -133,9 +133,10 @@ on the figure, and dates are written for people, in the viewer's time zone.
    opened it. Each change needs a written reason and is made by someone who can
    create issues in the follow-up project, the same check as approving a
    follow-up, asked of Jira as them. Every change is one row of the
-   append-only `decision_event` log, with who, when, from and to, the reason
-   and what the investigation held at that moment (its policy pages, tickets,
-   follow-ups and newest saved explanation, read by the server). Forge SQL has
+   append-only `decision_event` log, with who, when, from and to; a status
+   change's row also holds the reason and what the investigation held at that
+   moment (its policy pages, tickets, follow-ups and newest saved explanation,
+   read by the server). Forge SQL has
    no transactions, so the order is chosen for what a stop in between leaves:
    a status or owner change writes its event first, under an id made from the
    investigation and the change's number, and `risk_finding` then follows it

@@ -101,8 +101,8 @@ export async function runChangeStatus(payload: unknown, accountId: string | null
 }
 
 /**
- * Takes or gives up the investigation: `{ findingId, take }`. The owner is the person themself or nobody,
- * so no account is taken from the page.
+ * Takes or gives up the investigation: `{ findingId, take }`. The owner becomes the person themself, or
+ * nobody when its owner gives it up, so no account is taken from the page.
  */
 export async function runChangeOwner(payload: unknown, accountId: string | null, deps: DecisionDeps): Promise<DecisionResult> {
   const findingId = field(payload, 'findingId');
@@ -113,6 +113,8 @@ export async function runChangeOwner(payload: unknown, accountId: string | null,
   if (!accountId) return { ok: false, message: NO_ACCOUNT, investigation: state };
   const take = field(payload, 'take');
   if (typeof take !== 'boolean') return { ok: false, message: 'Credenza could not read that request. Reload the page and try again.', investigation: state };
+  // Giving it up is for the person who owns it; taking it from someone else is allowed, and logged from them.
+  if (!take && finding.ownerAccountId !== accountId) return { ok: false, message: finding.ownerAccountId === null ? 'This investigation has no owner.' : "You don't own this investigation, so you can't give it up. You can take it instead.", investigation: state };
   const refused = await mayDecide(deps);
   if (refused) return { ok: false, message: refused, investigation: state };
   const result = await changeOwner(deps.runner, { findingId, owner: take ? accountId : null, actorAccountId: accountId, at: sqlDateTime(deps.now()) }, uuidFor);
@@ -134,7 +136,7 @@ export async function readActivity(payload: unknown, deps: Pick<DecisionDeps, 'r
     outcome: 'READY',
     investigation: investigationState(finding),
     more,
-    lines: activityOf(finding, actions, events).map((e) => {
+    lines: activityOf(finding, actions, events, more).map((e) => {
       const a = e.actionId === null ? undefined : byId.get(e.actionId);
       return {
         at: e.at,

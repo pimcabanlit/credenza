@@ -223,6 +223,11 @@ ON DUPLICATE KEY UPDATE event_id = event_id`);
     expect(() => parseEvent({ ...row, kind: 'OTHER' })).toThrow(/kind/);
     expect(() => parseEvent({ ...row, evidence_json: '{"pages":[1]}' })).toThrow(/pages/);
     expect(() => parseEvent({ ...row, evidence_json: 'not json' })).toThrow();
+    // The caps are for new events: a stored one with more than today's caps is still read.
+    const big = JSON.stringify({ pages: Array.from({ length: 60 }, (_, i) => String(i)), followUps: Array.from({ length: 30 }, () => ({ actionId: ACTION_ID, status: 'CREATED', jiraKey: null })) });
+    expect(parseEvent({ ...row, evidence_json: big }).evidence.pages).toHaveLength(60);
+    expect(() => followEventStatement(parseEvent({ ...row, evidence_json: big }))).not.toThrow();
+    expect(() => insertEventStatement(parseEvent({ ...row, evidence_json: big }))).toThrow(/Invalid evidence/);
     const many = Array.from({ length: MAX_EVENTS + 1 }, () => row);
     expect(parseEventList(many)).toMatchObject({ more: true });
     expect(parseEventList(many).events).toHaveLength(MAX_EVENTS);
@@ -396,6 +401,31 @@ describe('an investigation\'s activity', () => {
     expect(activity[3]).toMatchObject({ reason: 'The UL-v3 cap change explains the rise.', evidence: confirmed.evidence, actionId: null });
     expect(activity[1]).toMatchObject({ actionId: ACTION_ID });
     expect(activity[0]).not.toHaveProperty('order');
+  });
+
+  it('keeps status and owner changes in the order of their numbers when two clocks disagree', () => {
+    const f = finding();
+    const e = (seq: number, from: string, to: string, at: string) => statusEvent({ seq, eventId: idFor(eventKey(FINDING_ID, seq)), from, to, createdAt: at });
+    // The reopening (2) was stamped a second before the closing (1) it followed.
+    const events = [e(0, 'OPEN', 'CONFIRMED', '2026-12-03 02:00:00'), e(1, 'CONFIRMED', 'CLOSED', '2026-12-03 02:05:01'), e(2, 'CLOSED', 'OPEN', '2026-12-03 02:05:00')];
+    const later = action({ proposedAt: '2026-12-03 02:05:00' });
+    const activity = activityOf(f, [later], [...events].reverse());
+    expect(activity.map((a) => [a.kind, a.to, a.at])).toEqual([
+      ['OPENED', 'OPEN', '2026-12-01 02:00:00'],
+      ['STATUS', 'CONFIRMED', '2026-12-03 02:00:00'],
+      ['FOLLOW_UP', 'PROPOSED', '2026-12-03 02:05:00'],
+      ['STATUS', 'CLOSED', '2026-12-03 02:05:01'],
+      ['STATUS', 'OPEN', '2026-12-03 02:05:00'],
+    ]);
+  });
+
+  it('leaves out a row\'s line from before the oldest event read, when the log has more than were read', () => {
+    const f = finding();
+    const old = action({ status: 'REJECTED', approvedBy: 'acc-2', approvedAt: '2026-12-02 01:21:00' });
+    const recent = statusEvent({ createdAt: '2026-12-03 02:00:00' });
+    expect(activityOf(f, [old], [recent]).map((a) => a.to)).toEqual(['OPEN', 'PROPOSED', 'REJECTED', 'CONFIRMED']);
+    // Its events may be among those not read: the page says there are more.
+    expect(activityOf(f, [old], [recent], true).map((a) => a.to)).toEqual(['OPEN', 'CONFIRMED']);
   });
 
   it('reads a follow-up decided before the log existed from its own row, and never twice', () => {

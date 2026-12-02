@@ -22,9 +22,9 @@
  * into an id (SHA-256, as a finding's), as it does for the seed's `writeChunk`.
  */
 import type { FindingAction, FindingActionStatus, InvestigationStatus } from '../types';
-import { actionsForFindingQuery, ACTION_STATUSES, isActionId, parseActionList, type ActionRow } from './actions';
+import { actionsForFindingQuery, ACTION_STATUSES, isActionId, MAX_ACTIONS, parseActionList, type ActionRow } from './actions';
 import { latestExplanationQuery, parseExplanation, type ExplanationRow } from './agent';
-import { findingQuery, INVESTIGATION_STATUSES, isFindingId, parseFinding, type Finding, type FindingRow } from './findings';
+import { findingQuery, INVESTIGATION_STATUSES, isFindingId, MAX_FINDING_ISSUES, MAX_FINDING_PAGES, parseFinding, type Finding, type FindingRow } from './findings';
 import { limitClause, sqlNumber, type Statement } from './queries';
 import type { SqlRunner } from './seed';
 
@@ -90,22 +90,26 @@ export const NO_EVIDENCE: Evidence = { pages: [], issues: [], followUps: [], exp
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** Evidence checked field by field: an id or key that isn't the shape the tables hold is refused. */
-export function checkEvidence(value: unknown): Evidence {
+/**
+ * Evidence checked field by field: an id or key that isn't the shape the tables hold is refused. The caps
+ * are for what is written; a stored event is read with `capped` false, so a cap lowered later never makes
+ * a row of the log unreadable.
+ */
+export function checkEvidence(value: unknown, capped = true): Evidence {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Evidence is not an object');
   const v = value as Record<string, unknown>;
   const list = (x: unknown, what: string, re: RegExp, cap: number): string[] => {
     if (x === undefined) return [];
-    if (!Array.isArray(x) || x.length > cap || x.some((i) => typeof i !== 'string' || !re.test(i))) throw new Error(`Invalid evidence ${what}`);
+    if (!Array.isArray(x) || (capped && x.length > cap) || x.some((i) => typeof i !== 'string' || !re.test(i))) throw new Error(`Invalid evidence ${what}`);
     return x as string[];
   };
   const followUps = v.followUps === undefined ? [] : v.followUps;
-  if (!Array.isArray(followUps) || followUps.length > 50) throw new Error('Invalid evidence follow-ups');
+  if (!Array.isArray(followUps) || (capped && followUps.length > MAX_ACTIONS)) throw new Error('Invalid evidence follow-ups');
   const step = v.explanationStepId ?? null;
   if (step !== null && (typeof step !== 'string' || !UUID.test(step))) throw new Error('Invalid evidence explanation');
   return {
-    pages: list(v.pages, 'pages', PAGE_ID, 25),
-    issues: list(v.issues, 'issues', ISSUE_KEY, 50),
+    pages: list(v.pages, 'pages', PAGE_ID, MAX_FINDING_PAGES),
+    issues: list(v.issues, 'issues', ISSUE_KEY, MAX_FINDING_ISSUES),
     followUps: followUps.map((f: unknown) => {
       const { actionId, status, jiraKey } = (f ?? {}) as Record<string, unknown>;
       if (!isActionId(actionId) || !ACTION_STATUSES.includes(status as FindingActionStatus)) throw new Error('Invalid evidence follow-up');
@@ -161,7 +165,7 @@ export function followUpEventKey(actionId: string, to: FindingActionStatus): str
 
 const COLUMNS = ['event_id', 'finding_id', 'action_id', 'kind', 'seq', 'from_value', 'to_value', 'actor_account_id', 'reason', 'evidence_json', 'created_at'] as const;
 
-function checked(e: DecisionEvent): DecisionEvent {
+function checked(e: DecisionEvent, capped = true): DecisionEvent {
   if (!UUID.test(e.eventId)) throw new Error('Invalid event id');
   if (!isFindingId(e.findingId)) throw new Error('Invalid finding id');
   if (!(EVENT_KINDS as readonly string[]).includes(e.kind)) throw new Error(`Unknown kind "${String(e.kind)}"`);
@@ -183,7 +187,7 @@ function checked(e: DecisionEvent): DecisionEvent {
       if (e.from !== null && !ACTION_STATUSES.includes(e.from as FindingActionStatus)) throw new Error(`Unknown status "${String(e.from)}"`);
     }
   }
-  checkEvidence(e.evidence);
+  checkEvidence(e.evidence, capped);
   return e;
 }
 
@@ -246,7 +250,7 @@ export function parseEvent(row: EventRow): DecisionEvent {
     to: orNull(row.to_value),
     actorAccountId: String(row.actor_account_id),
     reason: orNull(row.reason),
-    evidence: checkEvidence(JSON.parse(String(row.evidence_json))),
+    evidence: checkEvidence(JSON.parse(String(row.evidence_json)), false),
     createdAt: String(row.created_at).replace('T', ' ').slice(0, 19),
   };
 }
@@ -262,7 +266,8 @@ export function parseEventList(rows: readonly EventRow[]): { events: DecisionEve
  * or from two callers at once, changes it once.
  */
 export function followEventStatement(event: DecisionEvent): Statement {
-  const e = checked(event);
+  // The event is a stored one: its evidence is not held to the caps for new events.
+  const e = checked(event, false);
   if (e.seq === null) throw new Error("A follow-up's event changes no investigation");
   if (e.kind === 'STATUS') {
     return {
@@ -469,22 +474,35 @@ const RANK: Readonly<Record<string, number>> = { PROPOSED: 0, APPROVED: 1, REJEC
  * An investigation's activity, oldest first: when it was opened, each event of the log, and, for a
  * follow-up's change the log has no event for (decided before v014, or an event whose write failed), the
  * same line read from `finding_action`'s own columns. Pure.
+ *
+ * Status and owner changes keep the order of their numbers, whatever second each was stamped with: two
+ * calls' clocks can differ, and the number is the order they were made in. `more` says `events` is only
+ * the newest of the log (`parseEventList`): a row's line from before the oldest event read is then left
+ * out, because its event may be among those not read.
  */
-export function activityOf(finding: Finding, actions: readonly FindingAction[], events: readonly DecisionEvent[]): ActivityEntry[] {
-  const entries: Array<ActivityEntry & { order: number }> = [
-    { at: finding.createdAt, kind: 'OPENED', actorAccountId: finding.createdBy, from: null, to: 'OPEN', reason: null, evidence: null, actionId: null, logged: false, order: -1 },
+export function activityOf(finding: Finding, actions: readonly FindingAction[], events: readonly DecisionEvent[], more = false): ActivityEntry[] {
+  // `sortAt` places a line; `at` is what is shown.
+  const entries: Array<ActivityEntry & { order: number; sortAt: string }> = [
+    { at: finding.createdAt, sortAt: '', kind: 'OPENED', actorAccountId: finding.createdBy, from: null, to: 'OPEN', reason: null, evidence: null, actionId: null, logged: false, order: -1 },
   ];
+  const own = events.filter((e) => e.findingId === finding.findingId);
   const logged = new Set<string>();
-  for (const e of events) {
-    if (e.findingId !== finding.findingId) continue;
-    if (e.kind === 'FOLLOW_UP') logged.add(`${e.actionId}:${e.to}`);
-    entries.push({ at: e.createdAt, kind: e.kind, actorAccountId: e.actorAccountId, from: e.from, to: e.to, reason: e.reason, evidence: e.evidence, actionId: e.actionId, logged: true, order: e.seq ?? RANK[e.to ?? ''] ?? 0 });
+  // Numbered events in their numbers' order, each placed no earlier than the one before it.
+  let latest = '';
+  for (const e of own.filter((x) => x.seq !== null).sort((x, y) => x.seq! - y.seq!)) {
+    latest = e.createdAt > latest ? e.createdAt : latest;
+    entries.push({ at: e.createdAt, sortAt: latest, kind: e.kind, actorAccountId: e.actorAccountId, from: e.from, to: e.to, reason: e.reason, evidence: e.evidence, actionId: null, logged: true, order: 10 + e.seq! });
   }
+  for (const e of own.filter((x) => x.seq === null)) {
+    logged.add(`${e.actionId}:${e.to}`);
+    entries.push({ at: e.createdAt, sortAt: e.createdAt, kind: e.kind, actorAccountId: e.actorAccountId, from: e.from, to: e.to, reason: e.reason, evidence: e.evidence, actionId: e.actionId, logged: true, order: RANK[e.to ?? ''] ?? 0 });
+  }
+  const oldestRead = more ? own.reduce((min, e) => (e.createdAt < min ? e.createdAt : min), '9999') : '';
   for (const a of actions) {
     if (a.findingId !== finding.findingId) continue;
     const fromRow = (to: FindingActionStatus, at: string | null, who: string | null) => {
-      if (at === null || logged.has(`${a.actionId}:${to}`)) return;
-      entries.push({ at, kind: 'FOLLOW_UP', actorAccountId: who, from: BEFORE[to], to, reason: null, evidence: null, actionId: a.actionId, logged: false, order: RANK[to]! });
+      if (at === null || at < oldestRead || logged.has(`${a.actionId}:${to}`)) return;
+      entries.push({ at, sortAt: at, kind: 'FOLLOW_UP', actorAccountId: who, from: BEFORE[to], to, reason: null, evidence: null, actionId: a.actionId, logged: false, order: RANK[to]! });
     };
     fromRow('PROPOSED', a.proposedAt, a.proposedBy);
     if (a.status === 'APPROVED' || a.status === 'CREATED') fromRow('APPROVED', a.approvedAt, a.approvedBy);
@@ -493,6 +511,6 @@ export function activityOf(finding: Finding, actions: readonly FindingAction[], 
     if (a.status === 'CREATED') fromRow('CREATED', a.approvedAt, a.approvedBy);
   }
   return entries
-    .sort((x, y) => x.at.localeCompare(y.at) || x.order - y.order || (x.actionId ?? '').localeCompare(y.actionId ?? ''))
+    .sort((x, y) => x.sortAt.localeCompare(y.sortAt) || x.order - y.order || (x.actionId ?? '').localeCompare(y.actionId ?? ''))
     .map((e): ActivityEntry => ({ at: e.at, kind: e.kind, actorAccountId: e.actorAccountId, from: e.from, to: e.to, reason: e.reason, evidence: e.evidence, actionId: e.actionId, logged: e.logged }));
 }

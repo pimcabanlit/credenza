@@ -347,6 +347,8 @@ describe("an investigation's owner", () => {
     expect(await runChangeOwner({ findingId, take: true, owner: 'forged', ownerAccountId: 'forged' }, 'manager-1', deps)).toMatchObject({ ok: true, investigation: { ownerAccountId: 'manager-1', status: 'OPEN', statusChangedBy: null } });
     expect((await runChangeOwner({ findingId, take: true }, 'manager-1', deps)).message).toBe('You already own this investigation.');
     expect(await runChangeOwner({ findingId, take: true }, 'manager-2', deps)).toMatchObject({ ok: true, investigation: { ownerAccountId: 'manager-2' } });
+    // Only its owner gives it up.
+    expect(await runChangeOwner({ findingId, take: false }, 'manager-1', deps)).toMatchObject({ ok: false, message: "You don't own this investigation, so you can't give it up. You can take it instead.", investigation: { ownerAccountId: 'manager-2' } });
     expect(await runChangeOwner({ findingId, take: false }, 'manager-2', deps)).toMatchObject({ ok: true, investigation: { ownerAccountId: null } });
     expect((await runChangeOwner({ findingId, take: false }, 'manager-2', deps)).message).toBe('This investigation has no owner.');
     expect((await runChangeOwner({ findingId, take: 'yes' }, 'manager-2', deps)).ok).toBe(false);

@@ -63,7 +63,7 @@ describe('what the admin page offers', () => {
     const { deps, atl } = setup();
     const view = await sampleView(deps);
     expect(view.blocked).toBeNull();
-    expect(view.plan).toEqual({ policyVersion: 'UL-v3', pageTitles: ['Underwriting policy UL-v2', 'Underwriting policy UL-v3'], tickets: 339, label: SAMPLE_LABEL });
+    expect(view.plan).toEqual({ policyVersion: 'UL-v3', pageTitles: ['Underwriting policy UL-v2', 'Underwriting policy UL-v3', 'Credit committee decision: UL-v2', 'Credit committee decision: UL-v3'], tickets: 339, label: SAMPLE_LABEL });
     expect(UL_V3_EXCEPTIONS).toHaveLength(339);
     expect(view.confluence).toEqual({ state: 'READY', message: null, spaces: [{ key: 'POL', name: 'Credit policy' }, { key: 'ENG', name: 'Engineering' }], truncated: false });
     expect(view.jira).toEqual({ state: 'READY', message: null, projects: [{ key: 'RISK', name: 'Credit risk' }, { key: 'OPS', name: 'Operations' }], truncated: false });
@@ -104,7 +104,8 @@ describe('adding the sample content', () => {
     expect(results.every((r) => r.ok)).toBe(true);
     expect(results.at(-1)?.done).toBe(true);
 
-    expect(atl.pages.map((p) => p.title)).toEqual(['Underwriting policy UL-v2', 'Underwriting policy UL-v3']);
+    expect(atl.pages.map((p) => p.title)).toEqual(['Underwriting policy UL-v2', 'Underwriting policy UL-v3', 'Credit committee decision: UL-v2', 'Credit committee decision: UL-v3']);
+    expect(atl.pages[3]?.body).toContain('Decided by the credit committee in March 2024. In force from April 2024.');
     expect(atl.pages.every((p) => p.spaceId === '98305')).toBe(true);
     expect(atl.pages[1]?.body).toContain('Risk band C, Web: debt-to-income cap raised from 40% to 50%.');
 
@@ -128,6 +129,8 @@ describe('adding the sample content', () => {
       pages: [
         { title: 'Underwriting policy UL-v2', state: 'CREATED' },
         { title: 'Underwriting policy UL-v3', state: 'CREATED' },
+        { title: 'Credit committee decision: UL-v2', state: 'CREATED' },
+        { title: 'Credit committee decision: UL-v3', state: 'CREATED' },
       ],
       ticketsTotal: 339,
       ticketsAlready: 0,
@@ -146,7 +149,7 @@ describe('adding the sample content', () => {
     // The pages are kept from the record; the tickets from the numbers Credenza made. Only an empty bulk call is skipped too.
     expect(atl.writes().length).toBe(writes);
     expect(atl.issues).toHaveLength(339);
-    expect(atl.pages).toHaveLength(2);
+    expect(atl.pages).toHaveLength(4);
   });
 
   it('finds what is already there without its record: pages by title, tickets by their labels', async () => {
@@ -157,7 +160,7 @@ describe('adding the sample content', () => {
     const again = await runAll(deps, REQUEST, 'admin-2');
     expect(again.at(-1)).toMatchObject({ ok: true, done: true });
     expect(atl.issues).toHaveLength(339);
-    expect(atl.pages).toHaveLength(2);
+    expect(atl.pages).toHaveLength(4);
     expect(stored()).toMatchObject({
       startedBy: 'admin-2',
       ticketRefs: [],
@@ -165,8 +168,39 @@ describe('adding the sample content', () => {
       pages: [
         { title: 'Underwriting policy UL-v2', state: 'EXISTED' },
         { title: 'Underwriting policy UL-v3', state: 'EXISTED' },
+        { title: 'Credit committee decision: UL-v2', state: 'EXISTED' },
+        { title: 'Credit committee decision: UL-v3', state: 'EXISTED' },
       ],
     });
+  });
+
+  it("adds only the decision pages to a site whose sample content was made before they existed, then nothing (Phase 5, task 4's done-when)", async () => {
+    const { deps, atl, stored } = setup();
+    await runAll(deps);
+    atl.catchUp();
+    // As an earlier version left the site: the two policy pages and every ticket, finished.
+    atl.pages = atl.pages.filter((p) => p.title.startsWith('Underwriting policy'));
+    const before = stored()!;
+    await deps.store.save({ ...before, pages: before.pages.filter((p) => p.title.startsWith('Underwriting policy')) });
+    const writes = atl.writes().length;
+
+    const again = await runAll(deps);
+    expect(again.at(-1)).toMatchObject({ ok: true, done: true });
+    const made = atl.writes().slice(writes);
+    expect(made.map((c) => [c.product, c.path, (c.body as { title?: string }).title])).toEqual([
+      ['confluence', '/wiki/api/v2/pages', 'Credit committee decision: UL-v2'],
+      ['confluence', '/wiki/api/v2/pages', 'Credit committee decision: UL-v3'],
+    ]);
+    expect(atl.issues).toHaveLength(339);
+    expect(stored()?.pages.map((p) => p.state)).toEqual(['CREATED', 'CREATED', 'CREATED', 'CREATED']);
+
+    // Running the sample step again creates nothing.
+    atl.catchUp();
+    const after = atl.writes().length;
+    const third = await runAll(deps);
+    expect(third.at(-1)).toMatchObject({ ok: true, done: true });
+    expect(atl.writes().length).toBe(after);
+    expect(atl.pages).toHaveLength(4);
   });
 
   it('counts a page Confluence already holds but has not indexed as there', async () => {
@@ -175,8 +209,8 @@ describe('adding the sample content', () => {
     await addSampleStep(deps, REQUEST, 'admin-1');
     clear();
     await addSampleStep(deps, REQUEST, 'admin-1');
-    expect(atl.pages).toHaveLength(2);
-    expect(stored()?.pages.map((p) => p.state)).toEqual(['EXISTED', 'EXISTED']);
+    expect(atl.pages).toHaveLength(4);
+    expect(stored()?.pages.map((p) => p.state)).toEqual(['EXISTED', 'EXISTED', 'EXISTED', 'EXISTED']);
   });
 
   it('keeps a step to 25 tickets, says how long it took, and lets the page run long enough for the cap', async () => {
@@ -268,7 +302,7 @@ describe('adding the sample content', () => {
 });
 
 describe("the sample content's words", () => {
-  const plan = { policyVersion: 'UL-v3', pageTitles: ['Underwriting policy UL-v2', 'Underwriting policy UL-v3'], tickets: 339, label: SAMPLE_LABEL };
+  const plan = { policyVersion: 'UL-v3', pageTitles: ['Underwriting policy UL-v2', 'Underwriting policy UL-v3', 'Credit committee decision: UL-v2', 'Credit committee decision: UL-v3'], tickets: 339, label: SAMPLE_LABEL };
   const record: SampleRecord = {
     spaceKey: 'POL',
     spaceName: 'Credit policy',
@@ -291,7 +325,7 @@ describe("the sample content's words", () => {
   it('says what a run makes, and what was added so far, in the time zone given', () => {
     expect(sampleIntro(plan)).toContain('the 339 exceptions booked under UL-v3 as Jira tickets');
     expect(sampleSummary(plan, 'Credit policy', 'Credit risk')).toEqual([
-      '2 pages in Credit policy: Underwriting policy UL-v2 and Underwriting policy UL-v3.',
+      '4 pages in Credit policy: Underwriting policy UL-v2, Underwriting policy UL-v3, Credit committee decision: UL-v2, Credit committee decision: UL-v3.',
       '339 tickets in Credit risk, each labelled with its exception number and credenza-sample.',
       'They are made as you. Running it again makes only what is missing.',
     ]);
@@ -304,7 +338,7 @@ describe("the sample content's words", () => {
     ]);
     expect(recordLines({ ...record, finishedAt: '2026-11-30T09:01:00.000Z' }, 'Asia/Manila').at(-1)).toBe('Finished Nov 30, 2026, 5:01 PM.');
     expect(progressText(record)).toBe('162 of 339 tickets there');
-    expect(progressText(null)).toBe('Making the policy pages');
+    expect(progressText(null)).toBe('Making the policy and decision pages');
   });
 
   it('names channels and income verification as the global page does', () => {

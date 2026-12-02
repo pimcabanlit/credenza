@@ -53,7 +53,7 @@ describe("the global page's sections", () => {
       expect(routePath(route)).toBe(part === 'summary' ? `/investigations/${ID}` : `/investigations/${ID}/${part}`);
       expect(parseRoute(`/investigations/${ID}/${part}`)).toEqual({ ...route, part: part === 'summary' ? null : part });
     }
-    expect(PARTS).toEqual(['summary', 'analysis', 'policies', 'tickets', 'related', 'explanation', 'follow-ups', 'activity']);
+    expect(PARTS).toEqual(['summary', 'analysis', 'policies', 'tickets', 'decisions', 'related', 'explanation', 'follow-ups', 'activity']);
     for (const path of [`/investigations/${ID}/nowhere`, `/investigations/${ID}/policies/more`, `/investigations/${ID}/Policies`, `/curves/${ID}/policies`]) expect(parseRoute(path)).toEqual(OVERVIEW);
   });
 

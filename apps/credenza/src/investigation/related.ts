@@ -22,7 +22,8 @@ import type { RelatedIssue, RelatedPage, RelatedPerson, RelatedWorkView } from '
 import { issueHref, pageHref, runExplain, type ExplainDeps } from './explain';
 
 /** The most policy pages, exception tickets and follow-up issues the graph starts from. */
-export const MAX_START_PAGES = 5;
+/** Policy pages and decision pages together (Phase 5, task 4 added the decisions). */
+export const MAX_START_PAGES = 8;
 export const MAX_START_TICKETS = 15;
 export const MAX_START_FOLLOW_UPS = 5;
 /** The most of each the view lists. */
@@ -51,7 +52,7 @@ function add(list: string[], value: string): void {
 
 /** The graph's answer as the view lists it: repeats merged, each item with where it was found from. Pure. */
 export function relatedLists(parsed: ParsedRelated, pageIds: readonly string[], issues: readonly IssueId[]): Pick<Extract<RelatedWorkView, { outcome: 'READY' }>, 'started' | 'pages' | 'issues' | 'people'> {
-  const titleOf = (id: string) => parsed.pages.get(id)?.title ?? 'a policy page with no title';
+  const titleOf = (id: string) => parsed.pages.get(id)?.title ?? 'a page with no title';
   const pages = new Map<string, RelatedPage>();
   const people = new Map<string, { accountId: string; name: string; byPage: Map<string, Set<'Owner' | 'Contributor'>> }>();
   // The finding's own pages and issues are where the graph is asked from, so they are never listed as related to it.

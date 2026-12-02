@@ -249,6 +249,8 @@ export type ExplainView =
       /** Each group's loans in the segment by policy version, target first. */
       policies: Array<{ group: string; versions: PolicyLoans[] }>;
       pages: PolicyPagesPart;
+      /** The decision records for the same versions (a credit committee's decision page), from the same search. */
+      decisions: PolicyPagesPart;
       tickets: TicketsPart;
     };
 

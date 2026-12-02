@@ -89,20 +89,19 @@ export interface FoundPage {
   space: string | null;
 }
 
-/** The most pages one policy version's search shows. */
+/** The most policy pages, and the most decision pages, one policy version's search shows. */
 export const MAX_PAGES_PER_VERSION = 5;
 
-/**
- * The pages for one policy version, anywhere on the site the user can see: the sample page by its exact
- * title (`Underwriting policy UL-v3`), or a lender's own page with the version as a phrase in its title.
- * The exact title comes first.
- */
-export async function policyPagesFor(atl: Atlassian, version: string, exactTitle: string): Promise<FoundPage[]> {
-  if (!POLICY_VERSION.test(version)) throw new Error(`Not a policy version: "${version}"`);
-  const cql = `type = page AND (title = ${cqlString(exactTitle)} OR title ~ ${cqlString(`"${version}"`)})`;
-  const body = (await confluenceCall(atl, route`/wiki/rest/api/search?${new URLSearchParams({ cql, limit: String(MAX_PAGES_PER_VERSION) })}`)) as {
-    results?: Array<{ content?: { id?: unknown; title?: unknown; type?: unknown }; resultGlobalContainer?: { title?: unknown } }>;
-  } | null;
+/** What one version's search found, split by title: the policy's own pages and its decision records. */
+export interface VersionPages {
+  policies: FoundPage[];
+  decisions: FoundPage[];
+}
+
+type SearchBody = { results?: Array<{ content?: { id?: unknown; title?: unknown; type?: unknown }; resultGlobalContainer?: { title?: unknown } }> } | null;
+
+async function searchPages(atl: Atlassian, cql: string, limit: number): Promise<FoundPage[]> {
+  const body = (await confluenceCall(atl, route`/wiki/rest/api/search?${new URLSearchParams({ cql, limit: String(limit) })}`)) as SearchBody;
   const pages: FoundPage[] = [];
   for (const r of body?.results ?? []) {
     const id = String(r.content?.id ?? '');
@@ -110,5 +109,34 @@ export async function policyPagesFor(atl: Atlassian, version: string, exactTitle
     const space = r.resultGlobalContainer?.title;
     pages.push({ id, title: r.content.title.slice(0, 255), space: typeof space === 'string' ? space.slice(0, 255) : null });
   }
-  return pages.sort((a, b) => Number(b.title === exactTitle) - Number(a.title === exactTitle) || a.title.localeCompare(b.title)).slice(0, MAX_PAGES_PER_VERSION);
+  return pages;
+}
+
+/**
+ * The pages for one policy version, anywhere on the site the user can see, in two searches run together,
+ * so neither kind can crowd the other out of a result: the policy's pages (the sample page by its exact
+ * title, `Underwriting policy UL-v3`, or a lender's own with the version as a phrase in the title), and its
+ * decision records (`Credit committee decision: UL-v3`, or the version and "decision" in the title).
+ * `isDecision` tells a decision record from the policy by its title (core's `isDecisionTitle`), so a page
+ * is in one list only. Each list has the exact title first and at most `MAX_PAGES_PER_VERSION` pages.
+ */
+export async function pagesForVersion(
+  atl: Atlassian,
+  version: string,
+  exact: { policy: string; decision: string },
+  isDecision: (title: string) => boolean,
+): Promise<VersionPages> {
+  if (!POLICY_VERSION.test(version)) throw new Error(`Not a policy version: "${version}"`);
+  const phrase = cqlString(`"${version}"`);
+  const [policyHits, decisionHits] = await Promise.all([
+    searchPages(atl, `type = page AND (title = ${cqlString(exact.policy)} OR title ~ ${phrase})`, MAX_PAGES_PER_VERSION * 3),
+    searchPages(atl, `type = page AND (title = ${cqlString(exact.decision)} OR (title ~ ${phrase} AND title ~ "decision"))`, MAX_PAGES_PER_VERSION * 2),
+  ]);
+  const first = (exactTitle: string, list: FoundPage[]) =>
+    list.sort((a, b) => Number(b.title === exactTitle) - Number(a.title === exactTitle) || a.title.localeCompare(b.title)).slice(0, MAX_PAGES_PER_VERSION);
+  const isDecisionPage = (p: FoundPage) => p.title === exact.decision || (p.title !== exact.policy && isDecision(p.title));
+  return {
+    policies: first(exact.policy, policyHits.filter((p) => !isDecisionPage(p))),
+    decisions: first(exact.decision, decisionHits.filter(isDecisionPage)),
+  };
 }

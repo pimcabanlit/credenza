@@ -1,6 +1,7 @@
-// Explain a finding (Phase 3, task 5; docs/architecture.md, "Explain"). Three parts, each on its own:
+// Explain a finding (Phase 3, task 5; docs/architecture.md, "Explain"). Four parts, each on its own:
 // the policy versions the segment's loans were booked under and how many carry an exception (SQL, every
-// figure from the book); the Confluence pages for those versions; and the Jira tickets labelled with the
+// figure from the book); the Confluence pages for those versions and the past decisions about them (Phase 5, task 4:
+// decision records, told from the policy pages by their titles); and the Jira tickets labelled with the
 // segment's exception numbers. The searches run as the viewer, so each person sees only what Jira and
 // Confluence let them see. A part that can't run says why in one line, and the rest still shows.
 //
@@ -10,7 +11,9 @@
 
 import {
   exceptionRefsQuery,
+  decisionPageTitle,
   findingQuery,
+  isDecisionTitle,
   isFindingId,
   mergedLinks,
   parseExceptionRefs,
@@ -26,7 +29,7 @@ import {
   type SqlRunner,
 } from '@credenza/core';
 import { asUserClient, confluenceInstalled, failureText, hasScopes, rethrowAuth, type Atlassian } from '../atlassian/client';
-import { policyPagesFor, POLICY_VERSION } from '../atlassian/confluence';
+import { pagesForVersion, POLICY_VERSION } from '../atlassian/confluence';
 import { ticketsLabelled } from '../atlassian/jira';
 import { forgeSql } from '../db/forge-sql';
 import { isSetupReady } from '../setup/service';
@@ -61,20 +64,32 @@ async function policyLoans(runner: SqlRunner, cohorts: string[], f: Finding, mon
   return mix.map((p) => ({ policyVersion: p.policyVersion, loans: p.loans, exceptions: p.exceptions }));
 }
 
-async function pagesPart(deps: ExplainDeps, versions: string[]): Promise<PolicyPagesPart> {
-  if (!deps.confluenceInstalled()) return { state: 'NOT_CONNECTED' };
-  if (!deps.hasScopes(EXPLAIN_CONFLUENCE_SCOPES)) return { state: 'SCOPES_PENDING' };
+/** What the Past decisions section shows as searched for. */
+export const searchedForDecisions = (version: string) => `Pages titled "${decisionPageTitle(version)}", or with "${version}" and "decision" in the title`;
+
+/**
+ * The policy pages and the decision records, two searches per version run together: the same reason stops
+ * both, so a blocked or failed search is given to both parts.
+ */
+async function pagesParts(deps: ExplainDeps, versions: string[]): Promise<{ pages: PolicyPagesPart; decisions: PolicyPagesPart }> {
+  const both = (part: PolicyPagesPart) => ({ pages: part, decisions: part });
+  if (!deps.confluenceInstalled()) return both({ state: 'NOT_CONNECTED' });
+  if (!deps.hasScopes(EXPLAIN_CONFLUENCE_SCOPES)) return both({ state: 'SCOPES_PENDING' });
   try {
-    const out: Extract<PolicyPagesPart, { state: 'READY' }>['versions'] = [];
+    type Versions = Extract<PolicyPagesPart, { state: 'READY' }>['versions'];
+    const pages: Versions = [];
+    const decisions: Versions = [];
+    const linked = (found: Array<{ id: string; title: string; space: string | null }>) => found.map((p) => ({ ...p, href: pageHref(p.id) }));
     for (const version of versions) {
-      const pages = await policyPagesFor(deps.atl, version, policyPageTitle(version));
-      out.push({ policyVersion: version, searchedFor: searchedFor(version), pages: pages.map((p) => ({ ...p, href: pageHref(p.id) })) });
+      const found = await pagesForVersion(deps.atl, version, { policy: policyPageTitle(version), decision: decisionPageTitle(version) }, isDecisionTitle);
+      pages.push({ policyVersion: version, searchedFor: searchedFor(version), pages: linked(found.policies) });
+      decisions.push({ policyVersion: version, searchedFor: searchedForDecisions(version), pages: linked(found.decisions) });
     }
-    return { state: 'READY', versions: out };
+    return { pages: { state: 'READY', versions: pages }, decisions: { state: 'READY', versions: decisions } };
   } catch (error) {
     rethrowAuth(error);
     deps.log(`Could not search Confluence: ${String(error)}`);
-    return { state: 'FAILED', message: failureText('search Confluence for the policy pages', error) };
+    return both({ state: 'FAILED', message: failureText('search Confluence for the policy pages and past decisions', error) });
   }
 }
 
@@ -92,9 +107,9 @@ async function ticketsPart(deps: ExplainDeps, f: Finding, monthsOnBook: number):
 }
 
 /** Adds the ids and keys this viewer found to the finding's links, with one UPDATE, only when they change. */
-async function storeLinks(deps: ExplainDeps, f: Finding, pages: PolicyPagesPart, tickets: TicketsPart): Promise<void> {
+async function storeLinks(deps: ExplainDeps, f: Finding, pages: PolicyPagesPart, decisions: PolicyPagesPart, tickets: TicketsPart): Promise<void> {
   const found = {
-    confluencePageIds: pages.state === 'READY' ? pages.versions.flatMap((v) => v.pages.map((p) => p.id)) : [],
+    confluencePageIds: [pages, decisions].flatMap((part) => (part.state === 'READY' ? part.versions.flatMap((v) => v.pages.map((p) => p.id)) : [])),
     jiraIssueKeys: tickets.state === 'READY' ? tickets.tickets.map((t) => t.key) : [],
   };
   const next = mergedLinks({ confluencePageIds: f.confluencePageIds, jiraIssueKeys: f.jiraIssueKeys }, found);
@@ -128,14 +143,15 @@ export async function runExplain(payload: unknown, deps: ExplainDeps): Promise<E
     .filter((v) => POLICY_VERSION.test(v))
     .sort()
     .slice(0, MAX_VERSIONS_SEARCHED);
-  const pages = await pagesPart(deps, versions);
+  const { pages, decisions } = await pagesParts(deps, versions);
   const tickets = await ticketsPart(deps, f, mob);
-  await storeLinks(deps, f, pages, tickets);
+  await storeLinks(deps, f, pages, decisions, tickets);
 
   const pageCount = pages.state === 'READY' ? pages.versions.reduce((n, v) => n + v.pages.length, 0) : pages.state;
+  const decisionCount = decisions.state === 'READY' ? decisions.versions.reduce((n, v) => n + v.pages.length, 0) : decisions.state;
   const ticketCount = tickets.state === 'READY' ? `${tickets.tickets.length} of ${tickets.refs.length}` : tickets.state;
-  deps.log(`Finding ${f.findingId}: versions ${versions.join(', ') || 'none'}, pages ${pageCount}, tickets ${ticketCount}, in ${Math.round(deps.now() - started)} ms`);
-  return { outcome: 'READY', policies, pages, tickets };
+  deps.log(`Finding ${f.findingId}: versions ${versions.join(', ') || 'none'}, pages ${pageCount}, past decisions ${decisionCount}, tickets ${ticketCount}, in ${Math.round(deps.now() - started)} ms`);
+  return { outcome: 'READY', policies, pages, decisions, tickets };
 }
 
 /** What the resolver calls, as the viewer. Before setup is complete there is no finding to read. */

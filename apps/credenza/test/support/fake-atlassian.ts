@@ -222,15 +222,20 @@ export class FakeAtlassian implements Atlassian {
       return respond(200, { results: spaces, _links: {} });
     }
     if (method === 'GET' && p === '/wiki/rest/api/search') {
-      const site = /^type = page AND \(title = "((?:[^"\\]|\\.)*)" OR title ~ "\\"([A-Za-z0-9._-]+)\\""\)$/.exec(query.get('cql') ?? '');
-      if (site) {
-        const exact = site[1]!.replace(/\\(.)/g, '$1');
-        const hits = this.pages.filter((x) => x.indexed && (x.title === exact || x.title.includes(site[2]!)));
+      const cql = query.get('cql') ?? '';
+      const unquote = (t: string) => t.replace(/\\(.)/g, '$1');
+      const listed = (hits: FakePage[]) => {
         const limit = Number(query.get('limit') ?? 25);
         return respond(200, {
           results: hits.slice(0, limit).map((x) => ({ content: { id: x.id, type: 'page', title: x.title }, title: x.title, resultGlobalContainer: { title: this.spaces.find((sp) => sp.id === x.spaceId)?.name } })),
         });
-      }
+      };
+      // A policy version's pages: the exact title, or the version as a phrase in the title.
+      const site = /^type = page AND \(title = "((?:[^"\\]|\\.)*)" OR title ~ "\\"([A-Za-z0-9._-]+)\\""\)$/.exec(cql);
+      if (site) return listed(this.pages.filter((x) => x.indexed && (x.title === unquote(site[1]!) || x.title.includes(site[2]!))));
+      // Its decision records: the exact title, or the version and the word "decision" (the search stems it).
+      const decided = /^type = page AND \(title = "((?:[^"\\]|\\.)*)" OR \(title ~ "\\"([A-Za-z0-9._-]+)\\"" AND title ~ "decision"\)\)$/.exec(cql);
+      if (decided) return listed(this.pages.filter((x) => x.indexed && (x.title === unquote(decided[1]!) || (x.title.includes(decided[2]!) && /\bdecisions?\b/i.test(x.title)))));
       const m = /^space = "([^"]+)" AND type = page AND title = "((?:[^"\\]|\\.)*)"$/.exec(query.get('cql') ?? '');
       if (!m) return respond(400, { message: `Unexpected CQL: ${query.get('cql')}` });
       const space = this.spaces.find((s) => s.key === m[1]);

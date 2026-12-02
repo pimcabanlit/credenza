@@ -137,7 +137,7 @@ modules:
       name: Find policy context
       function: rovo-policy
       actionVerb: GET
-      description: For a saved finding, the underwriting policy versions its loans were booked under and how many carry an exception (from the book), the Confluence policy pages and the Jira exception tickets, searched as the user.
+      description: For a saved finding, the policy versions its loans were booked under and how many carry an exception (from the book), the Confluence policy pages and past decision pages, and the Jira exception tickets, searched as the user.
       inputs:
         findingId:
           title: Finding id

@@ -138,6 +138,17 @@ export interface UnderwritingPolicy {
    * marketed through the app draws more stretched borrowers.
    */
   applicantDtiShift: (band: RiskBand, channel: Channel) => number;
+  /**
+   * What the credit committee recorded when it approved this version, for the sample decision page
+   * (sample-content.ts): the story's words, with no figure in them. The generator does not read it,
+   * so it changes no loan.
+   */
+  decision?: PolicyDecision;
+}
+
+export interface PolicyDecision {
+  reasons: readonly string[];
+  conditions: readonly string[];
 }
 
 const BASE_DTI_CAPS: Record<RiskBand, number> = { A: 0.5, B: 0.45, C: 0.4, D: 0.35, E: 0.3 };
@@ -149,6 +160,10 @@ export const POLICIES: readonly UnderwritingPolicy[] = [
     dtiCap: (band) => BASE_DTI_CAPS[band],
     incomeVerification: () => INCOME_VERIFICATION_DEFAULT,
     applicantDtiShift: () => 0,
+    decision: {
+      reasons: ['One set of debt-to-income caps by risk band for every channel, so a loan is underwritten the same way wherever it is applied for.'],
+      conditions: ['The caps are reviewed once a year against each cohort\'s defaults.'],
+    },
   },
   {
     version: 'UL-v3',
@@ -157,5 +172,15 @@ export const POLICIES: readonly UnderwritingPolicy[] = [
     incomeVerification: (band, channel) =>
       band === 'C' && channel === 'WEBI' ? { VRFD: 0.5, NVRF: 0.45, SCRT: 0.05 } : INCOME_VERIFICATION_DEFAULT,
     applicantDtiShift: (band, channel) => (band === 'C' && channel === 'WEBI' ? 0.12 : 0),
+    decision: {
+      reasons: [
+        'Digital applications were being declined at the cap more often than in the other channels, and the committee wanted to grow digital lending in this risk band.',
+        'Asking for income documents was the step most digital applicants left the application at, so stated income is accepted for them.',
+      ],
+      conditions: [
+        'Risk reviews the defaults of the loans booked under the new rule once the first cohort has been on book for twelve months.',
+        'A loan above the new cap still needs an approved exception.',
+      ],
+    },
   },
 ];

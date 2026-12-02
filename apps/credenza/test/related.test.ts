@@ -110,12 +110,14 @@ describe("a finding's related work from Teamwork Graph", () => {
     const { finding, graph, page, issue } = s;
     const ulV2 = page('Underwriting policy UL-v2');
     const ulV3 = page('Underwriting policy UL-v3');
-    expect(finding.confluencePageIds.sort()).toEqual([ulV2.id, ulV3.id].sort());
+    // The decision pages are starting points too (Phase 5, task 4).
+    const decisions = [page('Credit committee decision: UL-v2').id, page('Credit committee decision: UL-v3').id];
+    expect(finding.confluencePageIds.sort()).toEqual([ulV2.id, ulV3.id, ...decisions].sort());
     expect(finding.jiraIssueKeys).toHaveLength(11);
     const followUp = createdFollowUp(s);
     const [first, second] = finding.jiraIssueKeys;
 
-    graph.pageTitles.set(ulV2.id, ulV2.title).set(ulV3.id, ulV3.title);
+    graph.pageTitles.set(ulV2.id, ulV2.title).set(ulV3.id, ulV3.title).set(decisions[0]!, 'Credit committee decision: UL-v2').set(decisions[1]!, 'Credit committee decision: UL-v3');
     graph.pageLinks.set(ulV3.id, [{ pageId: ulV2.id, title: ulV2.title }, { pageId: '555', title: 'Credit committee minutes, March' }]);
     graph.owners.set(ulV3.id, [PIM]);
     graph.contributors.set(ulV3.id, [PIM, RISK_OFFICER]).set(ulV2.id, [RISK_OFFICER]);
@@ -126,7 +128,7 @@ describe("a finding's related work from Teamwork Graph", () => {
 
     const view = ready(await runRelated({ findingId: finding.findingId }, s.deps));
     expect(view.partial).toBe(false);
-    expect(view.started.pages.sort()).toEqual(['Underwriting policy UL-v2', 'Underwriting policy UL-v3']);
+    expect(view.started.pages.sort()).toEqual(['Credit committee decision: UL-v2', 'Credit committee decision: UL-v3', 'Underwriting policy UL-v2', 'Underwriting policy UL-v3']);
     expect(view.started.issues).toEqual([...finding.jiraIssueKeys, followUp]);
     expect(view.pages).toEqual([
       { id: '555', title: 'Credit committee minutes, March', href: '/wiki/pages/viewpage.action?pageId=555', from: ['Underwriting policy UL-v3'] },
@@ -142,7 +144,7 @@ describe("a finding's related work from Teamwork Graph", () => {
     expect(graph.requests).toHaveLength(1);
     expect(s.atl.writes()).toEqual([]);
     expect(s.db.writes).toEqual([]);
-    expect(s.lines.at(-1)).toMatch(/^Finding [0-9a-f-]{36}: from 2 pages and 12 of 12 issues, 1 pages, 1 issues and 2 people; 0 of 18 queries unanswered, in 0 ms$/);
+    expect(s.lines.at(-1)).toMatch(/^Finding [0-9a-f-]{36}: from 4 pages and 12 of 12 issues, 1 pages, 1 issues and 2 people; 0 of 24 queries unanswered, in 0 ms$/);
     // The log line names nothing from the site.
     expect(s.lines.join('\n')).not.toMatch(/Pim|Risk Officer|minutes|Branch/);
   });
@@ -190,7 +192,7 @@ describe("a finding's related work from Teamwork Graph", () => {
     const view = ready(await runRelated({ findingId: s.finding.findingId }, s.deps));
     expect(view.partial).toBe(true);
     expect(view.people.map((p) => p.name)).toEqual(['Pim Cabanlit']);
-    expect(s.lines.at(-1)).toMatch(/2 of 17 queries unanswered, errors OperationNotSupported/);
+    expect(s.lines.at(-1)).toMatch(/2 of 23 queries unanswered, errors OperationNotSupported/);
   });
 
   it('asks nothing until a site admin accepts the graph scopes', async () => {
@@ -214,7 +216,7 @@ describe("a finding's related work from Teamwork Graph", () => {
     const s = await setup({ explain: false });
     expect(s.finding.confluencePageIds).toEqual([]);
     const view = ready(await runRelated({ findingId: s.finding.findingId }, s.deps));
-    expect(view.started.pages).toHaveLength(2);
+    expect(view.started.pages).toHaveLength(4);
     expect(view.started.issues).toHaveLength(11);
   });
 
@@ -274,7 +276,7 @@ describe('the Related work tab', () => {
   it('says what it asked about, where each item was linked from, and why there is nothing to list', () => {
     expect(CAPTION).toMatch(/^From Teamwork Graph, as you can see it\./);
     const base = { outcome: 'READY' as const, pages: [], issues: [], people: [], partial: false };
-    expect(startedLine({ ...base, started: { pages: ['A', 'B'], issues: ['RISK-1'] } })).toBe('Asked about 2 policy pages and 1 ticket or follow-up issue you can see.');
+    expect(startedLine({ ...base, started: { pages: ['A', 'B'], issues: ['RISK-1'] } })).toBe('Asked about 2 policy and decision pages and 1 ticket or follow-up issue you can see.');
     expect(startedLine({ ...base, started: { pages: [], issues: ['RISK-1', 'RISK-2'] } })).toBe('Asked about 2 tickets and follow-up issues you can see.');
     expect(fromWords(['RISK-1', 'RISK-2'])).toBe('RISK-1, RISK-2');
     expect(fromWords(['A', 'B', 'C', 'D', 'E'])).toBe('A, B, C and 2 more');

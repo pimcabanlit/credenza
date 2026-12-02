@@ -6,6 +6,7 @@
  * confirms (apps/credenza/src/sample/).
  */
 import { CHANNELS, INCOME_VERIFICATIONS, RISK_BANDS, type Channel, type IncomeVerification, type RiskBand } from '../types';
+import { addMonths } from '../period';
 import { POLICIES, type UnderwritingPolicy } from './config';
 
 /** The label on every sample ticket, beside its exception number. */
@@ -136,6 +137,57 @@ export function policyPages(policies: readonly UnderwritingPolicy[] = POLICIES):
     ].join('');
     return { version: policy.version, title: policyPageTitle(policy.version), body };
   });
+}
+
+/** The decision page's title. The version is in it, with the word the search tells a decision by. */
+export const decisionPageTitle = (version: string): string => `Credit committee decision: ${version}`;
+
+/**
+ * Whether a page's title reads as a decision record rather than the policy itself: the sample's own
+ * title, or a lender's page with "decision" in it. A title that also names a policy, rules, criteria or
+ * guidelines ("Credit decision policy UL-v3") is the policy, and stays under Policies. The Explain step
+ * keeps the two lists apart by this.
+ */
+export const isDecisionTitle = (title: string): boolean =>
+  /\bdecisions?\b/i.test(title) && !/\b(policy|policies|rules?|criteria|guidelines?|manual)\b/i.test(title);
+
+/**
+ * One credit committee decision page per policy, oldest first: when it was decided (the month before the
+ * policy took effect), what was approved (the policy page's own change lines), and why and on what
+ * conditions (the story's words in `POLICIES`). Every number is the policy's own.
+ */
+export function decisionPages(policies: readonly UnderwritingPolicy[] = POLICIES): PolicyPage[] {
+  const ordered = policiesInOrder(policies);
+  return ordered.map((policy, i) => {
+    const previous = ordered[i - 1];
+    const changes = previous ? policyChanges(previous, policy) : [];
+    const approved = previous
+      ? changes.length > 0
+        ? [p(`The committee approved ${policy.version} to replace ${previous.version}, with these changes:`), ul(changes), p('Every other cap and income check stays as it was.')]
+        : [p(`The committee approved ${policy.version} to replace ${previous.version}, with no change to a cap or an income check.`)]
+      : [p(`The committee approved ${policy.version} as the underwriting policy, with the caps and income checks on its policy page.`)];
+    const reasons = policy.decision?.reasons ?? [];
+    const conditions = policy.decision?.conditions ?? [];
+    const body = [
+      p('Sample content written by Credenza for its synthetic book. It is not a real lender’s committee record.'),
+      h2('Decision'),
+      p(`Decided by the credit committee in ${monthWords(addMonths(policy.effectiveFrom, -1))}. In force from ${monthWords(policy.effectiveFrom)}.`),
+      h2('What was approved'),
+      ...approved,
+      h2('Why'),
+      reasons.length > 0 ? ul(reasons) : p('No reason is on record.'),
+      h2('Conditions'),
+      conditions.length > 0 ? ul(conditions) : p('None.'),
+      h2('The policy'),
+      p(`The caps and income checks in full are on the Confluence page "${policyPageTitle(policy.version)}".`),
+    ].join('');
+    return { version: policy.version, title: decisionPageTitle(policy.version), body };
+  });
+}
+
+/** Every sample page, in the order they are made: the policies, then the decisions. */
+export function samplePages(policies: readonly UnderwritingPolicy[] = POLICIES): PolicyPage[] {
+  return [...policyPages(policies), ...decisionPages(policies)];
 }
 
 /** A loan with an exception, as `exceptionLoansQuery` reads it. */

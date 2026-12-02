@@ -1,4 +1,5 @@
-// The sample content's step (docs/build-plan.md, D2): the policy pages in a Confluence space and one
+// The sample content's step (docs/build-plan.md, D2): the policy pages and the credit committee decision
+// pages (Phase 5, task 4) in a Confluence space and one
 // ticket per exception booked under the newest policy in a Jira project, made as the Jira admin who
 // confirmed. The admin page calls `addSampleStep` again until it says done; each call makes the
 // pages, or one batch of up to 25 tickets (`TICKETS_PER_STEP`), so no call comes near the resolver's
@@ -11,7 +12,7 @@ import {
   newestPolicy,
   OldExceptionRefError,
   parseExceptionLoans,
-  policyPages,
+  samplePages,
   SAMPLE_LABEL,
   type ExceptionLoan,
   type ExceptionLoanRow,
@@ -87,7 +88,7 @@ export async function sampleView(deps: SampleDeps): Promise<SampleView> {
   }
   const plan = {
     policyVersion: policy.version,
-    pageTitles: policyPages().map((p) => p.title),
+    pageTitles: samplePages().map((p) => p.title),
     tickets: exceptions.length,
     label: SAMPLE_LABEL,
   };
@@ -194,7 +195,7 @@ export async function addSampleStep(deps: SampleDeps, input: unknown, accountId:
   }
 
   // The pages first: two calls or so, then the tickets on the next steps.
-  const pages = spaceId === null ? [] : policyPages();
+  const pages = spaceId === null ? [] : samplePages();
   const missing = pages.filter((p) => !record.pages.some((done) => done.title === p.title));
   if (spaceId !== null && record.spaceKey !== null && missing.length > 0) {
     try {

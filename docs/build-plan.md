@@ -268,7 +268,8 @@ Jira; a test proposes from the agent, reads the finding page's Follow-ups tab (P
 proposer from the context, code's text) and finds nothing created in Jira until a person approves
 there. Task 2 is merged (PR #33). Both were deployed to development on Dec 2 as 4.7.0 and met
 their done-whens in Rovo on one-atlas-cfcv (forge-setup.md, "What was verified"). Task 3 is
-built, as Pim approved on Dec 2 (the plan's three choices: every action call recorded, the
+done (PR #35, deployed to development on Dec 2 as 4.8.0 and its done-when met in Rovo on
+one-atlas-cfcv), as Pim approved on Dec 2 (the plan's three choices: every action call recorded, the
 person's own curves of the 2 hours before a save counted, and an "Ask Credenza" button): each call
 is an `agent_step` row (migration `v011`), `save-explanation` (`CREATE`) stores the agent's text on
 the finding, and the finding page's new Explanation tab checks every number in it each time it

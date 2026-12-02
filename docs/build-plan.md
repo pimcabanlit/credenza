@@ -359,6 +359,13 @@ investigation's own status and owner, and keeps the four evidence levels apart.
    "Confirm the 2024 finding").
    Done when: a confirmed investigation shows Confirmed with who, when, the reason and the evidence in
    Activity, and the test set passes at least 11 of 12.
+   As built (PR #44, Dec 2): the Summary's "Where it stands" card carries the buttons the status allows and
+   one dialog (`components/Decide.tsx`); the `changeInvestigationStatus` and `changeInvestigationOwner`
+   resolvers call task 1's functions; three actions tell the agent where an investigation stands
+   (`src/rovo/standing.ts`). On the dev site Pim confirmed the 2024 investigation: Activity shows his
+   name, the time, "confirmed the finding (Open to Confirmed)", his reason and the evidence on record.
+   The test set stands at 12 of 12: Q11 and Q12 asked after the confirmation, Q01 to Q10 as scored in
+   Phase 4, before this prompt.
 4. **Past decisions from Confluence.** The sample content (D2) adds one synthetic credit committee
    decision page per policy version (for UL-v3: what the committee approved in March 2024 and why),
    labelled for Credenza, created as the admin who confirms, once. The investigation's Past decisions

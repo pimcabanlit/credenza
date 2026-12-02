@@ -9,6 +9,7 @@ import { checkNumbers, DEFAULT_CONFIG, generatePortfolio, insertStepStatement, p
 import { FakeAtlassian } from './support/fake-atlassian';
 import { fakeBookDb } from './support/fake-book-db';
 import { FakeGraph } from './support/fake-graph';
+import type { Access } from '../src/shared/access';
 import type { FollowUpProject, FollowUpsView } from '../src/shared/follow-ups';
 import { yearBefore } from '../src/rovo/inputs';
 
@@ -46,7 +47,7 @@ const RISK_TASK: FollowUpProject = {
 };
 
 /** A book, a fake site with (by default) the sample pages and tickets, and the actions' deps over them. */
-async function setup(options: { sample?: boolean; status?: string; site?: typeof SITE | null; confluence?: boolean; project?: FollowUpProject | null } = {}) {
+async function setup(options: { sample?: boolean; status?: string; site?: typeof SITE | null; confluence?: boolean; project?: FollowUpProject | null; access?: Access } = {}) {
   const db = fakeBookDb(config, loans, options.status ?? 'DONE');
   const atl = new FakeAtlassian();
   const graph = new FakeGraph(CLOUD);
@@ -91,6 +92,7 @@ async function setup(options: { sample?: boolean; status?: string; site?: typeof
     },
     followUpProject: async () => (options.project === undefined ? RISK_TASK : options.project),
     isAdmin: async () => false,
+    access: async () => options.access ?? { state: 'OPEN', isAdmin: false },
     clock: () => new Date((at += 1000)),
     newId: () => `00000000-0000-4000-8000-${String((ids += 1)).padStart(12, '0')}`,
     now: () => 0,
@@ -565,6 +567,7 @@ describe('the handler around each action', () => {
     ({
       runner: { write: async (st: Statement) => (written.push(st), 1), read: async () => [] },
       clock: () => new Date('2026-12-02T03:10:00Z'),
+      access: async () => ({ state: 'OPEN', isAdmin: false }),
       newId: () => '00000000-0000-4000-8000-000000000001',
       log: (l: string) => handlerLines.push(l),
     }) as unknown as AgentDeps;
@@ -619,6 +622,51 @@ describe('the handler around each action', () => {
     expect(inputsOf({ findingId: 'f', context: { jira: { issueKey: 'RISK-1' } } })).toEqual({ findingId: 'f' });
     expect(inputsOf(null)).toEqual({});
     expect(inputsOf(['x'])).toEqual({});
+  });
+});
+
+describe('access (D4)', () => {
+  it('refuses every action in the manifest to someone without access, in one sentence, reading and writing nothing but the step', { timeout: 30_000 }, async () => {
+    const { ACCESS_TEXT } = await import('../src/access/access');
+    const { getDecisionHistory } = await import('../src/rovo/history');
+    const { parse } = await import('yaml');
+    const { readFileSync } = await import('node:fs');
+    const runs: Record<string, Parameters<typeof runAction>[1]> = {
+      'get-cohort-curves': getCohortCurves,
+      'explain-cdr-change': explainCdrChange,
+      'find-policy-context': findPolicyContext,
+      'find-related-work': findRelatedWork,
+      'get-follow-ups': getFollowUps,
+      'propose-follow-ups': proposeFollowUps,
+      'save-explanation': saveExplanation,
+      'get-decision-history': getDecisionHistory,
+    };
+    const manifest = parse(readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8')) as { modules: { action: Array<{ key: string }> } };
+    expect(Object.keys(runs).sort()).toEqual(manifest.modules.action.map((a) => a.key).sort());
+    const findingId = 'ca9d4ea6-2236-8e43-aea8-25fa2ee87cd1';
+    const inputs = { target: '2024', baseline: '2023', cohorts: '2023, 2024', findingId, kinds: 'EXCEPTIONS', explanation: 'UL-v3 loans drive it.' };
+    for (const state of ['DENIED', 'NO_PROJECT', 'UNCHECKED'] as const) {
+      const s = await setup({ sample: false, access: { state, isAdmin: false } });
+      let reads = 0;
+      const read = s.deps.runner.read;
+      const deps: AgentDeps = { ...s.deps, runner: { ...s.deps.runner, read: (st) => ((reads += 1), read(st)) } };
+      for (const [key, run] of Object.entries(runs)) {
+        s.db.writes.length = 0;
+        const r = await runAction(key, run, inputs, { principal: { accountId: 'user-5' } }, () => deps, async () => true);
+        expect(r, `${key} ${state}`).toMatchObject({ summary: ACCESS_TEXT[state], figures: [], items: [], links: [] });
+        // Only the refusal's own step, which save-explanation writes only when it saves.
+        expect(s.db.writes.map((w) => w.query.split(' (')[0]), key).toEqual(key === 'save-explanation' ? [] : ['INSERT INTO agent_step']);
+        if (key !== 'save-explanation') expect(s.db.writes[0]!.params).toContain('NO_ACCESS');
+      }
+      expect(reads).toBe(0);
+      expect(s.atl.calls).toEqual([]);
+    }
+  });
+
+  it('answers as before for someone with access', { timeout: 30_000 }, async () => {
+    const s = await setup({ sample: false, access: { state: 'OPEN', isAdmin: false } });
+    const r = await runAction('get-cohort-curves', getCohortCurves, { cohorts: '2023, 2024', monthsOnBook: 12 }, { principal: { accountId: 'user-5' } }, () => s.deps, async () => true);
+    expect(r.figures.length).toBeGreaterThan(0);
   });
 });
 

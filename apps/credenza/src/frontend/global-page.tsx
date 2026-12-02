@@ -1,8 +1,9 @@
 // The Jira global page (Apps > Credenza), in four sections that Jira's sidebar lists (manifest.yml):
-// Overview, Cohort curves, Potential drivers and Investigations. Setup and the book are read here, once, for all four.
+// Overview, Cohort curves, Potential drivers and Investigations. Setup and the book are read here, once, for all four, after the access check (components/AccessGate.tsx).
 
 import React from 'react';
 import ForgeReconciler, { Box } from '@forge/react';
+import { AccessGate } from './components/AccessGate';
 import { Investigation } from './components/Investigation';
 import { RouterProvider } from './router';
 import { useBookStatus } from './useBookStatus';
@@ -27,7 +28,10 @@ ForgeReconciler.render(
   <React.StrictMode>
     {/* Jira's basic layout leaves a margin on the left only; this one matches it on the right, as Qorren's does. */}
     <Box paddingInlineEnd="space.500">
-      <App />
+      {/* Nothing past the gate is asked of the server until Jira says the viewer may open Credenza. */}
+      <AccessGate>
+        <App />
+      </AccessGate>
     </Box>
   </React.StrictMode>,
 );

@@ -258,8 +258,8 @@ export interface CaseScore {
 
 const check = (label: string, pass: boolean, detail: string): TestCheck => ({ label, pass, detail: pass ? null : detail });
 
-/** A step that ran: anything but a failure or setup not being ready. */
-const answered = (s: AgentStep) => s.outcome !== 'ERROR' && s.outcome !== 'NO_SETUP';
+/** A step that ran: anything but a failure, setup not being ready, or the asker refused access (D4). */
+const answered = (s: AgentStep) => s.outcome !== 'ERROR' && s.outcome !== 'NO_SETUP' && s.outcome !== 'NO_ACCESS';
 
 const placesOf = (value: string) => (value.includes('.') ? value.split('.')[1]!.length : 0);
 

@@ -35,6 +35,14 @@ egress.
 
 ## The global page
 
+**Who may open it (D4).** Anyone Jira says has Browse projects in the follow-up project, asked as them,
+and any Jira admin; before an admin picks the follow-up project, only Jira admins
+(`src/access/access.ts`, one `mypermissions` call). The page asks `getAccess` first and shows its sections
+only when it says yes; anyone else reads one sentence that doesn't name the project. The server checks
+again in every other global-page resolver (`guardAll` in `src/resolvers/index.ts`) and before every agent
+action (`runAction`), and a check that fails refuses. Approving, creating and deciding still need Create
+issues in the follow-up project, and Jira, Confluence and Teamwork Graph are still read as the viewer.
+
 The global page follows `docs/design-preferences.md`: one view at a time, chosen from Jira's
 sidebar (the manifest's `sections`, with `layout: basic`), the way Qorren does it. Under
 Apps > Credenza are the steps a risk manager works in (docs/build-plan.md, "Who it is for"):

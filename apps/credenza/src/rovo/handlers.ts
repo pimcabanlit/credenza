@@ -6,10 +6,13 @@
 // rule 1). The agent gets the action's answer; a failure is one plain sentence, with the detail in the
 // log. Forge's consent error is passed on, so the platform can ask the person. Each call that ran is
 // recorded as an `agent_step` row (Phase 4, task 3), which the finding page checks a saved explanation
-// against.
+// against. Before any action runs, the person asking must be allowed to use Credenza (D4, src/access/access.ts);
+// otherwise the answer is one sentence, and the refusal is recorded as a step like any other.
 
 import { randomUUID } from 'node:crypto';
 import { insertStepStatement, SAVE_EXPLANATION, sqlDateTime, stepNumbers } from '@credenza/core';
+import { ACCESS_TEXT } from '../access/access';
+import { forgeAccess } from '../access/service';
 import { isAuthError, isJiraAdmin } from '../atlassian/admin';
 import { asUserClient, confluenceInstalled, hasScopes } from '../atlassian/client';
 import { asUserGraph, isCloudId } from '../atlassian/graph';
@@ -81,6 +84,7 @@ function forgeDeps(cloudId: string | null): AgentDeps {
     linkBase: () => (base ??= siteUrl(atl).then((site) => ({ site, page: globalPagePath() }))),
     followUpProject: kvsFollowUpProjectStore.read,
     isAdmin: () => isJiraAdmin(),
+    access: forgeAccess,
     clock: () => new Date(),
     newId: () => randomUUID(),
     now: () => performance.now(),
@@ -129,7 +133,9 @@ export async function runAction(key: string, run: Run, payload: unknown, context
   try {
     if (await ready()) {
       d = deps(cloudIdFrom(payload, context));
-      outcome = await run(d, inputsOf(payload), accountId);
+      // D4: only someone Jira says may browse the follow-up project, or a Jira admin, gets an answer.
+      const access = await d.access();
+      outcome = access.state === 'OPEN' ? await run(d, inputsOf(payload), accountId) : { outcome: 'NO_ACCESS', response: plain(ACCESS_TEXT[access.state]) };
     } else {
       outcome = { outcome: 'NO_SETUP', response: plain(NOT_READY) };
     }

@@ -56,6 +56,7 @@ function setup(options: { admin?: boolean; ready?: boolean } = {}) {
     linkBase: async () => ({ site: null, page: null }),
     followUpProject: async () => null,
     isAdmin: async () => false,
+    access: async () => ({ state: 'OPEN', isAdmin: true }),
     clock: tick,
     newId: () => `00000000-0000-4000-8000-${String((ids += 1)).padStart(12, '0')}`,
     now: () => 0,

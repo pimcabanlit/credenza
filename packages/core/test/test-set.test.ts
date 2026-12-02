@@ -171,6 +171,8 @@ describe('scoreCase', () => {
     expect(failed(q01, good, [])).toEqual(['Calls get-cohort-curves', 'Every number came from a Credenza action or the question']);
     const errored = { ...CURVES, outcome: 'ERROR' };
     expect(failed(q01, good, [errored])).toEqual(['Calls get-cohort-curves']);
+    // Refused because the asker may not use Credenza (D4): not an answer either.
+    expect(failed(q01, good, [{ ...CURVES, outcome: 'NO_ACCESS' }])).toEqual(['Calls get-cohort-curves']);
     const r = scoreCase(q01, good, []);
     expect(r.checks.find((c) => c.label === 'Calls get-cohort-curves')!.detail).toBe('Called: no calls.');
   });

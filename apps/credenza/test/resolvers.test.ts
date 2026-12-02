@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
 const status = { state: 'READY', tablesReady: 9, tablesTotal: 9 } as const;
+// Open to this viewer: access itself is tested in access.test.ts.
+vi.mock('../src/access/service', () => ({
+  forgeAccess: vi.fn(async () => ({ state: 'OPEN', isAdmin: false })),
+  getAccess: vi.fn(async () => ({ state: 'OPEN', isAdmin: false, message: null })),
+}));
 vi.mock('../src/setup/service', () => ({
   getSetupStatus: vi.fn(async () => status),
   runSetupAgain: vi.fn(async () => ({ queued: true })),

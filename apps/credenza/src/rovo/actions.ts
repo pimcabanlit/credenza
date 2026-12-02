@@ -20,6 +20,7 @@ import { drillAnswer, percent, points, segmentText, share } from '../frontend/in
 import { readCurves } from '../investigation/curves';
 import { issueHref, pageHref, runExplain } from '../investigation/explain';
 import { findingView, saveFindingFrom, uuidFor } from '../investigation/findings';
+import type { Access } from '../shared/access';
 import type { FollowUpProject } from '../shared/follow-ups';
 import type { CurvesView, DrillDownView, ExplainView, FindingView } from '../shared/investigation';
 import { cohortList, cohortOf, findingIdOf, monthsOnBookOf, yearBefore, type Inputs } from './inputs';
@@ -40,6 +41,8 @@ export interface AgentDeps {
   /** The follow-up project a Jira admin saved, and whether the person asking is a Jira admin (src/rovo/follow-ups.ts). */
   followUpProject: () => Promise<FollowUpProject | null>;
   isAdmin: () => Promise<boolean>;
+  /** Whether the person asking may use Credenza at all (D4, src/access/access.ts), checked before every action. */
+  access: () => Promise<Access>;
   /** The current time, for a finding's created_at, a follow-up's proposed_at and a step's created_at. */
   clock: () => Date;
   /** A new random id, for a step (`agent_step.step_id`). */

@@ -200,7 +200,7 @@ defaulted, paid off or 90+ days past due last month are left out, as in
 ### `risk_finding`
 
 A quantitative finding with every input that produced it, and the Confluence
-pages and Jira issues that explain it. "Save as finding" sends only the picks;
+pages and Jira issues that explain it. "Start investigation" sends only the picks;
 the server runs the drill-down again on the book loaded now and stores the
 segment it ends on, with every figure from the engine. A finding's figures are
 written once and never recomputed; the links start as `[]` and the Explain step

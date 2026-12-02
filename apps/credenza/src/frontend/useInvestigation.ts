@@ -1,6 +1,6 @@
 // Reads the investigation from the global page's resolver: the curves once the book is DONE,
 // whether the viewer is a Jira admin while no book is loaded, the drill-down on a click, and the
-// findings: the list, one finding, "Save as finding", and a finding's follow-ups. The curves are read
+// findings: the list, one finding, "Start investigation", and a finding's follow-ups. The curves are read
 // once; changing a pick redraws from what was read, with no new call.
 
 import { useCallback, useEffect, useState } from 'react';
@@ -8,7 +8,7 @@ import { makeInvoke } from '@forge/bridge';
 import type { GlobalPageResolvers } from '../shared/resolvers';
 import type { ExplanationView } from '../shared/explanation';
 import type { FollowUpsResult, FollowUpsView, ProposeFollowUpsRequest } from '../shared/follow-ups';
-import type { ActivityView } from '../shared/decisions';
+import type { ActivityView, DecisionResult, InvestigationState, InvestigationStatus } from '../shared/decisions';
 import type { AnalysisView, CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, RelatedWorkView, SaveFindingResult, Viewer } from '../shared/investigation';
 
 const invoke = makeInvoke<GlobalPageResolvers>();
@@ -217,7 +217,7 @@ export interface SaveState {
 }
 
 /**
- * "Save as finding": sends only the picks, and the server runs the drill-down again and saves where it
+ * "Start investigation": sends only the picks, and the server runs the drill-down again and saves where it
  * ends. Opens the finding once saved, the one saved before included.
  */
 export function useSaveFinding(open: (findingId: string) => void, answerFor: (result: SaveFindingResult) => string | null): SaveState & { save: (request: DrillDownRequest) => void } {
@@ -300,4 +300,53 @@ export function useFollowUps(findingId: string, enabled: boolean) {
     reject: (actionId: string) => send(actionId, () => invoke('rejectFollowUp', { actionId })),
     createIssue: (actionId: string) => send(actionId, () => invoke('createFollowUpIssue', { actionId })),
   };
+}
+
+export interface Deciding {
+  /** The investigation as the last decision left it; absent until one is made here. */
+  state?: InvestigationState;
+  /** What is being sent: `status` or `owner`. */
+  busy?: 'status' | 'owner';
+  /** Why the last decision was not made, in the server's words. */
+  refusal?: string;
+  /** How many decisions were made here, so the activity reads again. */
+  made: number;
+  /** Whether the status dialog is open: it shows a refusal itself. */
+  dialogOpen?: boolean;
+  changeStatus: (to: InvestigationStatus, reason: string) => Promise<boolean>;
+  changeOwner: (take: boolean) => void;
+  clearRefusal: () => void;
+}
+
+const NOT_REACHED = 'Credenza could not reach the server. Reload the page to see the investigation as it is.';
+
+/**
+ * An investigation's decisions: its status, with a reason, and its owner. The server answers with the
+ * investigation as it is now, made or refused, and that is what the page then shows.
+ */
+export function useDecisions(findingId: string): Deciding {
+  const [s, setS] = useState<Pick<Deciding, 'state' | 'busy' | 'refusal' | 'made'>>({ made: 0 });
+
+  const send = useCallback((busy: 'status' | 'owner', write: () => Promise<DecisionResult>): Promise<boolean> => {
+    setS((was) => ({ ...was, busy, refusal: undefined }));
+    return write()
+      .then((result) => {
+        setS((was) => ({
+          state: result.investigation ?? was.state,
+          made: result.ok ? was.made + 1 : was.made,
+          refusal: result.ok ? undefined : (result.message ?? 'Credenza could not do that. Reload the page to see the investigation as it is.'),
+        }));
+        return result.ok;
+      })
+      .catch((error: unknown) => {
+        console.error('Could not change the investigation', error);
+        setS((was) => ({ ...was, busy: undefined, refusal: NOT_REACHED }));
+        return false;
+      });
+  }, []);
+
+  const changeStatus = useCallback((to: InvestigationStatus, reason: string) => send('status', () => invoke('changeInvestigationStatus', { findingId, to, reason })), [findingId, send]);
+  const changeOwner = useCallback((take: boolean) => void send('owner', () => invoke('changeInvestigationOwner', { findingId, take })), [findingId, send]);
+  const clearRefusal = useCallback(() => setS((was) => ({ ...was, refusal: undefined })), []);
+  return { ...s, changeStatus, changeOwner, clearRefusal };
 }

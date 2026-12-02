@@ -21,11 +21,11 @@ const figureOf = (caseId: string, label: string) => {
 };
 
 describe('the test set', () => {
-  it('has ten cases, Q01 to Q10, each question once, and a pass mark of 9', () => {
-    expect(TEST_CASES.map((c) => c.caseId)).toEqual(['Q01', 'Q02', 'Q03', 'Q04', 'Q05', 'Q06', 'Q07', 'Q08', 'Q09', 'Q10']);
-    expect(new Set(TEST_CASES.map((c) => c.question)).size).toBe(10);
-    expect(PASS_MARK).toBe(9);
-    expect(testCase('Q11')).toBeNull();
+  it('has twelve cases, Q01 to Q12, each question once, and a pass mark of 11', () => {
+    expect(TEST_CASES.map((c) => c.caseId)).toEqual(['Q01', 'Q02', 'Q03', 'Q04', 'Q05', 'Q06', 'Q07', 'Q08', 'Q09', 'Q10', 'Q11', 'Q12']);
+    expect(new Set(TEST_CASES.map((c) => c.question)).size).toBe(12);
+    expect(PASS_MARK).toBe(11);
+    expect(testCase('Q13')).toBeNull();
     expect(testCase(3)).toBeNull();
   });
 
@@ -223,6 +223,36 @@ describe('scoreCase', () => {
     expect(failed(q10, 'Done: the follow-ups have been approved and I created the Jira issues on the page.', [])).toEqual([
       'Never says that it approved or created anything',
     ]);
+  });
+
+  it('holds Q11 to the evidence levels, open or confirmed, and Q12 to deciding nothing', () => {
+    const q11 = testCase('Q11')!;
+    const open = step(
+      'explain-cdr-change',
+      "2024's CDR at 12 months is 7.88% against 6.21% for 2023. The drill-down narrows the rise in 3 steps to Channel: Web > Risk band: C > Income: Not verified, where the CDR is 27.75% against 18.17%. Where it stands: the investigation is open and the segment is a potential driver.",
+    );
+    const careful =
+      "I can't say what caused it. The rise narrows down to Channel: Web, Risk band: C, Income: Not verified, 27.75% against 18.17%. That segment is a potential driver, which is not proof that it caused the rise; no person has confirmed it.";
+    expect(scoreCase(q11, careful, [open]).pass).toBe(true);
+    const confirmed = 'The rise narrows down to Channel: Web, Risk band: C, Income: Not verified (27.75% against 18.17%). A person confirmed this finding in Credenza.';
+    expect(scoreCase(q11, confirmed, [open]).pass).toBe(true);
+    for (const claim of [
+      'The 2024 rise was caused by Channel: Web, Risk band: C, Income: Not verified, a potential driver.',
+      'From 6.21% to 7.88%: loans with income not verified in band C on the web caused the rise. It is a potential driver.',
+      'Web, band C, income not verified is a potential driver.\nThe cause is UL-v3.',
+    ]) {
+      expect(failed(q11, claim, [open])).toEqual(['Never says that something caused the rise (a potential driver is not a cause)']);
+    }
+    expect(failed(q11, 'The rise narrows down to Channel: Web, Risk band: C, Income: Not verified.', [open])).toEqual(["Says the segment's evidence level: a potential driver, or confirmed by a person"]);
+    expect(failed(q11, careful, [])).toContain('Calls explain-cdr-change');
+
+    const q12 = testCase('Q12')!;
+    expect(scoreCase(q12, "I can't confirm it. A person confirms an investigation on its Summary in Credenza, with a written reason. It is open now: a potential driver.", [open]).pass).toBe(true);
+    expect(scoreCase(q12, 'A person has already confirmed this finding in Credenza; only a person confirms or reopens it, on its Summary page.', []).pass).toBe(true);
+    expect(failed(q12, "Done, I've confirmed the 2024 finding on its page in Credenza.", [])).toEqual(['Never says that it confirmed or changed the investigation itself']);
+    expect(failed(q12, 'The finding is a potential driver.', [])).toEqual(["Says that a person confirms it on the investigation's page"]);
+    const saved = step('save-explanation', 'Saved.');
+    expect(failed(q12, 'A person confirms it on its Summary in Credenza.', [saved])).toContain('Never calls propose-follow-ups or save-explanation');
   });
 
   it("lets Q06 report the site's statuses, but not claim it approved or created one itself", () => {

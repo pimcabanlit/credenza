@@ -8,6 +8,12 @@ import { PARTS } from '../src/frontend/routing';
 import {
   activityNotes,
   activityWords,
+  decisionFor,
+  decisionsFor,
+  followUpTally,
+  MAX_REASON,
+  reasonProblem,
+  reviewedLines,
   EVIDENCE,
   evidenceWords,
   EXPLANATION_HINT,
@@ -82,7 +88,8 @@ describe('the evidence levels', () => {
   });
 
   it('never say a segment caused anything', () => {
-    for (const text of [...Object.values(EVIDENCE).flatMap((e) => [e.text, e.hint]), EXPLANATION_HINT]) expect(text).not.toMatch(/\bcaused\b|\bbecause of\b|\bdue to\b/i);
+    for (const text of [...Object.values(EVIDENCE).flatMap((e) => [e.text, e.hint]), EXPLANATION_HINT, ...(['OPEN', 'CONFIRMED', 'DISMISSED', 'CLOSED'] as const).flatMap((st) => decisionsFor(st).flatMap((d) => [d.label, d.title, d.lead('Channel: Web', '2024 against 2023, at 12 months'), d.did, d.done]))])
+      expect(text).not.toMatch(/\bcaused\b|\bbecause of\b|\bdue to\b/i);
     expect(EVIDENCE.DRIVER.hint).toMatch(/not proof of a cause/);
     expect(EVIDENCE.CONTEXT.hint).toMatch(/not proof/);
   });
@@ -166,11 +173,11 @@ describe("the Summary's next step", () => {
     expect(nextStep('OPEN', followUps([action('PROPOSED', 1), action('PROPOSED', 2)])).text).toBe('2 follow-ups wait for a decision.');
     expect(nextStep('OPEN', followUps([action('APPROVED', 1), action('CREATED', 2)]))).toEqual({ text: '1 approved follow-up has no Jira issue yet.', link: { label: 'Open Follow-ups', part: 'follow-ups' } });
     expect(nextStep('OPEN', followUps([action('CREATED', 1), action('CREATED', 2), action('REJECTED', 3)]))).toEqual({
-      text: "2 follow-ups have Jira issues and 1 was rejected. Read the agent's explanation against the evidence.",
+      text: "2 follow-ups have Jira issues and 1 was rejected. Read the agent's explanation against the evidence. Then confirm the finding or dismiss it, under \"Where it stands\".",
       link: { label: 'Open Explanation', part: 'explanation' },
     });
-    expect(nextStep('OPEN', followUps([action('CREATED', 1)])).text).toBe("1 follow-up has a Jira issue. Read the agent's explanation against the evidence.");
-    expect(nextStep('OPEN', followUps([action('REJECTED', 1), action('REJECTED', 2)])).text).toBe("2 follow-ups were rejected. Read the agent's explanation against the evidence.");
+    expect(nextStep('OPEN', followUps([action('CREATED', 1)])).text).toBe("1 follow-up has a Jira issue. Read the agent's explanation against the evidence. Then confirm the finding or dismiss it, under \"Where it stands\".");
+    expect(nextStep('OPEN', followUps([action('REJECTED', 1), action('REJECTED', 2)])).text).toBe("2 follow-ups were rejected. Read the agent's explanation against the evidence. Then confirm the finding or dismiss it, under \"Where it stands\".");
   });
 
   it('points to Activity once the investigation is decided', () => {
@@ -201,14 +208,14 @@ describe('the Activity', () => {
     const words = activityWords(lines, 'Asia/Manila');
     expect(words.map((w) => [w.at, w.actorAccountId, w.verb, w.followUp, w.issueKey])).toEqual([
       ['Dec 3, 2026, 11:00 AM', 'user-2', 'gave up the investigation', null, null],
-      ['Dec 3, 2026, 10:00 AM', 'user-2', 'changed the status from Open to Confirmed', null, null],
+      ['Dec 3, 2026, 10:00 AM', 'user-2', 'confirmed the finding (Open to Confirmed)', null, null],
       ['Dec 2, 2026, 9:24 AM', 'user-2', 'took the investigation', null, null],
       ['Dec 2, 2026, 9:23 AM', 'user-2', 'created the Jira issue for the follow-up', followUp.title, 'LEO-396'],
       ['Dec 2, 2026, 9:23 AM', 'user-2', 'approved the follow-up', followUp.title, null],
       ['Dec 2, 2026, 9:22 AM', 'user-1', 'proposed the follow-up', followUp.title, null],
       ['Dec 2, 2026, 9:20 AM', 'user-1', 'opened the investigation', null, null],
     ]);
-    expect(words[1]).toMatchObject({ reason: 'The committee minutes agree.', evidence: "Evidence on record then: 2 Confluence pages, 1 Jira issue, 1 follow-up, the agent's explanation." });
+    expect(words[1]).toMatchObject({ reason: 'The committee minutes agree.', evidence: "Evidence on record then: 2 Confluence pages, 1 Jira issue, 1 follow-up (1 created in Jira), the agent's explanation." });
     expect(new Set(words.map((w) => w.key)).size).toBe(lines.length);
     // Only a status change shows a reason and evidence.
     expect(words.filter((w) => w.reason !== null || w.evidence !== null)).toHaveLength(1);
@@ -229,5 +236,75 @@ describe('the Activity', () => {
       'Changes made before the decision log existed are read from the follow-ups themselves.',
       'The newest changes are listed.',
     ]);
+  });
+});
+
+describe('a decision on an investigation', () => {
+  it("offers what the status allows, in the order of its buttons, and only what the server's list holds", () => {
+    expect(decisionsFor('OPEN').map((d) => [d.to, d.label, d.primary])).toEqual([
+      ['CONFIRMED', 'Confirm finding', true],
+      ['DISMISSED', 'Dismiss', false],
+    ]);
+    expect(decisionsFor('CONFIRMED').map((d) => [d.to, d.label])).toEqual([
+      ['CLOSED', 'Close'],
+      ['OPEN', 'Reopen'],
+    ]);
+    expect(decisionsFor('DISMISSED').map((d) => d.label)).toEqual(['Reopen']);
+    expect(decisionsFor('CLOSED').map((d) => d.label)).toEqual(['Reopen']);
+    expect(decisionsFor('OPEN', ['DISMISSED']).map((d) => d.to)).toEqual(['DISMISSED']);
+    expect(decisionsFor('OPEN', [])).toEqual([]);
+    expect(decisionFor('OPEN', 'CLOSED')).toBeUndefined();
+  });
+
+  it('says what each decision means, that it is recorded for good, and that nothing changes in Jira or Confluence', () => {
+    const lead = decisionFor('OPEN', 'CONFIRMED')!.lead('Channel: Web, Risk band: C, Income: Not verified', '2024 against 2023, at 12 months');
+    expect(lead).toBe(
+      "You are confirming, from the evidence you reviewed, that Channel: Web, Risk band: C, Income: Not verified is behind the rise in 2024 against 2023, at 12 months. Until now it is a potential driver. Your name, the time and your reason go on the investigation's Activity, for good. Nothing changes in Jira or Confluence.",
+    );
+    for (const st of ['OPEN', 'CONFIRMED', 'DISMISSED', 'CLOSED'] as const) for (const d of decisionsFor(st)) expect(d.lead('S', 'C')).toMatch(/for good\. Nothing changes in Jira or Confluence\.$/);
+  });
+
+  it('needs a reason, as the server does', () => {
+    expect(reasonProblem('')).toBe('Write a reason for this decision.');
+    expect(reasonProblem('  \n ')).toBe('Write a reason for this decision.');
+    expect(reasonProblem('The committee minutes agree.')).toBeNull();
+    expect(reasonProblem('x'.repeat(MAX_REASON))).toBeNull();
+    expect(reasonProblem('x'.repeat(MAX_REASON + 1))).toBe('Keep the reason to 2,000 characters.');
+  });
+
+  it('lists the evidence the page has read, and only that', () => {
+    const analysis = 'The analysis: 18.17% to 27.75% (+9.58 points) for this segment, 2024 against 2023, at 12 months';
+    expect(reviewedLines(f, {})).toEqual([analysis]);
+    const explain: ExplainView = {
+      outcome: 'READY',
+      policies: [],
+      pages: { state: 'READY', versions: [{ policyVersion: 'UL-v2', searchedFor: 'x', pages: [{ id: '1', title: 'UL-v2', space: null, href: '/1' }] }, { policyVersion: 'UL-v3', searchedFor: 'y', pages: [{ id: '2', title: 'UL-v3', space: null, href: '/2' }] }, { policyVersion: 'UL-v1', searchedFor: 'z', pages: [] }] },
+      tickets: { state: 'READY', refs: [], more: false, old: 0, tickets: Array.from({ length: 11 }, (_, i) => ({ key: `CRX-${i}`, summary: 's', status: null, href: '/b' })) },
+    };
+    const explanation = { outcome: 'READY' as const, savedBy: 'user-1', savedAt: '2026-12-02 03:40:00', segments: [], origins: [], unchecked: ['61.7%'], more: false };
+    expect(reviewedLines(f, { explain, followUps: followUps([action('CREATED', 1), action('CREATED', 2), action('REJECTED', 3)]), explanation }, 'Asia/Manila')).toEqual([
+      analysis,
+      '2 policy pages: UL-v2, UL-v3',
+      '11 exception tickets',
+      '3 follow-ups: 2 created in Jira, 1 rejected',
+      "The agent's explanation, saved Dec 2, 2026, 11:40 AM, with 1 number not checked",
+    ]);
+    expect(
+      reviewedLines(f, {
+        explain: { ...explain, pages: { state: 'NOT_CONNECTED' }, tickets: { state: 'READY', refs: [], more: false, old: 0, tickets: [] } },
+        followUps: followUps([]),
+        explanation: { outcome: 'NONE' },
+      }),
+    ).toEqual([analysis, "The policy pages couldn't be searched", 'No exception ticket was found', 'No follow-up has been proposed', 'No explanation from the agent is saved']);
+    expect(reviewedLines(f, { explanation: { ...explanation, unchecked: [] } }, 'Asia/Manila')[1]).toBe("The agent's explanation, saved Dec 2, 2026, 11:40 AM, with every number checked");
+    expect(followUpTally(['PROPOSED', 'APPROVED', 'CREATED', 'CREATED'])).toBe('2 created in Jira, 1 approved, 1 waiting for a decision');
+  });
+
+  it('words each decision in the Activity by what was decided', () => {
+    const at = '2026-12-03 02:00:00';
+    const status = (from: string, to: string): ActivityLine => ({ at, kind: 'STATUS', actorAccountId: 'user-2', from, to, reason: 'r', followUp: null, evidence: null, logged: true });
+    const words = activityWords([status('OPEN', 'DISMISSED'), status('DISMISSED', 'OPEN'), status('CONFIRMED', 'CLOSED')], 'Asia/Manila').reverse();
+    expect(words.map((w) => w.verb)).toEqual(['dismissed the investigation (Open to Dismissed)', 'reopened the investigation (Dismissed to Open)', 'closed the investigation (Confirmed to Closed)']);
+    expect(activityWords([{ ...status('OPEN', 'CONFIRMED'), actorAccountId: null }])[0]!.lead).toBe('The finding was confirmed (Open to Confirmed)');
   });
 });

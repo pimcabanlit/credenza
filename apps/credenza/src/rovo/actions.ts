@@ -8,13 +8,14 @@
 // Inputs come from the model, so each is checked here before it reaches SQL or the engine (src/rovo/
 // inputs.ts, REVIEW.md rule 8); the existing functions check them again. Jira and Confluence text comes
 // back only as quoted text. No action here writes to Jira or Confluence: explain-cdr-change saves the
-// finding to Credenza's own table, once, as "Save as finding" does, and find-policy-context adds the
+// finding to Credenza's own table, once, as "Start investigation" does, and find-policy-context adds the
 // page ids and issue keys found to the finding, as the page's Explain does.
 
 import { findingQuery, HEADLINE_MOB, parseFinding, readLatestSeedRun, type FindingRow, type SqlRunner } from '@credenza/core';
 import type { Atlassian } from '../atlassian/client';
 import type { GraphRequest } from '../atlassian/graph';
 import { comparisonWords, segmentWords } from '../frontend/findings-text';
+import { standingItem, standingWords } from './standing';
 import { drillAnswer, percent, points, segmentText, share } from '../frontend/investigation-text';
 import { readCurves } from '../investigation/curves';
 import { issueHref, pageHref, runExplain } from '../investigation/explain';
@@ -183,6 +184,8 @@ export async function explainCdrChange(deps: AgentDeps, inputs: Inputs, accountI
   }
   if (view.outcome !== 'FOUND' || result.outcome !== 'SAVED') return noFinding(deps, view, pair, monthsOnBook);
 
+  // A finding saved before may have been confirmed or dismissed since; one saved now is open.
+  const status = (result.alreadySaved ? (await readFindingView(deps.runner, result.findingId))?.status : undefined) ?? 'OPEN';
   const h = view.headline;
   const path = view.steps.map((s) => segmentText(s.dimension, s.segment)).join(' > ');
   const last = view.steps.at(-1)!;
@@ -193,7 +196,8 @@ export async function explainCdrChange(deps: AgentDeps, inputs: Inputs, accountI
   const summary =
     `${h.target}'s CDR at ${h.monthsOnBook} months is ${percent(h.targetCdr)} against ${percent(h.baselineCdr)} for ${h.baseline} (${points(h.targetCdr - h.baselineCdr)} points). ` +
     `The drill-down narrows the rise in ${view.steps.length} ${view.steps.length === 1 ? 'step' : 'steps'} to ${path}, where the CDR is ${percent(last.targetCdr)} against ${percent(last.baselineCdr)}. ` +
-    `${result.alreadySaved ? 'This finding was saved before' : 'Saved as a finding'} (${result.findingId})${url ? '' : `: find it in ${FINDINGS_WHERE}`}.`;
+    `${result.alreadySaved ? 'This finding was saved before' : 'Saved as a finding'} (${result.findingId})${url ? '' : `: find it in ${FINDINGS_WHERE}`}. ` +
+    standingWords(status);
   const items = view.steps.map((s, i) => ({
     step: i + 1,
     segment: segmentText(s.dimension, s.segment),
@@ -206,7 +210,7 @@ export async function explainCdrChange(deps: AgentDeps, inputs: Inputs, accountI
   return {
     outcome: result.alreadySaved ? 'FOUND_SAVED_BEFORE' : 'FOUND_SAVED',
     findingId: result.findingId,
-    response: { summary, figures, items: [{ findingId: result.findingId, segment: path }, ...items], links, quoted: [], next: [`find-policy-context with findingId ${result.findingId}, for the policies and exception tickets behind it`] },
+    response: { summary, figures, items: [{ findingId: result.findingId, segment: path, ...standingItem(status) }, ...items], links, quoted: [], next: [`find-policy-context with findingId ${result.findingId}, for the policies and exception tickets behind it`] },
   };
 }
 
@@ -258,7 +262,7 @@ export async function findPolicyContext(deps: AgentDeps, inputs: Inputs): Promis
   const findingLink = findingUrl(base, f.findingId);
   if (findingLink) links.push({ title: 'The finding in Credenza', url: findingLink });
   const quoted: Quoted[] = [];
-  const items: unknown[] = [{ findingId: f.findingId, segment, comparison: comparisonWords(f), policies: view.policies }];
+  const items: unknown[] = [{ findingId: f.findingId, segment, comparison: comparisonWords(f), ...standingItem(f.status), policies: view.policies }];
 
   const pages = view.pages;
   if (pages.state === 'READY') {
@@ -294,7 +298,7 @@ export async function findPolicyContext(deps: AgentDeps, inputs: Inputs): Promis
     sentences.push(`Jira: ${blockedWords(tickets, 'the exception tickets')}`);
   }
 
-  const summary = `The finding: ${segment}, ${comparisonWords(f)}. Loans in the segment by policy version: ${sentences.join(' ')}${findingLink ? '' : ` Find the finding in ${FINDINGS_WHERE}.`}`;
+  const summary = `The finding: ${segment}, ${comparisonWords(f)}. Loans in the segment by policy version: ${sentences.join(' ')}${findingLink ? '' : ` Find the finding in ${FINDINGS_WHERE}.`} ${standingWords(f.status)}`;
   return { outcome: 'READY', findingId, response: { summary, figures, items, links, quoted, next: [] } };
 }
 

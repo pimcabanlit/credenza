@@ -1,7 +1,7 @@
-// The global page's four sections, one per view (docs/design-preferences.md): Overview, Cohort curves, What
-// drives it and Investigations, as Jira's sidebar lists them. The cohorts and the month on book picked carry over
-// from one section to the next, and so does the last drill-down. On Cohort curves and What drives it the
-// title, the pickers and "Find what drives it" stay at the top while the section under them scrolls.
+// The global page's four sections, one per view (docs/design-preferences.md): Overview, Cohort curves, Potential
+// drivers and Investigations, as Jira's sidebar lists them. The cohorts and the month on book picked carry over
+// from one section to the next, and so does the last drill-down. On Cohort curves and Potential drivers the
+// title, the pickers and "Find potential drivers" stay at the top while the section under them scrolls.
 // Investigations needs no book: an investigation is read back as saved, so it opens once setup is done.
 
 import React, { useCallback, useState } from 'react';
@@ -130,9 +130,9 @@ function Loaded({ view, book }: { view: Ready; book: BookStatusView }) {
             <Select inputId="credenza-mob" options={months} value={months.find((o) => o.value === mob) ?? null} onChange={(o: { value: number } | null) => o && setMob(o.value)} />
           </Box>
           <Button appearance="primary" isDisabled={drill.running || target === baseline} onClick={() => find()}>
-            Find what drives it
+            Find potential drivers
           </Button>
-          {drill.running ? <Spinner label="Finding what drives it" /> : null}
+          {drill.running ? <Spinner label="Finding the potential drivers" /> : null}
         </Inline>
         {note ? <Text color="color.text.subtle">{note}</Text> : null}
       </Stack>

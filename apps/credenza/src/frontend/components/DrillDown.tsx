@@ -1,6 +1,6 @@
-// The What drives it section: the drill-down's answer for the cohorts and month on book picked above. Three
+// The Potential drivers section: the drill-down's answer for the cohorts and month on book picked above. Three
 // tiles (each cohort's CDR and the change), the path it narrowed the rise down, and a table of its steps,
-// each name and figure explained on hover, and "Save as finding" to keep where it ends. With no path, the
+// each name and figure explained on hover, and "Start investigation" to keep where it ends. With no path, the
 // plain answer.
 
 import React from 'react';
@@ -12,7 +12,7 @@ import { End, tableHead } from './table-head';
 
 interface Props {
   running: boolean;
-  /** The result and error for the picks above; absent until "Find what drives it" runs for them. */
+  /** The result and error for the picks above; absent until "Find potential drivers" runs for them. */
   result?: DrillDownView;
   error?: string;
   /** Saves the segment the drill-down ends on as a finding; the server runs it again for these picks. */
@@ -27,7 +27,7 @@ const FIGURES = new Set([2, 3, 4, 5, 6, 7, 8]);
 const EXPLAINS = 6;
 
 export function DriversSection({ running, result, error, onSave, saving, saveAnswer }: Props) {
-  if (running) return <Spinner label="Finding what drives it" />;
+  if (running) return <Spinner label="Finding the potential drivers" />;
   if (error) {
     return (
       <SectionMessage appearance="error" title="Could not run the drill-down">
@@ -35,7 +35,7 @@ export function DriversSection({ running, result, error, onSave, saving, saveAns
       </SectionMessage>
     );
   }
-  if (!result) return <Text color="color.text.subtle">Pick two cohorts and a month on book, then Find what drives it.</Text>;
+  if (!result) return <Text color="color.text.subtle">Pick two cohorts and a month on book, then Find potential drivers.</Text>;
 
   const tiles =
     'headline' in result ? (
@@ -66,13 +66,13 @@ export function DriversSection({ running, result, error, onSave, saving, saveAns
       <Inline space="space.150" alignBlock="center">
         <Box>
           <Button isDisabled={saving} onClick={onSave}>
-            Save as finding
+            Start investigation
           </Button>
         </Box>
-        {saving ? <Spinner label="Saving the finding" size="small" /> : null}
+        {saving ? <Spinner label="Starting the investigation" size="small" /> : null}
       </Inline>
       {saveAnswer ? (
-        <SectionMessage appearance="warning" title="Nothing was saved">
+        <SectionMessage appearance="warning" title="No investigation was started">
           <Text>{saveAnswer}</Text>
         </SectionMessage>
       ) : null}

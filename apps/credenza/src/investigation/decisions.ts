@@ -8,7 +8,7 @@
 // the payload's. The reason is a person's text: tidied and capped in core, bound as a SQL parameter, shown
 // as text. The evidence an event holds is read here from Credenza's own tables, never taken from the request.
 //
-// No resolver calls the changes yet: the dialog that does is Phase 5, task 3.
+// The global page's resolvers call the changes from the Summary's dialog (Phase 5, task 3).
 
 import {
   actionsForFindingQuery,
@@ -164,7 +164,7 @@ const deps = (): DecisionDeps => ({
 
 const NO_SETUP: DecisionResult = { ok: false, message: 'Credenza is still setting up its tables. Try again once setup is complete.', investigation: null };
 
-/** What the resolvers will call (Phase 5, tasks 2 and 3), as the viewer. */
+/** What the resolvers call, as the viewer. */
 export async function getActivity(payload: unknown): Promise<ActivityView> {
   return (await isSetupReady()) ? readActivity(payload, { runner: forgeSql }) : { outcome: 'NO_SETUP' };
 }

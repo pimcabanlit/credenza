@@ -3,10 +3,11 @@
 // by code from the status and the follow-ups (workspace-text.ts). The figures are never worked out again.
 
 import React from 'react';
-import { Box, Icon, Inline, Lozenge, SectionMessage, Stack, Tag, Text, User } from '@forge/react';
+import { Box, Button, Icon, Inline, Lozenge, SectionMessage, Spinner, Stack, Tag, Text, User } from '@forge/react';
 import { bookNote, comparisonWords, findingChips, findingTiles } from '../findings-text';
 import type { Part } from '../routing';
-import { nextStep, segmentLevel, standingFacts, STATUS } from '../workspace-text';
+import type { Deciding } from '../useInvestigation';
+import { decisionsFor, nextStep, segmentLevel, standingFacts, STATUS, type Decision } from '../workspace-text';
 import type { FollowUpsView } from '../../shared/follow-ups';
 import type { FindingBookCheck, FindingView } from '../../shared/investigation';
 import { Card, CardHeading, Evidence, Fact, LinkText, StatTile, Tiles } from './page';
@@ -17,13 +18,24 @@ interface Props {
   /** The follow-ups once read; the next step waits for them. */
   followUps?: FollowUpsView;
   onOpen: (part: Part) => void;
+  /** The decisions made here and what the last one answered. */
+  deciding: Deciding;
+  /** The statuses the server says this one may move to; absent until a decision answers. */
+  next?: readonly FindingView['status'][];
+  /** The viewer's account, for "Assign to me" and "Give it up"; absent when the page doesn't know it. */
+  viewerAccountId?: string;
+  /** Opens the dialog for a decision. */
+  onDecide: (decision: Decision) => void;
 }
 
-export function SummarySection({ finding: f, book, followUps, onOpen }: Props) {
+export function SummarySection({ finding: f, book, followUps, onOpen, deciding, next, viewerAccountId, onDecide }: Props) {
   const note = bookNote(f, book);
   const chips = findingChips(f);
   const facts = standingFacts(f);
   const step = nextStep(f.status, followUps);
+  const decisions = decisionsFor(f.status, next);
+  const mine = viewerAccountId !== undefined && f.ownerAccountId === viewerAccountId;
+  const busy = deciding.busy !== undefined;
   return (
     <Stack space="space.200">
       {note.warning ? (
@@ -64,6 +76,23 @@ export function SummarySection({ finding: f, book, followUps, onOpen }: Props) {
                 </Inline>
               </Fact>
             ) : null}
+          </Inline>
+          {/* A refusal of a status change shows in its dialog; this is the owner's. */}
+          {deciding.refusal && deciding.busy === undefined && !deciding.dialogOpen ? (
+            <SectionMessage appearance="warning">
+              <Text>{deciding.refusal}</Text>
+            </SectionMessage>
+          ) : null}
+          <Inline space="space.100" rowSpace="space.100" alignBlock="center" shouldWrap>
+            {decisions.map((d) => (
+              <Button key={d.to} appearance={d.primary ? 'primary' : 'default'} isDisabled={busy} onClick={() => onDecide(d)}>
+                {d.label}
+              </Button>
+            ))}
+            <Button appearance="subtle" isDisabled={busy} onClick={() => deciding.changeOwner(!mine)}>
+              {mine ? 'Give it up' : 'Assign to me'}
+            </Button>
+            {deciding.busy === 'owner' ? <Spinner label="Changing the owner" size="small" /> : null}
           </Inline>
         </Stack>
       </Card>

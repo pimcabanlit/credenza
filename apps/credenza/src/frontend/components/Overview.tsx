@@ -47,7 +47,7 @@ export function Overview({ view, book, onFind, running }: Props) {
                 {onFind ? (
                   <Box>
                     <Button appearance="primary" isDisabled={running} onClick={onFind}>
-                      Find what drives it
+                      Find potential drivers
                     </Button>
                   </Box>
                 ) : null}
@@ -87,8 +87,8 @@ const third = xcss({ flexGrow: 1, width: '0px', minWidth: '220px' });
 
 const STEPS = [
   { title: 'Cohort curves', text: 'See which cohort defaults faster than the one before it.' },
-  { title: 'What drives it', text: 'Narrow the rise down to the loans behind it.' },
-  { title: 'Investigations', text: 'Save what drives it, read the policies and past tickets behind it, and approve follow-up work in Jira.' },
+  { title: 'Potential drivers', text: 'Narrow the rise down to the loans behind it.' },
+  { title: 'Investigations', text: 'Start an investigation from a potential driver, read the policies and past tickets behind it, and approve follow-up work in Jira.' },
 ];
 
 /** Where setup or the book stands, the admin's way to load it, and on the Overview what each section does. */

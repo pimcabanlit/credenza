@@ -12,7 +12,7 @@ import type {
   SaveFollowUpProjectRequest,
   SaveFollowUpProjectResult,
 } from './follow-ups';
-import type { ActivityView } from './decisions';
+import type { ActivityView, DecisionResult, InvestigationStatus } from './decisions';
 import type { AnalysisView, CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, RelatedWorkView, SaveFindingResult, Viewer } from './investigation';
 import type { AddSampleRequest, AddSampleResult, SampleView } from './sample';
 import type { RunSetupAgainResult, SetupStatus } from './setup';
@@ -39,6 +39,13 @@ export type GlobalPageResolvers = {
   getAnalysis: (request: { findingId: string }) => AnalysisView;
   /** An investigation's activity, oldest first: its decision log, and what its rows say where the log has no event. Reads only, but for finishing a change that stopped half way. */
   getActivity: (request: { findingId: string }) => ActivityView;
+  /**
+   * Confirms, dismisses, closes or reopens an investigation, with a written reason. Who decides is the platform's
+   * account, checked with Jira as an approver is; the evidence the event holds is read by the server.
+   */
+  changeInvestigationStatus: (request: { findingId: string; to: InvestigationStatus; reason: string }) => DecisionResult;
+  /** Takes the investigation (`take`) or gives it up: the owner becomes the caller or nobody, never an account from the page. */
+  changeInvestigationOwner: (request: { findingId: string; take: boolean }) => DecisionResult;
   /** The policies and exceptions behind a finding: SQL, then Confluence and Jira searched as the viewer. Stores the links found. */
   explainFinding: (request: { findingId: string }) => ExplainView;
   /** What Teamwork Graph links to a finding's policy pages, exception tickets and follow-up issues, read as the viewer. Keeps none of the graph's answer; runs Explain first when the finding has no pages or tickets yet. */
@@ -71,7 +78,7 @@ export type AdminPageResolvers = {
   getFollowUpProject: () => FollowUpProjectView;
   /** Saves the follow-up project after checking it with Jira as the admin. */
   saveFollowUpProject: (request: SaveFollowUpProjectRequest) => SaveFollowUpProjectResult;
-  /** The agent test set's ten questions with their latest results. */
+  /** The agent test set's twelve questions with their latest results. */
   getTestSet: () => TestSetView;
   /** Records the time a question is asked, before the page opens it in Rovo. */
   askTestCase: (request: { caseId: string }) => TestSetResult;

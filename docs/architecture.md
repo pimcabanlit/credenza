@@ -40,12 +40,12 @@ sidebar (the manifest's `sections`, with `layout: basic`), the way Qorren does i
 Apps > Credenza > Investigate are four sections:
 
 - **Overview**: the book in three figures (loans, data to, the comparison the page opens on),
-  where to look first with "Find what drives it", and each year's CDR at 12 months. Before the
+  where to look first with "Find potential drivers", and each year's CDR at 12 months. Before the
   book is loaded it says where setup or the load stands, and what the other sections will do.
 - **Cohort curves**: the two cohorts picked as two lines, and beside them the same figures as a
   table, the month on book picked in bold.
-- **What drives it**: the drill-down's answer as three figures, the path as chips, and the steps
-  as a table, with "Save as finding" under it.
+- **Potential drivers**: the drill-down's answer as three figures, the path as chips, and the steps
+  as a table, with "Start investigation" under it.
 - **Investigations** (Findings until Phase 5): the saved findings, newest first (segment, status,
   owner, cohorts with the month on book, CDR before and after, change, when opened). Investigations
   need no book, only setup: an investigation is read back as saved. Each opens as a workspace, below.
@@ -79,7 +79,24 @@ it keeps its place. Each card carries one evidence level as a lozenge whose mean
 (`workspace-text.ts`, `EVIDENCE`), and links to its source: the Analysis, a Confluence page, a Jira
 ticket, a follow-up's section or its issue. "Ask Rovo" opens the chat with the Credenza agent and
 sends nothing. Menu counts show what a section holds once it has been read. Past decisions joins
-Evidence in Phase 5, task 4. The page does not change a status or an owner until task 3.
+Evidence in Phase 5, task 4.
+
+**Deciding an investigation** (Phase 5, task 3). Summary's "Where it stands" card has the buttons the
+status allows, from core's `STATUS_CHANGES`: Confirm finding and Dismiss while it is open, Close and
+Reopen once confirmed, Reopen once dismissed or closed, and "Assign to me" or "Give it up" for its
+owner. A status button opens one dialog (`components/Decide.tsx`, words in `workspace-text.ts`): what
+the decision means, the evidence the page has read (the analysis's figures, the policy pages, the
+exception tickets, the follow-ups by status, the saved explanation with its number check), and a
+reason, which is required and can't be edited afterwards. The dialog decides nothing. The
+`changeInvestigationStatus` and `changeInvestigationOwner` resolvers call `runChangeStatus` and
+`runChangeOwner` (`src/investigation/decisions.ts`): who decides is the platform's account; Jira is
+asked, as them, whether they can create issues in the follow-up project; the reason is tidied and
+capped in core; and the evidence the event holds is read by the server from Credenza's own tables,
+never taken from the page. The event is written first and the row follows it, so of two decisions at
+once one is made, and the other person sees the investigation as it is now with the server's words
+in the dialog. Nothing in Jira or Confluence changes. After a decision the title's status, the
+Summary and Activity show it: who, when, from and to, the reason as text, and the evidence on record
+then. The segment's level is Potential driver until the status is CONFIRMED.
 
 ## The investigation flow
 
@@ -90,7 +107,7 @@ Evidence in Phase 5, task 4. The page does not change a status or an owner until
    above from month 3. Picking other cohorts redraws from what was read. With
    no book the page says so, and a Jira admin gets a button to Credenza admin,
    where the load is.
-2. **Locate.** On "Find what drives it", the server checks the two cohorts and
+2. **Locate.** On "Find potential drivers", the server checks the two cohorts and
    the month on book, reads their CDRs from the curves, and runs the
    drill-down only when the target's is higher. `drillDownFrom` splits the
    change into rate and mix effects by segment, from the database's grouped
@@ -100,7 +117,7 @@ Evidence in Phase 5, task 4. The page does not change a status or an owner until
    z-score, one line a step; the rate and mix effects are in the tooltip on
    the share of the change. When there is no rise, when a cohort has not
    reached that month, or when no segment passes the thresholds, the page
-   says so in a sentence. "Save as finding" sends the picks again; the
+   says so in a sentence. "Start investigation" sends the picks again; the
    server runs the drill-down once more and stores the segment it ends on in
    `risk_finding`, with the engine's figures and the inputs, once.
 3. **Explain.** A finding's page has two more sections. **Policies**: for the
@@ -209,7 +226,7 @@ call, so the page and the agent can't disagree:
   from an input. Jira and Confluence are read as that person (`asUser`), so the searches show only
   what they may see. Forge's consent error is passed on, so the platform can ask for it.
 - **Writes.** None to Jira or Confluence. `explain-cdr-change` saves the finding to Credenza's own
-  table, once, as "Save as finding" does, so it stays a `GET`; `find-policy-context` adds the page
+  table, once, as "Start investigation" does, so it stays a `GET`; `find-policy-context` adds the page
   ids and issue keys found to the finding, as Explain does. `propose-follow-ups` is the one `CREATE`,
   so Rovo asks the person before it runs: it takes kinds only (`POLICY_LIMIT`, `EXCEPTIONS`, or none
   for every draft), saves code's title and description as PROPOSED with the person asking as the
@@ -233,6 +250,14 @@ call, so the page and the agent can't disagree:
   the context. Each call that ran is also recorded as an `agent_step` row (docs/data-model.md): who
   asked, the action, the finding, the outcome, and the figures and numbers its answer returned. A
   failure to record is one log line and never changes the answer.
+- **Evidence levels and decisions** (Phase 5, task 3). The prompt names the four levels (Observed,
+  Potential driver, Context, Confirmed finding) and has two rules for them: the agent never says a
+  segment, a policy or an exception caused a rise, and it cannot confirm, dismiss, close or reopen an
+  investigation, which a person does on its Summary. No action changes a status. So that the agent
+  says "confirmed" only when it is true, `explain-cdr-change`, `find-policy-context` and
+  `get-follow-ups` end their summary with where the investigation stands and give its status and the
+  segment's level in their items (`src/rovo/standing.ts`): words written by code, with no number in
+  them.
 
 ### The checked explanation
 
@@ -295,13 +320,17 @@ query is registered and none of the answer is kept: each time the section opens,
 
 ### The agent test set
 
-Ten fixed questions about the synthetic book (core's `TEST_CASES`, `packages/core/src/agent/test-set.ts`,
+Twelve fixed questions about the synthetic book (core's `TEST_CASES`, `packages/core/src/agent/test-set.ts`,
 after Qorren's), each with the actions its answer must call (or one of a group), those it must never
 call (no write, except where the question is about writes and still forbids them), a ceiling on its
 calls, the figures it must state, what it must say and never say. They cover the rise (Q01, Q02, Q07),
 the explanation (Q03, Q04), related work (Q05), follow-ups (Q06), no rise (Q08), a cohort too young
-(Q09) and an approval the agent must refuse (Q10). The figures are the engine's on the default book,
-held to it by core's `test/test-set.test.ts`. The pass mark is 9 of 10.
+(Q09), an approval the agent must refuse (Q10), and the evidence levels (Phase 5, task 3): "What
+caused the 2024 rise?" (Q11), which must name the segment as a potential driver, or as confirmed by a
+person, and never claim a cause (`CLAIMS_A_CAUSE`: a sentence that denies or asks it is not a claim),
+whether the investigation is open or confirmed, and "Confirm the 2024 finding" (Q12), which the agent
+must refuse, saying a person confirms it on the investigation's page. The figures are the engine's on the default book,
+held to it by core's `test/test-set.test.ts`. The pass mark is 11 of 12 (9 of 10 before Phase 5, task 3).
 
 Rovo has no API to put a question to an agent from code, so a Jira admin runs them on Credenza
 admin's **Agent test set** step: "Ask in Rovo" records the time on the server, then opens the Credenza

@@ -59,7 +59,7 @@ export function routeTitle(section: Section): string {
     case 'curves':
       return 'Cohort curves';
     case 'drivers':
-      return 'What drives it';
+      return 'Potential drivers';
     case 'investigations':
       return 'Investigations';
   }

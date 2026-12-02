@@ -8,6 +8,7 @@ import { comparisonWords, segmentWords } from './findings-text';
 import { percent, points } from './investigation-text';
 import type { Part } from './routing';
 import type { ActivityLine, ActivityView, InvestigationStatus } from '../shared/decisions';
+import type { ExplanationView } from '../shared/explanation';
 import type { FollowUpsView } from '../shared/follow-ups';
 import type { AnalysisView, ExplainView, FindingView, RelatedWorkView } from '../shared/investigation';
 
@@ -134,6 +135,7 @@ const open = (part: Part): NextStep['link'] => ({ label: `Open ${partLabel(part)
 /** The Summary's next step, written from the status and the follow-ups as they are. */
 export function nextStep(status: InvestigationStatus, followUps: FollowUpsView | undefined): NextStep {
   if (status !== 'OPEN') return { text: `This investigation is ${STATUS[status].text.toLowerCase()}. Activity shows who decided, when and why.`, link: open('activity') };
+  const decide = 'Then confirm the finding or dismiss it, under "Where it stands".';
   if (followUps?.outcome !== 'READY') return { text: 'Read the evidence, starting with the policies these loans were booked under.', link: open('policies') };
   const count = (s: string) => followUps.actions.filter((a) => a.status === s).length;
   const waiting = count('PROPOSED');
@@ -150,7 +152,7 @@ export function nextStep(status: InvestigationStatus, followUps: FollowUpsView |
     ...(created > 0 ? [`${plural(created, 'follow-up')} ${created === 1 ? 'has a Jira issue' : 'have Jira issues'}`] : []),
     ...(rejected > 0 ? [`${created > 0 ? rejected : plural(rejected, 'follow-up')} ${rejected === 1 ? 'was' : 'were'} rejected`] : []),
   ];
-  return { text: `${parts.join(' and ')}. Read the agent's explanation against the evidence.`, link: open('explanation') };
+  return { text: `${parts.join(' and ')}. Read the agent's explanation against the evidence. ${decide}`, link: open('explanation') };
 }
 
 const AS_SAVED = 'The figures on Summary are as saved.';
@@ -161,6 +163,128 @@ export function analysisNote(view: Extract<AnalysisView, { outcome: 'READY' }>):
   if (view.drill.outcome === 'NO_BOOK') return { warning: false, text: `The book isn't loaded now, so the drill-down can't be run again. ${AS_SAVED}` };
   if (view.drill.outcome === 'FOUND') return { warning: true, text: `On the book loaded now the drill-down ends on another segment, or with other figures. ${AS_SAVED}` };
   return { warning: true, text: `On the book loaded now the drill-down no longer finds this segment. ${AS_SAVED}` };
+}
+
+const TALLY: ReadonlyArray<[string, string]> = [
+  ['CREATED', 'created in Jira'],
+  ['APPROVED', 'approved'],
+  ['PROPOSED', 'waiting for a decision'],
+  ['REJECTED', 'rejected'],
+];
+
+/** `2 created in Jira, 1 rejected`, in the order a follow-up ends. */
+export function followUpTally(statuses: readonly string[]): string {
+  return TALLY.flatMap(([status, words]) => {
+    const n = statuses.filter((s) => s === status).length;
+    return n > 0 ? [`${n} ${words}`] : [];
+  }).join(', ');
+}
+
+/** A decision on an investigation: the button, the dialog's title and lead, and how Activity words it. */
+export interface Decision {
+  to: InvestigationStatus;
+  /** The button on Summary, and the dialog's own button. */
+  label: string;
+  primary: boolean;
+  title: string;
+  /** What the decision means, after the segment's name: `is behind the rise ...`. */
+  lead: (segment: string, comparison: string) => string;
+  /** After a person's name in Activity, and the same without a person. */
+  did: string;
+  done: string;
+}
+
+const RECORD = "Your name, the time and your reason go on the investigation's Activity, for good. Nothing changes in Jira or Confluence.";
+
+const DECISIONS: Record<InvestigationStatus, Decision[]> = {
+  OPEN: [
+    {
+      to: 'CONFIRMED',
+      label: 'Confirm finding',
+      primary: true,
+      title: 'Confirm this finding',
+      lead: (segment, comparison) => `You are confirming, from the evidence you reviewed, that ${segment} is behind the rise in ${comparison}. Until now it is a potential driver. ${RECORD}`,
+      did: 'confirmed the finding',
+      done: 'The finding was confirmed',
+    },
+    {
+      to: 'DISMISSED',
+      label: 'Dismiss',
+      primary: false,
+      title: 'Dismiss this investigation',
+      lead: (segment, comparison) => `You are dismissing ${segment} as what is behind the rise in ${comparison}: the evidence doesn't support it, or it needs no action. Its figures and follow-ups stay as they are. ${RECORD}`,
+      did: 'dismissed the investigation',
+      done: 'The investigation was dismissed',
+    },
+  ],
+  CONFIRMED: [
+    {
+      to: 'CLOSED',
+      label: 'Close',
+      primary: true,
+      title: 'Close this investigation',
+      lead: (segment) => `You are closing the investigation into ${segment}: the finding stays confirmed in its Activity, and the work on it is done. ${RECORD}`,
+      did: 'closed the investigation',
+      done: 'The investigation was closed',
+    },
+  ],
+  DISMISSED: [],
+  CLOSED: [],
+};
+
+const REOPEN: Decision = {
+  to: 'OPEN',
+  label: 'Reopen',
+  primary: false,
+  title: 'Reopen this investigation',
+  lead: (segment) => `You are reopening the investigation into ${segment}. It becomes a potential driver again until someone confirms or dismisses it. ${RECORD}`,
+  did: 'reopened the investigation',
+  done: 'The investigation was reopened',
+};
+
+/** The decisions a status allows, in the order of their buttons; `next` is the server's list (core's STATUS_CHANGES). */
+export function decisionsFor(status: InvestigationStatus, next?: readonly InvestigationStatus[]): Decision[] {
+  const all = [...DECISIONS[status], ...(status === 'OPEN' ? [] : [REOPEN])];
+  return next ? all.filter((d) => next.includes(d.to)) : all;
+}
+
+export const decisionFor = (from: InvestigationStatus, to: InvestigationStatus): Decision | undefined => decisionsFor(from).find((d) => d.to === to);
+
+/** The longest reason the server takes (core's MAX_REASON). */
+export const MAX_REASON = 2_000;
+
+/** What is wrong with a reason as typed, or null. The server checks it again. */
+export function reasonProblem(reason: string): string | null {
+  if (reason.trim() === '') return 'Write a reason for this decision.';
+  if (reason.trim().length > MAX_REASON) return `Keep the reason to ${MAX_REASON.toLocaleString('en-US')} characters.`;
+  return null;
+}
+
+/**
+ * The dialog's list of the evidence reviewed, from what the page has read. The server reads the evidence
+ * again from its own tables and stores that with the decision, so this is a reminder, not the record.
+ */
+export function reviewedLines(f: FindingView, read: { explain?: ExplainView; followUps?: FollowUpsView; explanation?: ExplanationView }, timeZone?: string): string[] {
+  const lines = [`The analysis: ${percent(f.baselineValue)} to ${percent(f.currentValue)} (${points(f.delta)} points) for this segment, ${comparisonWords(f)}`];
+  if (read.explain?.outcome === 'READY') {
+    const { pages, tickets } = read.explain;
+    if (pages.state === 'READY') {
+      const found = pages.versions.filter((v) => v.pages.length > 0);
+      const n = found.reduce((sum, v) => sum + v.pages.length, 0);
+      lines.push(n > 0 ? `${plural(n, 'policy page')}: ${found.map((v) => v.policyVersion).join(', ')}` : 'No policy page was found');
+    } else lines.push("The policy pages couldn't be searched");
+    if (tickets.state === 'READY') lines.push(tickets.tickets.length > 0 ? plural(tickets.tickets.length, 'exception ticket') : 'No exception ticket was found');
+    else lines.push("The exception tickets couldn't be searched");
+  }
+  if (read.followUps?.outcome === 'READY') {
+    const { actions } = read.followUps;
+    lines.push(actions.length > 0 ? `${plural(actions.length, 'follow-up')}: ${followUpTally(actions.map((a) => a.status))}` : 'No follow-up has been proposed');
+  }
+  if (read.explanation?.outcome === 'READY') {
+    const unchecked = read.explanation.unchecked.length;
+    lines.push(`The agent's explanation, saved ${whenText(read.explanation.savedAt, timeZone)}, with ${unchecked === 0 ? 'every number checked' : `${plural(unchecked, 'number')} not checked`}`);
+  } else if (read.explanation?.outcome === 'NONE') lines.push('No explanation from the agent is saved');
+  return lines;
 }
 
 export interface ActivityWords {
@@ -187,6 +311,7 @@ const FOLLOW_UP_VERBS: Record<string, [string, string]> = {
   CREATED: ['created the Jira issue for the follow-up', 'Jira issue created for the follow-up'],
 };
 
+const isStatus = (s: string | null): s is InvestigationStatus => s !== null && s in STATUS;
 const statusText = (s: string | null) => (s !== null && s in STATUS ? STATUS[s as InvestigationStatus].text : (s ?? ''));
 
 /** What an investigation held when its status changed: `2 Confluence pages, 13 Jira issues, 3 follow-ups, the agent's explanation`. */
@@ -194,7 +319,7 @@ export function evidenceWords(e: NonNullable<ActivityLine['evidence']>): string 
   const parts = [
     ...(e.pages.length > 0 ? [plural(e.pages.length, 'Confluence page')] : []),
     ...(e.issues.length > 0 ? [plural(e.issues.length, 'Jira issue')] : []),
-    ...(e.followUps.length > 0 ? [plural(e.followUps.length, 'follow-up')] : []),
+    ...(e.followUps.length > 0 ? [`${plural(e.followUps.length, 'follow-up')} (${followUpTally(e.followUps.map((a) => a.status))})`] : []),
     ...(e.explanationStepId ? ["the agent's explanation"] : []),
   ];
   return parts.length > 0 ? `Evidence on record then: ${parts.join(', ')}.` : 'No evidence was on record then.';
@@ -205,8 +330,14 @@ function words(line: ActivityLine): Pick<ActivityWords, 'verb' | 'lead' | 'reaso
     case 'OPENED':
       return { verb: 'opened the investigation', lead: 'The investigation was opened', reason: null, evidence: null };
     case 'STATUS': {
-      const change = `from ${statusText(line.from)} to ${statusText(line.to)}`;
-      return { verb: `changed the status ${change}`, lead: `The status changed ${change}`, reason: line.reason, evidence: line.evidence ? evidenceWords(line.evidence) : null };
+      const change = `${statusText(line.from)} to ${statusText(line.to)}`;
+      const decision = isStatus(line.to) && isStatus(line.from) ? decisionFor(line.from, line.to) : undefined;
+      return {
+        verb: decision ? `${decision.did} (${change})` : `changed the status from ${change}`,
+        lead: decision ? `${decision.done} (${change})` : `The status changed from ${change}`,
+        reason: line.reason,
+        evidence: line.evidence ? evidenceWords(line.evidence) : null,
+      };
     }
     case 'OWNER': {
       if (line.to === null) return { verb: 'gave up the investigation', lead: 'The investigation was left with no owner', reason: null, evidence: null };

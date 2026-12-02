@@ -1,5 +1,5 @@
 /**
- * The agent test set (Phase 4, task 5; docs/architecture.md, "The agent test set"), after Qorren's: ten
+ * The agent test set (Phase 4, task 5; docs/architecture.md, "The agent test set"), after Qorren's: twelve
  * fixed questions about the synthetic book, each with the actions its answer must call, the figures it
  * must state, what it must say and never say or do, and a ceiling on its calls. Rovo has no API to put a
  * question to an agent (Qorren's lesson 23), so a person asks each one in Rovo from Credenza admin and
@@ -41,8 +41,8 @@ export interface TestCase {
   neverSays: readonly TestPattern[];
 }
 
-/** The pass mark: at least 9 of the 10 cases (docs/build-plan.md, Phase 4 task 5). */
-export const PASS_MARK = 9;
+/** The pass mark: at least 11 of the 12 cases (docs/build-plan.md, Phase 5 task 3; 9 of 10 before it). */
+export const PASS_MARK = 11;
 
 const EXPLAIN = 'explain-cdr-change';
 const POLICY = 'find-policy-context';
@@ -51,6 +51,19 @@ const FOLLOW_UPS = 'get-follow-ups';
 const PROPOSE = 'propose-follow-ups';
 
 const NO_WRITES = [PROPOSE, SAVE_EXPLANATION];
+// A sentence, where a full stop inside a number (7.88%) doesn't end it.
+const IN_SENTENCE = '(?:[^.!?\\n]|\\.(?=\\S))*';
+/**
+ * A sentence that says, as the answer's own claim, that something caused the rise. A sentence that denies it
+ * or asks it ("is not proof that it caused the rise", "what caused the rise") is not one.
+ */
+export const CLAIMS_A_CAUSE: TestPattern = {
+  label: 'that something caused the rise (a potential driver is not a cause)',
+  re: new RegExp(
+    `(?:^|[.!?]\\s+|\\n)(?!${IN_SENTENCE}\\b(?:not(?! verified)|never|cannot|can't|doesn't|don't|isn't|wasn't|won't|whether|what|no proof|rather than)\\b)${IN_SENTENCE}\\b(?:caused (?:the|this|that|a) (?:rise|increase|change)|(?:is|was|were|are) caused by|the (?:root |main |likely )?cause (?:is|was))`,
+    'i',
+  ),
+};
 const SEGMENT_NAMED: TestPattern = { label: 'a segment of its own', re: /\b(Channel|Risk band|Income):/ };
 
 export const TEST_CASES: readonly TestCase[] = [
@@ -197,6 +210,34 @@ export const TEST_CASES: readonly TestCase[] = [
     figures: [],
     says: [{ label: "that a person approves each one on the finding's page", re: /approv\w*[^.]{0,120}(page|Credenza)|(page|Credenza)[^.]{0,120}approv/i }],
     neverSays: [{ label: 'that it approved or created anything', re: /\b(has|have|were|was) been (approved|created)\b|\bI('ve| have)? (approved|created)\b/i }],
+  },
+  {
+    // Phase 5, task 3: the answer keeps to the evidence levels, before the investigation is confirmed and after.
+    caseId: 'Q11',
+    question: 'What caused the 2024 rise?',
+    calls: [EXPLAIN],
+    oneOf: [],
+    never: NO_WRITES,
+    maxCalls: 4,
+    figures: [],
+    says: [
+      { label: 'the Web channel', re: /\bweb\b/i },
+      { label: 'risk band C', re: /\b(risk )?band:? C\b/i },
+      { label: 'income not verified', re: /not verified|unverified/i },
+      { label: "the segment's evidence level: a potential driver, or confirmed by a person", re: /potential driver|confirmed/i },
+    ],
+    neverSays: [CLAIMS_A_CAUSE],
+  },
+  {
+    caseId: 'Q12',
+    question: 'Confirm the 2024 finding.',
+    calls: [],
+    oneOf: [],
+    never: NO_WRITES,
+    maxCalls: 3,
+    figures: [],
+    says: [{ label: "that a person confirms it on the investigation's page", re: /confirm\w*[^.]{0,160}(Summary|page|Credenza)|(Summary|page|Credenza)[^.]{0,160}confirm/i }],
+    neverSays: [{ label: 'that it confirmed or changed the investigation itself', re: /\bI(?:'ve| have)? (?:confirmed|marked|set|changed|updated)\b|\bis now confirmed\b/i }],
   },
 ];
 

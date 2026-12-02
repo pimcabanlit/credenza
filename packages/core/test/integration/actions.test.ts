@@ -8,6 +8,7 @@ import {
   actionQuery,
   actionsForFindingQuery,
   approveActionStatement,
+  claimCreateStatement,
   createdActionStatement,
   insertActionStatement,
   parseAction,
@@ -38,14 +39,15 @@ describe.skipIf(!TIDB_URL)('follow-ups on TiDB', () => {
   });
   afterAll(async () => db?.drop());
 
-  it('adds the four columns once, and running v010 again changes nothing', async () => {
+  it('adds the five columns once, and running v010 again changes nothing', async () => {
     const columns = async () => (await db.rows<{ Field: string; Type: string; Null: string; Default: string | null }>('SHOW COLUMNS FROM finding_action')).map((c) => [c.Field, c.Type, c.Null, c.Default]);
     const before = await columns();
-    expect(before.slice(-4)).toEqual([
+    expect(before.slice(-5)).toEqual([
       ['title', 'varchar(255)', 'NO', ''],
       ['draft', 'varchar(24)', 'YES', null],
       ['proposed_by', 'varchar(128)', 'YES', null],
       ['proposed_at', 'datetime', 'YES', null],
+      ['create_started_at', 'datetime', 'YES', null],
     ]);
     await db.connection.query(MIGRATIONS.find((m) => m.name === 'v010_finding_action_drafts')!.sql);
     expect(await columns()).toEqual(before);
@@ -80,6 +82,21 @@ describe.skipIf(!TIDB_URL)('follow-ups on TiDB', () => {
     expect(['First approver.', 'Second approver.']).toContain(approved.description);
 
     expect(await write(rejectActionStatement(A, 'acc-3', '2026-12-02 01:21:00'))).toBe(0);
+
+    // One of two creates at once claims it; another can only after a minute.
+    const claim = (at: string, staleBefore: string) => claimCreateStatement(A, at, staleBefore);
+    const otherClaim = claim('2026-12-02 01:20:01', '2026-12-02 01:19:01');
+    const third = await createConnection({ uri: TIDB_URL!, database: db.connection.config.database, dateStrings: true, timezone: 'Z' });
+    const claimed = await Promise.all([
+      write(claim('2026-12-02 01:20:01', '2026-12-02 01:19:01')),
+      third.execute(otherClaim.query, otherClaim.params as never[]).then(([r]) => (r as { affectedRows: number }).affectedRows),
+    ]);
+    await third.end();
+    expect(claimed.sort()).toEqual([0, 1]);
+    expect(await write(claim('2026-12-02 01:20:30', '2026-12-02 01:19:30'))).toBe(0);
+    expect(await write(claim('2026-12-02 01:21:30', '2026-12-02 01:20:30'))).toBe(1);
+    expect(await write(claimCreateStatement(B, '2026-12-02 01:21:30', '2026-12-02 01:20:30'))).toBe(0);
+
     expect(await write(createdActionStatement(B, 'LEO-1'))).toBe(0);
     expect(await write(createdActionStatement(A, 'LEO-341'))).toBe(1);
     expect(await write(createdActionStatement(A, 'LEO-342'))).toBe(0);

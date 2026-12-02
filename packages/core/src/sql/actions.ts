@@ -159,6 +159,19 @@ export function createdActionStatement(actionId: string, jiraKey: string): State
   };
 }
 
+/**
+ * Claims an APPROVED action for one search-and-create: changes the row only when no create started after
+ * `staleBefore` (a minute before `at`), so of two creates at once one goes ahead, and a retry waits for
+ * Jira's search to catch up with an issue made by a call whose answer was lost.
+ */
+export function claimCreateStatement(actionId: string, at: string, staleBefore: string): Statement {
+  if (!isActionId(actionId)) throw new Error('Invalid action id');
+  return {
+    query: "UPDATE finding_action SET create_started_at = ? WHERE action_id = ? AND status = 'APPROVED' AND (create_started_at IS NULL OR create_started_at < ?)",
+    params: [when(at), actionId, when(staleBefore)],
+  };
+}
+
 /** A row of `finding_action`, as Forge SQL returns it (DATETIME as text). */
 export interface ActionRow {
   action_id: string;

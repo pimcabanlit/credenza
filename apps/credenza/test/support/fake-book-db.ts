@@ -200,6 +200,8 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
     });
     return 1;
   }
+  /** `create_started_at` by action id: not among the columns read back. */
+  const createStarted = new Map<string, string>();
   /** One conditional UPDATE: the row changes only when it is in the status the statement names. */
   function updateAction(id: string, from: string, change: Partial<ActionRow>): number {
     const row = actions.get(id);
@@ -240,6 +242,13 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
         if (/^UPDATE finding_action SET status = 'REJECTED', approved_by = \?, approved_at = \? WHERE action_id = \? AND status = 'PROPOSED'$/.test(s.query)) {
           const [approved_by, approved_at, id] = s.params as string[];
           return updateAction(id!, 'PROPOSED', { status: 'REJECTED', approved_by: approved_by!, approved_at: approved_at! });
+        }
+        if (/^UPDATE finding_action SET create_started_at = \? WHERE action_id = \? AND status = 'APPROVED' AND \(create_started_at IS NULL OR create_started_at < \?\)$/.test(s.query)) {
+          const [at, id, staleBefore] = s.params as string[];
+          const started = createStarted.get(id!);
+          if (actions.get(id!)?.status !== 'APPROVED' || (started !== undefined && started >= staleBefore!)) return 0;
+          createStarted.set(id!, at!);
+          return 1;
         }
         if (/^UPDATE finding_action SET status = 'CREATED', jira_key = \? WHERE action_id = \? AND status = 'APPROVED'$/.test(s.query)) {
           const [jira_key, id] = s.params as string[];

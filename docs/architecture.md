@@ -112,13 +112,16 @@ on the figure, and dates are written for people, in the viewer's time zone.
    as it will be created and letting them edit it, or rejects. Forge SQL has
    no transactions, so approving runs in steps, each safe on its own: PROPOSED
    to APPROVED with one conditional UPDATE (of two clicks at once, one changes
-   the row and the other is told someone decided first), then the issue is
-   found by its `credenza-action` property (a `jira:entityProperty`, searched
-   with JQL) or created as the approver with that property set in the same
-   call, then APPROVED to CREATED with its key. A failure after approval
-   leaves it APPROVED with "Create the issue" to run the last two steps again,
-   a minute after the approval at the earliest, so Jira's search has caught up
-   with an issue whose answer was lost.
+   the row and the other is told someone decided first); then one
+   conditional UPDATE claims it for a search-and-create, which no other can
+   claim for a minute; then the issue is found by its `credenza-action`
+   property (a `jira:entityProperty`, searched with JQL in the follow-up
+   project and with Credenza's label, since anyone who can edit an issue can
+   set a property on it) or created as the approver with that property set in
+   the same call; then APPROVED to CREATED with its key. A failure after
+   approval leaves it APPROVED with "Create the issue" to run the last three
+   steps again; the minute's claim keeps two from running at once and lets
+   Jira's search catch up with an issue whose answer was lost.
    Until a project is saved the tab says so, and offers a Jira admin the way
    to Credenza admin. The agent (Phase 4) will propose through the same
    functions.

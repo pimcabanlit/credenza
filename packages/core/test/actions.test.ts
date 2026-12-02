@@ -9,6 +9,7 @@ import {
   actionsForFindingQuery,
   approveActionStatement,
   checkFollowUpText,
+  claimCreateStatement,
   createdActionStatement,
   followUpDrafts,
   insertActionStatement,
@@ -161,6 +162,15 @@ describe('finding_action statements', () => {
     expect(s.params).toEqual([ACTION_ID, FINDING_ID, 'Review the cap', "Robert'); DROP TABLE risk_finding;--", 'POLICY_LIMIT', '712020:abc-def', '2026-12-02 01:18:00']);
     expect(() => insertActionStatement({ actionId: ACTION_ID, findingId: FINDING_ID, draft: 'POLICY_LIMIT', title: '', description: 'x', proposedBy: 'a', proposedAt: '2026-12-02 01:18:00' })).toThrow('Give the follow-up a title.');
     expect(() => insertActionStatement({ actionId: ACTION_ID, findingId: FINDING_ID, draft: 'POLICY_LIMIT', title: 'x', description: 'x', proposedBy: 'a b', proposedAt: '2026-12-02 01:18:00' })).toThrow('Invalid account id');
+  });
+
+  it('claims an approved action for one create at a time', () => {
+    expect(claimCreateStatement(ACTION_ID, '2026-12-02 01:21:00', '2026-12-02 01:20:00')).toEqual({
+      query: "UPDATE finding_action SET create_started_at = ? WHERE action_id = ? AND status = 'APPROVED' AND (create_started_at IS NULL OR create_started_at < ?)",
+      params: ['2026-12-02 01:21:00', ACTION_ID, '2026-12-02 01:20:00'],
+    });
+    expect(() => claimCreateStatement('x', '2026-12-02 01:21:00', '2026-12-02 01:20:00')).toThrow('Invalid action id');
+    expect(() => claimCreateStatement(ACTION_ID, 'now', '2026-12-02 01:20:00')).toThrow('Invalid time');
   });
 
   it('changes each status only from the one before it', () => {

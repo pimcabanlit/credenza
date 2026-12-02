@@ -171,9 +171,11 @@ export class FakeAtlassian implements Atlassian {
 
   /** `labels in ("A", "B") ORDER BY key ASC` across projects, an issue by its action property, or a project's label search below. */
   private search(body: Record<string, unknown>): ProductResponse {
-    const byAction = /^issue\.property\['credenza-action'\]\.actionId = "([0-9a-f-]{36})" ORDER BY created ASC$/.exec(String(body.jql));
+    const byAction = /^project = (\d+) AND labels = "credenza-follow-up" AND issue\.property\['credenza-action'\]\.actionId = "([0-9a-f-]{36})" ORDER BY created ASC$/.exec(String(body.jql));
     if (byAction) {
-      const found = this.issues.filter((i) => i.indexed && (i.properties['credenza-action'] as { actionId?: string } | undefined)?.actionId === byAction[1]);
+      const found = this.issues.filter(
+        (i) => i.indexed && i.projectId === byAction[1] && i.labels.includes('credenza-follow-up') && (i.properties['credenza-action'] as { actionId?: string } | undefined)?.actionId === byAction[2],
+      );
       return respond(200, { issues: found.slice(0, Number(body.maxResults ?? 50)).map((i) => ({ key: i.key, fields: { summary: i.summary } })), isLast: true });
     }
     const anyOf = /^labels in \(((?:"[A-Za-z0-9-]+"(?:, )?)+)\) ORDER BY key ASC$/.exec(String(body.jql));

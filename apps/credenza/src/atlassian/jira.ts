@@ -250,13 +250,16 @@ export async function createFollowUpIssue(atl: Atlassian, issue: NewFollowUpIssu
 }
 
 /**
- * The issue, in any project the user can see, that carries this action's property: the one made
- * before, if Jira has indexed it yet. Null when there is none.
+ * The follow-up issue made before for this action, if Jira has indexed it yet: in the follow-up
+ * project, with Credenza's label and the action's property. Null when there is none. Anyone who can
+ * edit an issue can set a property on it, so the project and label narrow the search to issues made
+ * the way Credenza makes them.
  */
-export async function issueForAction(atl: Atlassian, actionId: string): Promise<string | null> {
+export async function issueForAction(atl: Atlassian, actionId: string, projectId: string): Promise<string | null> {
   if (!UUID.test(actionId)) throw new Error('Not an action id');
+  if (!ID.test(projectId)) throw new Error('Not a project id');
   const body = (await jiraCall(atl, route`/rest/api/3/search/jql`, 'POST', {
-    jql: `issue.property['${ACTION_PROPERTY}'].actionId = "${actionId}" ORDER BY created ASC`,
+    jql: `project = ${projectId} AND labels = "${FOLLOW_UP_LABEL}" AND issue.property['${ACTION_PROPERTY}'].actionId = "${actionId}" ORDER BY created ASC`,
     fields: ['summary'],
     maxResults: 1,
   })) as { issues?: Array<{ key?: unknown }> } | null;

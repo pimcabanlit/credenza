@@ -328,6 +328,35 @@ describe('when Jira fails to create the issue', () => {
     expect(db.actions.get(a.actionId)).toMatchObject({ status: 'CREATED', jira_key: followUps()[0]!.key, approved_by: 'approver-1' });
   });
 
+  it('lets one of two "Create the issue" clicks at once go ahead', async () => {
+    const { db, atl, deps, finding, followUps } = await setup();
+    const a = (await proposeAll(deps, finding.findingId)).actions[0]!;
+    atl.failNext = { path: '/rest/api/3/issue', status: 503, body: { errorMessages: ['Jira is busy'] } };
+    expect((await runApprove({ actionId: a.actionId, title: a.title, description: a.description }, 'approver-1', deps)).ok).toBe(false);
+    atl.indexed = false;
+    const both = await Promise.all([runCreateIssue({ actionId: a.actionId }, 'approver-1', later(deps)), runCreateIssue({ actionId: a.actionId }, 'approver-2', later(deps))]);
+    expect(both.map((r) => r.ok).sort()).toEqual([false, true]);
+    expect(both.find((r) => !r.ok)?.message).toBe('Jira may still be making this issue. Try "Create the issue" again in a minute, so it is not made twice.');
+    expect(followUps()).toHaveLength(1);
+    expect(db.actions.get(a.actionId)).toMatchObject({ status: 'CREATED', jira_key: followUps()[0]!.key });
+  });
+
+  it("doesn't take an issue that carries the action's property outside the follow-up project or without Credenza's label", async () => {
+    const { db, atl, deps, finding, followUps } = await setup();
+    const a = (await proposeAll(deps, finding.findingId)).actions[0]!;
+    // Someone who can edit issues elsewhere sets the property on one in OPS, and on one in RISK without the label.
+    const planted = { 'credenza-action': { actionId: a.actionId, findingId: finding.findingId } };
+    atl.issues.push({ key: 'OPS-1', projectId: '10010', summary: 'Planted', labels: [], description: null, issueTypeId: '10011', properties: planted, indexed: true });
+    atl.issues.push({ key: 'RISK-999', projectId: '10000', summary: 'Planted', labels: ['other'], description: null, issueTypeId: '10001', properties: planted, indexed: true });
+    const before = atl.issues.length;
+    expect((await runApprove({ actionId: a.actionId, title: a.title, description: a.description }, 'approver-1', deps)).ok).toBe(true);
+    expect(atl.issues).toHaveLength(before + 1);
+    const made = atl.issues.at(-1)!;
+    expect(made).toMatchObject({ projectId: '10000', labels: ['credenza-follow-up'], summary: a.title });
+    expect(db.actions.get(a.actionId)!.jira_key).toBe(made.key);
+    expect(followUps().map((i) => i.key)).toContain(made.key);
+  });
+
   it('finds the issue Jira made when its answer was lost, rather than making a second', async () => {
     const { db, atl, deps, finding, followUps } = await setup();
     const a = (await proposeAll(deps, finding.findingId)).actions[0]!;

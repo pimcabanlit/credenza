@@ -8,8 +8,9 @@
 // Forge SQL has no transactions, so approving runs in steps, each safe on its own: the status moves
 // PROPOSED to APPROVED with one conditional UPDATE (the losing click changes nothing), then the issue is
 // found by its property or created, then the status moves APPROVED to CREATED with its key. A failure
-// after the first step leaves it APPROVED, and "Create the issue" runs the last two again, a minute after
-// the approval at the earliest, so Jira's search has caught up with an issue whose answer was lost.
+// after the first step leaves it APPROVED, and "Create the issue" runs the last two again. Each search-and-
+// create first claims the action for a minute, so two never run at once and a retry finds an issue whose
+// answer was lost once Jira's search has caught up.
 //
 // Titles and descriptions are a person's text: tidied and capped (core's `checkFollowUpText`), bound
 // as SQL parameters, sent to Jira as ADF text, shown as text. The project, issue type, statuses and the
@@ -21,6 +22,7 @@ import {
   actionsForFindingQuery,
   approveActionStatement,
   checkFollowUpText,
+  claimCreateStatement,
   createdActionStatement,
   findingQuery,
   followUpDrafts,
@@ -222,7 +224,7 @@ async function approverCheck(deps: FollowUpsDeps): Promise<{ project: FollowUpPr
 
 /** The issue for an APPROVED action: the one made before if Jira finds it, otherwise a new one; then CREATED. */
 async function createFor(deps: FollowUpsDeps, a: FindingAction, f: Finding, project: FollowUpProject): Promise<string> {
-  const found = await issueForAction(deps.atl, a.actionId);
+  const found = await issueForAction(deps.atl, a.actionId, project.projectId);
   const view = findingView(f);
   const key =
     found ??
@@ -234,8 +236,9 @@ async function createFor(deps: FollowUpsDeps, a: FindingAction, f: Finding, proj
       actionId: a.actionId,
       findingId: f.findingId,
     }));
-  await deps.runner.write(createdActionStatement(a.actionId, key));
-  deps.log(`Follow-up ${a.actionId}: issue ${key} ${found ? 'found' : 'created'}`);
+  const changed = await deps.runner.write(createdActionStatement(a.actionId, key));
+  // Only the create holding the claim gets here, so the row is still APPROVED; anything else is logged.
+  deps.log(changed === 1 ? `Follow-up ${a.actionId}: issue ${key} ${found ? 'found' : 'created'}` : `Follow-up ${a.actionId}: issue ${key} ${found ? 'found' : 'created'}, but another was stored first`);
   return key;
 }
 
@@ -243,17 +246,11 @@ type Step = 'approve' | 'reject' | 'create';
 
 /**
  * Jira's search can lag a create by seconds, so an issue made by a call whose answer was lost may not be
- * found yet. "Create the issue" waits this long after the approval before it searches and creates.
+ * found at once. A search-and-create claims the action first (`claimCreateStatement`), and another can
+ * claim it only this long after: of two at once one goes ahead, and a retry waits for the search.
  */
 export const RETRY_AFTER_MS = 60_000;
 const TOO_SOON = 'Jira may still be making this issue. Try "Create the issue" again in a minute, so it is not made twice.';
-
-function tooSoon(approvedAt: string | null, now: Date): boolean {
-  const m = approvedAt ? /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(approvedAt) : null;
-  if (!m) return false;
-  const at = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]));
-  return now.getTime() - at < RETRY_AFTER_MS;
-}
 
 /** Approve, reject, or create the issue again: the action and its finding read, the viewer checked, then the step. */
 async function decide(step: Step, payload: unknown, accountId: string | null, deps: FollowUpsDeps): Promise<FollowUpsResult> {
@@ -265,7 +262,6 @@ async function decide(step: Step, payload: unknown, accountId: string | null, de
   if (!accountId) return answer(deps, f, false, NO_ACCOUNT);
   const expected = step === 'create' ? 'APPROVED' : 'PROPOSED';
   if (action.status !== expected) return answer(deps, f, false, DECIDED[action.status]);
-  if (step === 'create' && tooSoon(action.approvedAt, deps.now())) return answer(deps, f, false, TOO_SOON);
 
   let text: { title: string; description: string } | null = null;
   if (step === 'approve') {
@@ -299,6 +295,9 @@ async function decide(step: Step, payload: unknown, accountId: string | null, de
   }
   const approved = await readAction(deps.runner, actionId);
   if (!approved || approved.status !== 'APPROVED') return answer(deps, f, approved?.status === 'CREATED', null);
+  const now = deps.now();
+  const claimed = await deps.runner.write(claimCreateStatement(actionId, sqlDateTime(now), sqlDateTime(new Date(now.getTime() - RETRY_AFTER_MS))));
+  if (claimed !== 1) return answer(deps, f, false, TOO_SOON);
   try {
     await createFor(deps, approved, f, project);
     return answer(deps, f, true, null);

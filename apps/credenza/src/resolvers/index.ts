@@ -8,6 +8,7 @@ import { makeResolver } from '@forge/resolver';
 import { getCurves, getViewer } from '../investigation/curves';
 import { drillDown } from '../investigation/drilldown';
 import { explainFinding } from '../investigation/explain';
+import { getExplanation } from '../investigation/explanation';
 import { approveFollowUp, createFollowUpIssue, getFollowUps, proposeFollowUps, rejectFollowUp } from '../investigation/follow-ups';
 import { getFinding, listFindings, saveFinding } from '../investigation/findings';
 import { getBook } from '../seed/service';
@@ -34,6 +35,8 @@ export const handler = makeResolver<GlobalPageResolvers>({
   getFinding: ({ payload }) => getFinding(payload),
   // Searches as the viewer; only the page ids and issue keys found are stored on the finding.
   explainFinding: ({ payload }) => explainFinding(payload),
+  // Reads only: the agent's saved explanation, checked against its recorded steps each time.
+  getExplanation: ({ payload }) => getExplanation(payload),
   // The account is the platform's (the caller's principal), never the page's.
   getFollowUps: ({ payload }) => getFollowUps(payload),
   proposeFollowUps: ({ payload, context }) => proposeFollowUps(payload, accountOf(context)),

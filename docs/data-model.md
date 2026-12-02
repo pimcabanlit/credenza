@@ -78,8 +78,8 @@ empty.
 
 Forge SQL has no foreign keys. Every book table keys its rows to a loan or a
 cohort, and the seed writes them from the same generated loans, so they stay in
-step; `finding_action.finding_id` and `seed_chunk.run_id` are checked in code
-before a row is written. JSON is stored as `TEXT` and parsed in code, because
+step; `finding_action.finding_id`, `agent_step.finding_id` and `seed_chunk.run_id`
+are checked in code before a row is written. JSON is stored as `TEXT` and parsed in code, because
 Forge warns that the `JSON` type may not be supported later.
 
 The seed writes the five book tables (`DATA_TABLES`) one cohort quarter at a
@@ -88,7 +88,7 @@ its cohort's rows and any cohort outside the book being loaded, then inserts
 its own in batches of at most 400 rows with bound parameters. So a chunk run
 twice, or again after it stopped between its deletes and its inserts, leaves
 the same rows, and a reseed with other settings replaces the book quarter by
-quarter. A reseed keeps the findings, actions and the seed log.
+quarter. A reseed keeps the findings, actions, the seed log and the agent's steps.
 
 ### `loan_origination`
 
@@ -295,6 +295,36 @@ that runs again replaces its row, so a retry never adds one. Primary key
 | `loans` | INT | Loans written |
 | `error` | VARCHAR(512), null | What went wrong, for a FAILED chunk |
 | `finished_at` | DATETIME | When it finished or failed, UTC |
+
+### `agent_step`
+
+One row per call of a Credenza agent action in Rovo (Phase 4, task 3), written by
+the action's handler after it answers: who asked, which action, the finding it
+was about, its outcome, the figures it returned and every number in its answer.
+A `save-explanation` row also holds the agent's explanation. Each call is a new
+row, so nothing is overwritten; the finding page shows a finding's newest
+explanation. Primary key `step_id`; index on `(finding_id, created_at)`; index on
+`(account_id, created_at)`.
+
+The finding page checks each number in the explanation against the numbers of
+the steps it may draw on (docs/architecture.md, "The checked explanation"):
+every step about the finding, by anyone, and the same person's
+`get-cohort-curves` steps in the 2 hours before the save. A `save-explanation`
+row is never one of them. Text quoted from Jira or Confluence is not kept: a
+person wrote it, so a number in it is not a figure. A failure to write a row is
+logged and never changes the action's answer.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `step_id` | VARCHAR(36) | A random UUID made by the app |
+| `account_id` | VARCHAR(128) | Atlassian account that asked, from the action's context |
+| `action_key` | VARCHAR(32) | The action, such as `explain-cdr-change` or `save-explanation` |
+| `finding_id` | VARCHAR(36), null | The finding it was about (`risk_finding.finding_id`), checked in code; empty for the curves |
+| `outcome` | VARCHAR(32) | The answer's outcome: READY, REFUSED, PROPOSED, SAVED, ERROR and so on |
+| `figures_json` | MEDIUMTEXT | The figures as returned, each with its name, value, what it is about and where it came from (at most 1,000) |
+| `numbers_json` | MEDIUMTEXT | Each number in the figures, the summary and the details, written canonically (`1234`, `9.58`), with where it was and the unit it was written in when it had one (`%`, `pp`, `bps`, `x`; at most 5,000). Fields of ids or keys (`pageIds`, `findingId`) are left out |
+| `explanation` | TEXT, null | The agent's explanation, on a `save-explanation` row only (at most 4,000 characters) |
+| `created_at` | DATETIME | When the action answered, UTC |
 
 ## Metrics
 

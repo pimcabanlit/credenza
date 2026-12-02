@@ -2,6 +2,7 @@
 // mismatch between what a page sends and what its resolver returns fails the type check.
 
 import type { BookStatus, LoadBookResult } from './book';
+import type { ExplanationView } from './explanation';
 import type {
   ApproveFollowUpRequest,
   FollowUpProjectView,
@@ -34,6 +35,8 @@ export type GlobalPageResolvers = {
   getFinding: (request: { findingId: string }) => FindingPage;
   /** The policies and exceptions behind a finding: SQL, then Confluence and Jira searched as the viewer. Stores the links found. */
   explainFinding: (request: { findingId: string }) => ExplainView;
+  /** The agent's newest explanation of a finding, with each number checked against what its actions returned. */
+  getExplanation: (request: { findingId: string }) => ExplanationView;
   /** A finding's follow-ups: the drafts not yet proposed, the proposals, and whether the viewer can approve. */
   getFollowUps: (request: { findingId: string }) => FollowUpsView;
   /** Saves the drafts kept, as edited, as PROPOSED. A draft proposed before keeps its first row. */

@@ -41,10 +41,14 @@ export interface ActionResponse {
   next: string[];
 }
 
-/** What an action hands back to its handler: the response, and one word for the log line. */
+/**
+ * What an action hands back to its handler: the response, one word for the log line and the step, and
+ * the finding it was about, so its step (`agent_step`) records it.
+ */
 export interface Outcome {
   outcome: string;
   response: ActionResponse;
+  findingId?: string;
 }
 
 /** An answer with nothing to cite: a refusal, or why there is nothing yet. */

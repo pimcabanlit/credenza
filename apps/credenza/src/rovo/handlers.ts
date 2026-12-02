@@ -4,14 +4,19 @@
 // that Credenza's tables are ready, runs the action with Jira and Confluence as the person asking, and
 // logs one line: the action, its outcome and its time, never the payload or the context (REVIEW.md
 // rule 1). The agent gets the action's answer; a failure is one plain sentence, with the detail in the
-// log. Forge's consent error is passed on, so the platform can ask the person.
+// log. Forge's consent error is passed on, so the platform can ask the person. Each call that ran is
+// recorded as an `agent_step` row (Phase 4, task 3), which the finding page checks a saved explanation
+// against.
 
+import { randomUUID } from 'node:crypto';
+import { insertStepStatement, SAVE_EXPLANATION, sqlDateTime, stepNumbers } from '@credenza/core';
 import { isAuthError, isJiraAdmin } from '../atlassian/admin';
 import { asUserClient, confluenceInstalled, hasScopes } from '../atlassian/client';
 import { forgeSql } from '../db/forge-sql';
 import { kvsFollowUpProjectStore } from '../follow-ups/store';
 import { isSetupReady } from '../setup/service';
 import { explainCdrChange, findPolicyContext, getCohortCurves, type AgentDeps } from './actions';
+import { saveExplanation } from './explanation';
 import { getFollowUps, proposeFollowUps } from './follow-ups';
 import type { Inputs } from './inputs';
 import { globalPagePath, siteUrl, type LinkBase } from './links';
@@ -59,12 +64,41 @@ function forgeDeps(): AgentDeps {
     followUpProject: kvsFollowUpProjectStore.read,
     isAdmin: () => isJiraAdmin(),
     clock: () => new Date(),
+    newId: () => randomUUID(),
     now: () => performance.now(),
     log,
   };
 }
 
-/** Wraps an action: who is asking, setup, the run, and the log line. Tests pass their own deps. */
+/**
+ * Records the call as an `agent_step` row (docs/data-model.md): who asked, the action, the finding it was
+ * about, the outcome, and the figures and numbers its answer returned, so the finding page can check a
+ * saved explanation against them. Quoted site text is left out. A failure is logged in one line and
+ * never changes the answer.
+ */
+export async function recordStep(deps: AgentDeps, key: string, accountId: string, outcome: Outcome): Promise<void> {
+  try {
+    const r = outcome.response;
+    const figures = r.figures.map(({ name, value, about, source }) => ({ name, value, about, source }));
+    await deps.runner.write(
+      insertStepStatement({
+        stepId: deps.newId(),
+        accountId,
+        actionKey: key,
+        findingId: outcome.findingId ?? null,
+        outcome: outcome.outcome,
+        figures,
+        numbers: stepNumbers({ summary: r.summary, figures, items: r.items }),
+        explanation: null,
+        createdAt: sqlDateTime(deps.clock()),
+      }),
+    );
+  } catch (error) {
+    deps.log(`${key}: step not recorded: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/** Wraps an action: who is asking, setup, the run, its step, and the log line. Tests pass their own deps. */
 export async function runAction(key: string, run: Run, payload: unknown, context: unknown, deps: () => AgentDeps = forgeDeps, ready: () => Promise<boolean> = isSetupReady): Promise<ActionResponse> {
   const started = performance.now();
   const accountId = accountFrom(context);
@@ -73,13 +107,21 @@ export async function runAction(key: string, run: Run, payload: unknown, context
     return plain(NO_ACCOUNT);
   }
   let outcome: Outcome;
+  let d: AgentDeps | null = null;
   try {
-    outcome = (await ready()) ? await run(deps(), inputsOf(payload), accountId) : { outcome: 'NO_SETUP', response: plain(NOT_READY) };
+    if (await ready()) {
+      d = deps();
+      outcome = await run(d, inputsOf(payload), accountId);
+    } else {
+      outcome = { outcome: 'NO_SETUP', response: plain(NOT_READY) };
+    }
   } catch (error) {
     if (isAuthError(error)) throw error;
     log(`${key} failed: ${error instanceof Error ? error.message : String(error)}`);
     outcome = { outcome: 'ERROR', response: plain(FAILED) };
   }
+  // save-explanation writes its own step, with the explanation, only when it saves.
+  if (d && key !== SAVE_EXPLANATION) await recordStep(d, key, accountId, outcome);
   log(`${key}: ${outcome.outcome} in ${Math.round(performance.now() - started)} ms`);
   return outcome.response;
 }
@@ -94,3 +136,4 @@ export const rovoExplain = handler('explain-cdr-change', explainCdrChange);
 export const rovoPolicy = handler('find-policy-context', findPolicyContext);
 export const rovoFollowUps = handler('get-follow-ups', getFollowUps);
 export const rovoPropose = handler('propose-follow-ups', proposeFollowUps);
+export const rovoExplanation = handler('save-explanation', saveExplanation);

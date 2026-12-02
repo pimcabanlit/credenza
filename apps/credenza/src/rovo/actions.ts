@@ -57,6 +57,9 @@ function cohortsText(view: Extract<CurvesView, { state: 'READY' }>): string {
   return `The book has the years ${view.years.join(', ')}${quarters}.`;
 }
 
+/** "3, 6 and 9". */
+const listWords = (parts: readonly string[]) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`);
+
 export const refusal = (summary: string): Outcome => ({ outcome: 'REFUSED', response: plain(summary) });
 
 // get-cohort-curves
@@ -86,9 +89,13 @@ export async function getCohortCurves(deps: AgentDeps, inputs: Inputs): Promise<
   });
 
   const at = month ?? view.headlineMonthsOnBook;
+  // A cohort short of the month asked says which months it has reached, so an offer of one comes from here.
   const reached = cohorts.map((group) => {
-    const p = view.curves.find((c) => c.group === group)!.points.find((x) => x.monthsOnBook === at);
-    return p ? `${group} ${percent(p.cdr)}` : `${group} not yet observed`;
+    const points = view.curves.find((c) => c.group === group)!.points;
+    const p = points.find((x) => x.monthsOnBook === at);
+    if (p) return `${group} ${percent(p.cdr)}`;
+    const months = points.map((x) => x.monthsOnBook);
+    return months.length > 0 ? `${group} not yet observed (it has reached ${listWords(months.map(String))} months on book)` : `${group} not yet observed`;
   });
   if (month === null) for (const group of cohorts) if (!items.find((i) => i.cohort === group)!.points.length) reached.push(`${group} has no month observed yet`);
   const summary =

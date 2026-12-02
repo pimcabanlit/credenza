@@ -5,7 +5,7 @@
 // the pages and tickets. Every decimal in a summary is one of the answer's figures. Then each refusal, the
 // account from the context only, and what the handler does around an action.
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_CONFIG, generatePortfolio, insertStepStatement, parseFinding, type Statement } from '@credenza/core';
+import { checkNumbers, DEFAULT_CONFIG, generatePortfolio, insertStepStatement, parseFinding, stepNumbers, type Statement } from '@credenza/core';
 import { FakeAtlassian } from './support/fake-atlassian';
 import { fakeBookDb } from './support/fake-book-db';
 import { FakeGraph } from './support/fake-graph';
@@ -135,11 +135,15 @@ describe('get-cohort-curves', () => {
     expect(quarters.response.items.map((i) => (i as { cohort: string }).cohort)).toEqual(['2024Q1', '2024Q2']);
   });
 
-  it('says a cohort has not reached the month yet', async () => {
+  it('says a cohort has not reached the month yet, and which months it has reached', { timeout: 30_000 }, async () => {
     const { deps } = await setup({ sample: false });
-    const { response: r } = await getCohortCurves(deps, { cohorts: '2025', monthsOnBook: 24 });
-    expect(r.summary).toMatch(/^CDR at 24 months on book: 2025 not yet observed/);
+    const { response: r } = await getCohortCurves(deps, { cohorts: '2025', monthsOnBook: 12 });
+    expect(r.summary).toMatch(/^CDR at 12 months on book: 2025 not yet observed \(it has reached 3, 6 and 9 months on book\)/);
     expect(r.figures).toEqual([]);
+    // Run 2 of the test set, Q09: an offer of those months is now a number an action returned.
+    const offered = checkNumbers('Would you like the CDR at an earlier month on book, such as 6 or 9 months?', stepNumbers(r).map((n) => ({ value: n.value, rounding: true, unit: n.unit ?? '', ref: null })));
+    expect(offered.unchecked).toEqual([]);
+    expect(offered.checked.map((n) => n.raw)).toEqual(['6', '9']);
   });
 
   it('refuses a cohort the book does not have, listing the ones it has, and anything not a cohort or a month', async () => {

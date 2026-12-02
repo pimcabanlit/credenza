@@ -347,8 +347,8 @@ describe('when Jira fails to create the issue', () => {
     const a = (await proposeAll(deps, finding.findingId)).actions[0]!;
     // Someone who can edit issues elsewhere sets the property on one in OPS, and on one in RISK without the label.
     const planted = { 'credenza-action': { actionId: a.actionId, findingId: finding.findingId } };
-    atl.issues.push({ key: 'OPS-1', projectId: '10010', summary: 'Planted', labels: [], description: null, issueTypeId: '10011', properties: planted, indexed: true });
-    atl.issues.push({ key: 'RISK-999', projectId: '10000', summary: 'Planted', labels: ['other'], description: null, issueTypeId: '10001', properties: planted, indexed: true });
+    atl.issues.push({ id: '90001', key: 'OPS-1', projectId: '10010', summary: 'Planted', labels: [], description: null, issueTypeId: '10011', properties: planted, indexed: true });
+    atl.issues.push({ id: '90002', key: 'RISK-999', projectId: '10000', summary: 'Planted', labels: ['other'], description: null, issueTypeId: '10001', properties: planted, indexed: true });
     const before = atl.issues.length;
     expect((await runApprove({ actionId: a.actionId, title: a.title, description: a.description }, 'approver-1', deps)).ok).toBe(true);
     expect(atl.issues).toHaveLength(before + 1);

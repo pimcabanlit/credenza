@@ -1,15 +1,18 @@
 // The agent's steps (`agent_step`) on a real TiDB: v011 run again changes nothing, steps written and read
 // back as stored, the newest explanation, and the steps an explanation may draw on (the finding's, the
-// person's curves in the 2 hours before the save, never a save) on the table's indexes.
+// person's curves in the 2 hours before the save, never a save) on the table's indexes, and one person's
+// steps since a time, for scoring an agent test-set run.
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  accountStepsBetweenQuery,
   checkExplanation,
   explanationStepsQuery,
   insertStepStatement,
   latestExplanationQuery,
   parseExplanation,
   parseSteps,
+  parseTestSteps,
   type ExplanationRow,
   type NewStep,
   type StepRow,
@@ -109,6 +112,20 @@ describe.skipIf(!TIDB_URL)('agent steps on TiDB', () => {
     expect(drawn.map((s) => s.stepId)).toEqual([id(1), id(3), id(2)]);
     expect(drawn[0]!.figures).toEqual([figure('CDR at 12 months', '27.75%')]);
     expect(checkExplanation(saved.text, drawn).unchecked).toEqual(['14.02', '33', '44', '55', '66']);
+  });
+
+  it("reads one person's steps from a time until another, oldest first, saves included, on idx_step_account", async () => {
+    // The steps above: acc-1's at 03:00 (1, 6), 03:05 (7), 03:14 (8) and 03:20 (9); acc-2's at 03:00 (5) is someone else's.
+    const between = async (from: string, to: string) => parseTestSteps(await read<StepRow>(accountStepsBetweenQuery('acc-1', from, to)));
+    const { steps: since, more } = await between('2026-12-02 03:00:00', '2026-12-02 04:00:00');
+    expect(more).toBe(false);
+    expect(since.map((s) => s.stepId)).toEqual([id(1), id(6), id(7), id(8), id(9)]);
+    expect(since.every((s) => s.accountId === 'acc-1')).toBe(true);
+    // From the time, up to but not including the next question's.
+    expect((await between('2026-12-02 03:05:00', '2026-12-02 03:20:00')).steps.map((s) => s.stepId)).toEqual([id(7), id(8)]);
+    const s = accountStepsBetweenQuery('acc-1', '2026-12-02 03:00:00', '2026-12-02 04:00:00');
+    const [plan] = await db.connection.query(`EXPLAIN ${s.query}`, s.params);
+    expect(JSON.stringify(plan)).toContain('idx_step_account');
   });
 
   it('refuses a step with no account, as the column requires', async () => {

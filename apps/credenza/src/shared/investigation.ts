@@ -228,3 +228,50 @@ export type ExplainView =
       pages: PolicyPagesPart;
       tickets: TicketsPart;
     };
+
+/** A Confluence page the graph links to a policy page. Its title is the site's: shown as text only. */
+export interface RelatedPage {
+  id: string;
+  title: string;
+  href: string;
+  /** The titles of the policy pages that link to it (the page id when the graph gave no title). */
+  from: string[];
+}
+
+/** A Jira issue the graph links to an exception ticket or follow-up issue. Its summary is the site's. */
+export interface RelatedIssue {
+  key: string;
+  summary: string;
+  href: string;
+  /** The keys of the finding's tickets and follow-up issues it is linked to. */
+  from: string[];
+}
+
+/** Someone the graph says owns or contributed to a policy page: only the name and account id are read. */
+export interface RelatedPerson {
+  accountId: string;
+  name: string;
+  /** What they are to which policy page, such as "Owner of Underwriting policy UL-v3". */
+  roles: string[];
+}
+
+/** Why a finding's related work can't be shown, or what it is (src/investigation/related.ts). */
+export type RelatedWorkView =
+  | { outcome: 'NO_SETUP' }
+  | { outcome: 'NOT_FOUND' }
+  /** The installed version hasn't been granted the graph's scopes yet: a site admin upgrades the app. */
+  | { outcome: 'SCOPES_PENDING' }
+  /** Explain found no policy page or ticket for the finding, and it has no follow-up issue. */
+  | { outcome: 'NOTHING_TO_START' }
+  /** Teamwork Graph didn't answer (an error, no data, or a failed call). */
+  | { outcome: 'UNAVAILABLE' }
+  | {
+      outcome: 'READY';
+      /** Where the graph started: the policy pages (by title) and the issue keys the viewer can see. */
+      started: { pages: string[]; issues: string[] };
+      pages: RelatedPage[];
+      issues: RelatedIssue[];
+      people: RelatedPerson[];
+      /** Some of the graph's queries came back with no answer; what did is shown. */
+      partial: boolean;
+    };

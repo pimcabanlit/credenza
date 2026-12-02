@@ -5,7 +5,7 @@
 // space's exact title, and a policy version's pages site-wide; with the same lag) and page create, which
 // refuses a second page with the same title in a space as Confluence does; and the user's Create issues
 // permission by project (`mypermissions`, refused for the projects in `cannotCreate`); one issue's
-// create with its properties, and the search for an issue by its `credenza-action` property (with the
+// create with its properties, the bulk fetch of issues by key (leaving out those in `hidden`), and the search for an issue by its `credenza-action` property (with the
 // same lag; `loseNextCreateAnswer` makes an issue and then answers 504, as a timeout would). Every request is recorded, so a
 // test can say exactly what was written. Anything else answers 404.
 
@@ -20,6 +20,8 @@ export interface Call {
 }
 
 interface FakeIssue {
+  /** Jira's numeric id. */
+  id: string;
   key: string;
   projectId: string;
   summary: string;
@@ -69,6 +71,8 @@ export class FakeAtlassian implements Atlassian {
   pages: FakePage[] = [];
   /** Project ids the user can see but not create issues in. */
   cannotCreate = new Set<string>();
+  /** Issue keys the user can't see: the bulk fetch leaves them out. */
+  hidden = new Set<string>();
   /** Make the next single issue, then answer 504 as if the call timed out. */
   loseNextCreateAnswer = false;
   /** Whether new issues and pages are visible to search at once. */
@@ -83,7 +87,7 @@ export class FakeAtlassian implements Atlassian {
   confluence = async (path: Route, init?: { method?: string; body?: string }) => this.handle('confluence', path, init);
 
   writes(product?: 'jira' | 'confluence'): Call[] {
-    return this.calls.filter((c) => c.method !== 'GET' && !c.path.includes('/search/jql') && (!product || c.product === product));
+    return this.calls.filter((c) => c.method !== 'GET' && !c.path.includes('/search/jql') && !c.path.includes('/issue/bulkfetch') && (!product || c.product === product));
   }
 
   /** The index catches up: everything made so far is searchable. */
@@ -134,7 +138,9 @@ export class FakeAtlassian implements Atlassian {
       if (!project) return respond(400, { errors: { project: 'valid project is required' } });
       if (!project.issueTypes.some((t) => t.id === fields.issuetype.id)) return respond(400, { errors: { issuetype: 'The issue type selected is invalid.' } });
       const key = `${project.key}-${this.issues.filter((i) => i.projectId === project.id).length + 1}`;
+      const id = this.id();
       this.issues.push({
+        id,
         key,
         projectId: project.id,
         summary: fields.summary,
@@ -148,7 +154,13 @@ export class FakeAtlassian implements Atlassian {
         this.loseNextCreateAnswer = false;
         return respond(504, { errorMessages: ['Gateway timeout'] });
       }
-      return respond(201, { id: this.id(), key });
+      return respond(201, { id, key });
+    }
+    if (method === 'POST' && p === '/rest/api/3/issue/bulkfetch') {
+      const keys = (body?.issueIdsOrKeys ?? []) as string[];
+      const found = this.issues.filter((i) => keys.includes(i.key) && !this.hidden.has(i.key));
+      const missing = keys.filter((k) => !found.some((i) => i.key === k));
+      return respond(200, { issues: found.map((i) => ({ id: i.id, key: i.key, fields: { summary: i.summary } })), issueErrors: missing.length ? [{ errorMessages: ['Issue does not exist or you do not have permission to see it.'] }] : [] });
     }
     if (method === 'POST' && p === '/rest/api/3/issue/bulk') {
       const updates = (body?.issueUpdates ?? []) as Array<{ fields: { project: { id: string }; issuetype: { id: string }; summary: string; labels: string[]; description: unknown } }>;
@@ -161,8 +173,9 @@ export class FakeAtlassian implements Atlassian {
         }
         const project = this.projects.find((x) => x.id === u.fields.project.id)!;
         const key = `${project.key}-${this.issues.filter((i) => i.projectId === project.id).length + 1}`;
-        this.issues.push({ key, projectId: project.id, summary: u.fields.summary, labels: u.fields.labels, description: u.fields.description, issueTypeId: u.fields.issuetype.id, properties: {}, indexed: this.indexed });
-        issues.push({ id: this.id(), key });
+        const id = this.id();
+        this.issues.push({ id, key, projectId: project.id, summary: u.fields.summary, labels: u.fields.labels, description: u.fields.description, issueTypeId: u.fields.issuetype.id, properties: {}, indexed: this.indexed });
+        issues.push({ id, key });
       });
       return respond(201, { issues, errors });
     }

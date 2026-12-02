@@ -338,3 +338,26 @@ export function explanationSources(steps: readonly AgentStep[]): NumberSource<Nu
 export function checkExplanation(text: string, steps: readonly AgentStep[]): CheckedText<NumberOrigin> {
   return checkNumbers(text, explanationSources(steps));
 }
+
+/** The most steps one test-set run is scored against; one row past it is read so the score can say so. */
+export const MAX_TEST_STEPS = 50;
+
+/**
+ * One person's steps from a time until another, oldest first, for scoring an agent test-set question
+ * (Phase 4, task 5): the calls the agent made for that person after "Ask in Rovo" was pressed and before
+ * the next question was asked. On `idx_step_account`; one row past the cap. Every step counts,
+ * `save-explanation`'s too, since a case can forbid a save.
+ */
+export function accountStepsBetweenQuery(accountId: string, from: string, to: string): Statement {
+  if (!ACCOUNT_ID.test(accountId)) throw new Error('Invalid account id');
+  for (const at of [from, to]) if (!DATETIME.test(at)) throw new Error(`Invalid time "${at}"`);
+  return {
+    query: `SELECT ${COLUMNS.join(', ')} FROM agent_step WHERE account_id = ? AND created_at >= ? AND created_at < ? ORDER BY created_at, step_id ${limitClause(MAX_TEST_STEPS)}`,
+    params: [accountId, from, to],
+  };
+}
+
+/** `accountStepsBetweenQuery`'s rows: at most the cap, and whether there were more. */
+export function parseTestSteps(rows: readonly StepRow[]): { steps: AgentStep[]; more: boolean } {
+  return { steps: rows.slice(0, MAX_TEST_STEPS).map(parseStep), more: rows.length > MAX_TEST_STEPS };
+}

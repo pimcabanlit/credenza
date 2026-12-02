@@ -12,9 +12,10 @@ import type {
   SaveFollowUpProjectRequest,
   SaveFollowUpProjectResult,
 } from './follow-ups';
-import type { CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, SaveFindingResult, Viewer } from './investigation';
+import type { CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, RelatedWorkView, SaveFindingResult, Viewer } from './investigation';
 import type { AddSampleRequest, AddSampleResult, SampleView } from './sample';
 import type { RunSetupAgainResult, SetupStatus } from './setup';
+import type { TestSetResult, TestSetView } from './test-set';
 
 /**
  * The Jira global page (Apps > Credenza). Its writes: saving a finding and its follow-ups, to
@@ -35,6 +36,8 @@ export type GlobalPageResolvers = {
   getFinding: (request: { findingId: string }) => FindingPage;
   /** The policies and exceptions behind a finding: SQL, then Confluence and Jira searched as the viewer. Stores the links found. */
   explainFinding: (request: { findingId: string }) => ExplainView;
+  /** What Teamwork Graph links to a finding's policy pages, exception tickets and follow-up issues, read as the viewer. Keeps none of the graph's answer; runs Explain first when the finding has no pages or tickets yet. */
+  getRelatedWork: (request: { findingId: string }) => RelatedWorkView;
   /** The agent's newest explanation of a finding, with each number checked against what its actions returned. */
   getExplanation: (request: { findingId: string }) => ExplanationView;
   /** A finding's follow-ups: the drafts not yet proposed, the proposals, and whether the viewer can approve. */
@@ -63,4 +66,10 @@ export type AdminPageResolvers = {
   getFollowUpProject: () => FollowUpProjectView;
   /** Saves the follow-up project after checking it with Jira as the admin. */
   saveFollowUpProject: (request: SaveFollowUpProjectRequest) => SaveFollowUpProjectResult;
+  /** The agent test set's ten questions with their latest results. */
+  getTestSet: () => TestSetView;
+  /** Records the time a question is asked, before the page opens it in Rovo. */
+  askTestCase: (request: { caseId: string }) => TestSetResult;
+  /** Scores a pasted answer against the asker's agent steps since then. */
+  scoreTestCase: (request: { caseId: string; answer: string }) => TestSetResult;
 };

@@ -8,7 +8,7 @@ import { makeInvoke } from '@forge/bridge';
 import type { GlobalPageResolvers } from '../shared/resolvers';
 import type { ExplanationView } from '../shared/explanation';
 import type { FollowUpsResult, FollowUpsView, ProposeFollowUpsRequest } from '../shared/follow-ups';
-import type { CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, SaveFindingResult, Viewer } from '../shared/investigation';
+import type { CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, RelatedWorkView, SaveFindingResult, Viewer } from '../shared/investigation';
 
 const invoke = makeInvoke<GlobalPageResolvers>();
 
@@ -134,6 +134,14 @@ export const useFinding = (findingId: string): Loaded<FindingPage> =>
 /** The policies and tickets behind a finding, searched as the viewer: read once per finding, after the finding itself. */
 export const useExplain = (findingId: string): Loaded<ExplainView> =>
   useRead(`explain ${findingId}`, () => invoke('explainFinding', { findingId }), 'Credenza could not look for the policies and tickets');
+
+/**
+ * What Teamwork Graph links to a finding, read as the viewer: once, the first time its tab opens, and only
+ * after Explain has settled, so the graph starts from the pages and tickets Explain stored.
+ */
+/** What Teamwork Graph links to a finding: asked each time its tab opens (`opened` counts the openings; 0 asks nothing), once `ready`. */
+export const useRelatedWork = (findingId: string, opened: number, ready: boolean): Loaded<RelatedWorkView> =>
+  useRead(`related ${findingId} ${opened}`, () => invoke('getRelatedWork', { findingId }), 'Credenza could not read the related work', opened > 0 && ready);
 
 /**
  * The agent's newest explanation of a finding, checked: read each time its tab opens (`opened` counts the

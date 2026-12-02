@@ -83,13 +83,16 @@ modules:
         - get-cohort-curves
         - explain-cdr-change
         - find-policy-context
+        - find-related-work
         - get-follow-ups
         - propose-follow-ups
         - save-explanation
   # The GET actions are reads, so Rovo runs them without asking. explain-cdr-change saves the finding it
   # ends on to Credenza's own table, once, as "Save as finding" does; find-policy-context adds the page ids
-  # and issue keys it finds to the finding, as Explain does. propose-follow-ups is CREATE, so Rovo shows a
-  # "Please review" card first; it saves PROPOSED follow-ups only, and a person approves each on the page.
+  # and issue keys it finds to the finding, as Explain does; find-related-work keeps none of the graph's answer
+  # (it runs Explain first, which stores what it finds, only when the finding has no pages or tickets yet).
+  # propose-follow-ups is CREATE, so Rovo shows a "Please review" card first; it saves PROPOSED follow-ups
+  # only, and a person approves each on the page.
   # save-explanation is CREATE too: it stores the agent's explanation on the finding, where the page checks
   # every number in it against what these actions returned (each call is recorded as an agent_step row).
   action:
@@ -135,6 +138,17 @@ modules:
       function: rovo-policy
       actionVerb: GET
       description: For a saved finding, the underwriting policy versions its loans were booked under and how many carry an exception (from the book), the Confluence policy pages and the Jira exception tickets, searched as the user.
+      inputs:
+        findingId:
+          title: Finding id
+          type: string
+          required: true
+          description: The finding id (a UUID) from explain-cdr-change, or one the user copied from the Credenza page. Never make one up.
+    - key: find-related-work
+      name: Find related work
+      function: rovo-related
+      actionVerb: GET
+      description: For a saved finding, what Teamwork Graph links to its policy pages, exception tickets and follow-up issues - linked pages and work items, and who owns and wrote the policy pages - read as the user.
       inputs:
         findingId:
           title: Finding id
@@ -200,6 +214,8 @@ modules:
       handler: index.rovoExplain
     - key: rovo-policy
       handler: index.rovoPolicy
+    - key: rovo-related
+      handler: index.rovoRelated
     - key: rovo-follow-ups
       handler: index.rovoFollowUps
     - key: rovo-propose
@@ -235,6 +251,14 @@ permissions:
     - read:space:confluence
     - search:confluence
     - write:page:confluence
+    # Teamwork Graph (Preview), read as the user, for a finding's Related work tab and the agent's
+    # find-related-work (src/atlassian/graph.ts): the pages a policy page links to (ConfluencePage), the
+    # work items an exception ticket or follow-up issue is linked to (JiraWorkItem), and a policy page's
+    # owners and contributors, account id and name only (AtlassianUser). One scope per object type read;
+    # without them the graph answers empty, so the code checks them first.
+    - read:graph:page:confluence
+    - read:graph:issue:jira
+    - read:graph:user:atlassian
 app:
   runtime:
     name: nodejs24.x

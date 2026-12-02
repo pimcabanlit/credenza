@@ -24,8 +24,8 @@ modules:
   # most 85; an action takes at most 10 inputs, each string, integer, number or boolean; function keys
   # are at most 23 characters (Qorren's lesson 21). Any verb but GET makes Rovo ask the user first.
   # No action creates a Jira issue: approval and the issue happen on the finding page. Tasks 1 to 3 are
-  # in apps/credenza/manifest.yml (the real one is the reference now); task 2's two actions and task 3's
-  # one are below.
+  # in apps/credenza/manifest.yml (the real one is the reference now); task 2's two actions, task 3's
+  # one and task 4's one are below.
   rovo:agent:
     - key: credenza-agent
       name: Credenza
@@ -34,11 +34,23 @@ modules:
         - get-cohort-curves      # task 1, GET
         - explain-cdr-change     # task 1, GET; saves the finding it ends on, once
         - find-policy-context    # task 1, GET
+        - find-related-work      # task 4, GET: what Teamwork Graph links to the finding's pages and tickets
         - get-follow-ups         # task 2, GET: the drafts code wrote and the follow-ups proposed
         - propose-follow-ups     # task 2, CREATE: saves PROPOSED follow-ups only
         - save-explanation       # task 3, CREATE: the agent's explanation on the finding, its numbers checked
 
   action:
+    - key: find-related-work
+      name: Find related work
+      function: rovo-related
+      actionVerb: GET
+      description: For a saved finding, what Teamwork Graph links to its policy pages, exception tickets and follow-up issues - linked pages and work items, and who owns and wrote the policy pages - read as the user.
+      inputs:
+        findingId:
+          title: Finding id
+          type: string
+          required: true
+          description: The finding id (a UUID) from explain-cdr-change, or one the user copied from the Credenza page. Never make one up.
     - key: get-follow-ups
       name: Get follow-ups
       function: rovo-follow-ups
@@ -92,6 +104,8 @@ modules:
   function:
     - key: page-resolver
       handler: resolvers/index.handler
+    - key: rovo-related
+      handler: index.rovoRelated
     - key: rovo-follow-ups
       handler: index.rovoFollowUps
     - key: rovo-propose
@@ -120,6 +134,9 @@ permissions:
     - read:jira-user        # show owners
     - read:confluence-content.summary   # find policy pages; check the exact scope names
     - search:confluence
+    - read:graph:page:confluence    # Teamwork Graph (Phase 4, task 4): pages linked to a policy page, its owners
+    - read:graph:issue:jira         # work items linked to a ticket or follow-up issue
+    - read:graph:user:atlassian     # owners and contributors, name and account id only
 
 app:
   runtime:

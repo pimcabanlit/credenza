@@ -266,3 +266,32 @@ export async function issueForAction(atl: Atlassian, actionId: string, projectId
   const key = String(body?.issues?.[0]?.key ?? '');
   return ISSUE_KEY.test(key) ? key : null;
 }
+
+/** A Jira issue's key and numeric id, as the user can see it. */
+export interface IssueId {
+  key: string;
+  id: string;
+}
+
+/** Jira's bulk fetch takes at most 100 issues. */
+export const MAX_BULK_FETCH = 100;
+
+/**
+ * The numeric ids of these issues, through Jira's bulk fetch as the user (read:jira-work): an issue they
+ * can't see, or one deleted since, is simply left out (a JQL `key in` search would fail on it). In the
+ * order asked.
+ */
+export async function issuesByKey(atl: Atlassian, keys: readonly string[]): Promise<IssueId[]> {
+  if (keys.length === 0) return [];
+  if (keys.length > MAX_BULK_FETCH || keys.some((k) => !ISSUE_KEY.test(k))) throw new Error('Not a list of issue keys');
+  const body = (await jiraCall(atl, route`/rest/api/3/issue/bulkfetch`, 'POST', { issueIdsOrKeys: keys, fields: ['summary'] })) as {
+    issues?: Array<{ key?: unknown; id?: unknown }>;
+  } | null;
+  const found = new Map<string, string>();
+  for (const i of body?.issues ?? []) {
+    const key = typeof i.key === 'string' ? i.key : '';
+    const id = typeof i.id === 'string' || typeof i.id === 'number' ? String(i.id) : '';
+    if (ISSUE_KEY.test(key) && ID.test(id)) found.set(key, id);
+  }
+  return keys.flatMap((key) => (found.has(key) ? [{ key, id: found.get(key)! }] : []));
+}

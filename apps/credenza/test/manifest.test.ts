@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { CONFLUENCE_SCOPES, JIRA_WRITE_SCOPES } from '../src/atlassian/client';
+import { GRAPH_SCOPES } from '../src/atlassian/graph';
 import { ACTION_PROPERTY } from '../src/atlassian/jira';
 import * as entry from '../src/index';
 import { JOBS_QUEUE_KEY } from '../src/jobs/queue';
@@ -76,9 +77,19 @@ describe('manifest.yml', () => {
   });
 
   it('asks for exactly the scopes this phase uses, keeps Jira required and adds Confluence as optional', () => {
-    expect(manifest.permissions.scopes).toEqual(['storage:app', 'read:jira-work', 'write:jira-work', 'read:space:confluence', 'search:confluence', 'write:page:confluence']);
-    // Every scope the code checks before it offers the sample content is one the manifest asks for.
-    for (const scope of [...JIRA_WRITE_SCOPES, ...CONFLUENCE_SCOPES]) expect(manifest.permissions.scopes).toContain(scope);
+    expect(manifest.permissions.scopes).toEqual([
+      'storage:app',
+      'read:jira-work',
+      'write:jira-work',
+      'read:space:confluence',
+      'search:confluence',
+      'write:page:confluence',
+      'read:graph:page:confluence',
+      'read:graph:issue:jira',
+      'read:graph:user:atlassian',
+    ]);
+    // Every scope the code checks before it offers the sample content or asks Teamwork Graph is one the manifest asks for.
+    for (const scope of [...JIRA_WRITE_SCOPES, ...CONFLUENCE_SCOPES, ...GRAPH_SCOPES]) expect(manifest.permissions.scopes).toContain(scope);
     expect(manifest.app.compatibility).toEqual({ jira: { required: true }, confluence: { required: false } });
     expect(manifest.app.runtime.name).toBe('nodejs24.x');
     expect(manifest.modules.sql).toEqual([{ key: 'main', engine: 'mysql' }]);
@@ -131,6 +142,7 @@ describe('manifest.yml', () => {
         ['get-cohort-curves', 'GET'],
         ['explain-cdr-change', 'GET'],
         ['find-policy-context', 'GET'],
+        ['find-related-work', 'GET'],
         ['get-follow-ups', 'GET'],
         ['propose-follow-ups', 'CREATE'],
         ['save-explanation', 'CREATE'],

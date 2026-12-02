@@ -311,7 +311,7 @@ export interface AgentStepRow {
 const STEPS_CAP = 101;
 const stepOrder = (a: AgentStepRow, b: AgentStepRow) => (a.created_at === b.created_at ? (a.step_id < b.step_id ? -1 : 1) : a.created_at > b.created_at ? -1 : 1);
 
-/** agent_step's statements: the insert (a step id used twice is refused, as the primary key does) and the two reads. */
+/** agent_step's statements: the insert (a step id used twice is refused, as the primary key does) and the three reads. */
 export function agentStepStatements(steps: AgentStepRow[]) {
   return {
     write(s: Statement): number | null {
@@ -332,6 +332,14 @@ export function agentStepStatements(steps: AgentStepRow[]) {
           .filter((r) => (r.finding_id === findingId && r.created_at <= savedAt! && r.action_key !== save) || (r.account_id === account && r.created_at >= from! && r.created_at <= to! && r.finding_id === null && r.action_key === curves))
           .sort(stepOrder)
           .slice(0, STEPS_CAP)
+          .map((r) => ({ ...r }));
+      }
+      if (/^SELECT .* FROM agent_step WHERE account_id = \? AND created_at >= \? AND created_at < \? ORDER BY created_at, step_id LIMIT 51$/.test(s.query)) {
+        const [account, from, to] = s.params as string[];
+        return steps
+          .filter((r) => r.account_id === account && r.created_at >= from! && r.created_at < to!)
+          .sort((a, b) => -stepOrder(a, b))
+          .slice(0, 51)
           .map((r) => ({ ...r }));
       }
       return null;

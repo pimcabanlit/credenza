@@ -12,12 +12,14 @@ import { randomUUID } from 'node:crypto';
 import { insertStepStatement, SAVE_EXPLANATION, sqlDateTime, stepNumbers } from '@credenza/core';
 import { isAuthError, isJiraAdmin } from '../atlassian/admin';
 import { asUserClient, confluenceInstalled, hasScopes } from '../atlassian/client';
+import { asUserGraph, isCloudId } from '../atlassian/graph';
 import { forgeSql } from '../db/forge-sql';
 import { kvsFollowUpProjectStore } from '../follow-ups/store';
 import { isSetupReady } from '../setup/service';
 import { explainCdrChange, findPolicyContext, getCohortCurves, type AgentDeps } from './actions';
 import { saveExplanation } from './explanation';
 import { getFollowUps, proposeFollowUps } from './follow-ups';
+import { findRelatedWork } from './related';
 import type { Inputs } from './inputs';
 import { globalPagePath, siteUrl, type LinkBase } from './links';
 import { plain, type ActionResponse, type Outcome } from './respond';
@@ -37,6 +39,19 @@ export function accountFrom(context: unknown): string | null {
   return null;
 }
 
+/**
+ * The site's cloud id, for Teamwork Graph's ids: from the function's context (`installContext`, the site's
+ * ARI, as Forge sets it), else the `cloudId` in the context Rovo adds to the payload. Never from an input.
+ */
+export function cloudIdFrom(payload: unknown, context: unknown): string | null {
+  const install = context && typeof context === 'object' ? (context as { installContext?: unknown }).installContext : undefined;
+  const fromInstall = typeof install === 'string' ? /^ari:cloud:[a-z]+::site\/([0-9a-f-]{36})$/i.exec(install)?.[1] : undefined;
+  const ctx = payload && typeof payload === 'object' ? (payload as { context?: unknown }).context : undefined;
+  const fromPayload = ctx && typeof ctx === 'object' ? (ctx as { cloudId?: unknown }).cloudId : undefined;
+  for (const v of [fromInstall, fromPayload]) if (isCloudId(v)) return v;
+  return null;
+}
+
 /** The action's inputs: the payload without the context Forge adds to it. */
 export function inputsOf(payload: unknown): Inputs {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return {};
@@ -51,8 +66,8 @@ export const FAILED = 'Credenza hit a problem answering that. Try again in a mom
 
 export type Run = (deps: AgentDeps, inputs: Inputs, accountId: string) => Promise<Outcome>;
 
-/** The deps on Forge: SQL, Jira and Confluence as the person asking, the site's address read once if needed. */
-function forgeDeps(): AgentDeps {
+/** The deps on Forge: SQL, Jira, Confluence and Teamwork Graph as the person asking, the site's address read once if needed. */
+function forgeDeps(cloudId: string | null): AgentDeps {
   const atl = asUserClient();
   let base: Promise<LinkBase> | null = null;
   return {
@@ -60,6 +75,8 @@ function forgeDeps(): AgentDeps {
     atl,
     confluenceInstalled,
     hasScopes,
+    graph: asUserGraph,
+    cloudId,
     linkBase: () => (base ??= siteUrl(atl).then((site) => ({ site, page: globalPagePath() }))),
     followUpProject: kvsFollowUpProjectStore.read,
     isAdmin: () => isJiraAdmin(),
@@ -99,7 +116,7 @@ export async function recordStep(deps: AgentDeps, key: string, accountId: string
 }
 
 /** Wraps an action: who is asking, setup, the run, its step, and the log line. Tests pass their own deps. */
-export async function runAction(key: string, run: Run, payload: unknown, context: unknown, deps: () => AgentDeps = forgeDeps, ready: () => Promise<boolean> = isSetupReady): Promise<ActionResponse> {
+export async function runAction(key: string, run: Run, payload: unknown, context: unknown, deps: (cloudId: string | null) => AgentDeps = forgeDeps, ready: () => Promise<boolean> = isSetupReady): Promise<ActionResponse> {
   const started = performance.now();
   const accountId = accountFrom(context);
   if (!accountId) {
@@ -110,7 +127,7 @@ export async function runAction(key: string, run: Run, payload: unknown, context
   let d: AgentDeps | null = null;
   try {
     if (await ready()) {
-      d = deps();
+      d = deps(cloudIdFrom(payload, context));
       outcome = await run(d, inputsOf(payload), accountId);
     } else {
       outcome = { outcome: 'NO_SETUP', response: plain(NOT_READY) };
@@ -134,6 +151,7 @@ const handler =
 export const rovoCurves = handler('get-cohort-curves', getCohortCurves);
 export const rovoExplain = handler('explain-cdr-change', explainCdrChange);
 export const rovoPolicy = handler('find-policy-context', findPolicyContext);
+export const rovoRelated = handler('find-related-work', findRelatedWork);
 export const rovoFollowUps = handler('get-follow-ups', getFollowUps);
 export const rovoPropose = handler('propose-follow-ups', proposeFollowUps);
 export const rovoExplanation = handler('save-explanation', saveExplanation);

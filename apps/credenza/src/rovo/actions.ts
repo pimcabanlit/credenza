@@ -13,6 +13,7 @@
 
 import { findingQuery, HEADLINE_MOB, parseFinding, readLatestSeedRun, type FindingRow, type SqlRunner } from '@credenza/core';
 import type { Atlassian } from '../atlassian/client';
+import type { GraphRequest } from '../atlassian/graph';
 import { comparisonWords, segmentWords } from '../frontend/findings-text';
 import { drillAnswer, percent, points, segmentText, share } from '../frontend/investigation-text';
 import { readCurves } from '../investigation/curves';
@@ -30,6 +31,9 @@ export interface AgentDeps {
   atl: Atlassian;
   confluenceInstalled: () => boolean;
   hasScopes: (scopes: readonly string[]) => boolean;
+  /** Teamwork Graph as the person asking, and the site's cloud id from the function's context (find-related-work). */
+  graph: GraphRequest;
+  cloudId: string | null;
   /** The site's address and the global page's path, for links; read once per call, when a link is needed. */
   linkBase: () => Promise<LinkBase>;
   /** The follow-up project a Jira admin saved, and whether the person asking is a Jira admin (src/rovo/follow-ups.ts). */

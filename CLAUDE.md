@@ -112,15 +112,17 @@ npm run lint        # ESLint for every workspace: core's purity rules (no clock,
 npm run typecheck   # tsc, strict, for every workspace
 npm test            # Vitest for every workspace: core's schema (held to data-model.md's "Stored tables"), stored rows,
                     #   seed chunks and log, the page's reads, findings' statements, the sample pages and tickets' content and read,
-                    #   follow-up drafts and their statements, the number check and the agent's steps' statements, metrics, events,
+                    #   follow-up drafts and their statements, the number check and the agent's steps' statements, the agent test
+                    #   set's cases (held to the engine) and scoring, metrics, events,
                     #   generator, drill-down and planted-story checks; the app's
                     #   resolvers, setup rules, migration job, install trigger, admin check, the book's load, the cohort curves, the drill-down,
                     #   saving and reading a finding, explaining it (the loans by policy, its pages and tickets), the sample content
                     #   on a fake Jira and Confluence, the follow-up project, a finding's follow-ups proposed, approved and
                     #   created, the agent's actions (inputs, figures, the finding saved once, its policies and tickets, links,
                     #   the account from the context, its follow-ups read and proposed with nothing created in Jira, each call recorded
-                    #   as a step, its explanation saved and checked on the finding's Explanation tab), the sidebar's
-                    #   routes and manifest (the agent and its actions within forge lint's limits)
+                    #   as a step, its explanation saved and checked on the finding's Explanation tab), a finding's related
+                    #   work from Teamwork Graph (on a fake graph), the agent test set (asked, then scored against the asker's
+                    #   own recorded calls), the sidebar's routes and manifest (the agent and its actions within forge lint's limits)
 npm run check       # lint, typecheck and test
 npm run summary     # generate the book and print the investigation for 2024 vs 2023
 CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration: the schema run
@@ -129,7 +131,7 @@ CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integratio
                     #   its links, the segment's exception numbers, the newest policy's exceptions for the sample tickets,
                     #   follow-ups: v010 run again, a draft proposed twice, two approvals and two creates at once,
                     #   one winner each, and the agent's steps: v011 run again, the newest explanation and the steps it
-                    #   is checked against),
+                    #   is checked against, and one person's steps from a question's ask until the next),
                     #   on a local TiDB:
                     #   docker run -d --name tidb -p 4000:4000 pingcap/tidb:v8.5.0
 
@@ -171,7 +173,10 @@ container. It uses no secrets and never deploys.
   `src/agent/numbers.ts` (the number check, after Qorren's: `numbersIn`, what counts as a figure and what is a name,
   `canonical`, and `checkNumbers`, each figure matched exactly or as a rounding to fewer decimals in the same unit), `src/sql/agent.ts`
   (`agent_step`: `stepNumbers`, every number in an action's answer; the insert; `checkExplanationText`; the newest
-  explanation and the steps it may draw on, two selects on the two indexes; and `checkExplanation`),
+  explanation and the steps it may draw on, two selects on the two indexes; `checkExplanation`; and
+  `accountStepsBetweenQuery`, one person's steps between two times, for the test set), `src/agent/test-set.ts` (the agent
+  test set, after Qorren's: `TEST_CASES`, ten questions with the calls, figures and words each answer needs, `expectations`,
+  `statesFigure` and `scoreCase`, pure; `test/test-set.test.ts` holds every figure to the engine),
   `src/rng.ts` (the seeded random
   generator; the only randomness allowed), `scripts/portfolio-summary.ts`, `test/` (unit tests;
   `schema.test.ts` reads `docs/data-model.md` and fails if its tables differ from the migrations),
@@ -200,7 +205,10 @@ container. It uses no secrets and never deploys.
   create, and `policyPagesFor`: a policy version's pages site-wide) and `jira.ts` (projects with their standard issue
   types, `canCreateIssues`: Jira's Create issues permission in a project, the labels already there through JQL, bulk create, at most 50 a call, and `ticketsLabelled`: the tickets with any of a list of
   exception numbers; `createFollowUpIssue`: one issue with its `credenza-action` property, and `issueForAction`: the issue
-  in the follow-up project, with Credenza's label, that carries an action's property, through JQL).
+  in the follow-up project, with Credenza's label, that carries an action's property, through JQL; `issuesByKey`: issue ids
+  through bulk fetch, leaving out what the user can't see). Teamwork Graph as the user: `src/atlassian/graph.ts` (the
+  `GraphRequest` seam over `requestTeamworkGraph`, operation `credenza_relatedWork`; `relatedWorkQuery`, one request of
+  curated queries with each id a variable, and `parseRelated`, every field checked).
   The sample content (D2): `src/sample/run.ts` (what a run makes, and one step as the admin: the pages,
   then 25 tickets, nothing made twice), `src/sample/record.ts` (its record in Forge KVS, with the
   exception numbers made) and `src/sample/service.ts`, shown by `components/SampleContent.tsx` on the
@@ -208,6 +216,11 @@ container. It uses no secrets and never deploys.
   `sample-text.ts`. The follow-up project (Phase 3, task 6): `src/follow-ups/settings.ts` (the projects an admin can
   pick, and the save, checked with Jira as the admin), `store.ts` (one Forge KVS entry, `credenza:follow-ups`) and
   `service.ts`, shown by `components/FollowUpProject.tsx` on the admin page with the words in `follow-up-text.ts`.
+  The agent test set (Phase 4, task 5; docs/architecture.md, "The agent test set"): `src/test-set/runs.ts` (`readTestSet`,
+  `askTestCase`, `scoreTestCase`: Administer Jira checked, a pasted answer scored with core's `scoreCase` against the asker's
+  own `agent_step` rows from the ask until their next question), `store.ts` (one Forge KVS entry, `credenza:agent-test-set`)
+  and `service.ts`, with its contract in `src/shared/test-set.ts`, shown by `components/AgentTestSet.tsx` on the admin page
+  ("Ask in Rovo" records the time, then `rovo.open` with the question) with the words in `test-set-text.ts`.
   A finding's follow-ups (Phase 3, task 7): `src/investigation/follow-ups.ts` (`readFollowUps`, `runPropose`, `runApprove`,
   `runReject`, `runCreateIssue`: the drafts proposed as edited, the approver checked with Jira as them, the issue found by its
   `credenza-action` property in the follow-up project or created as them, each search-and-create claiming the action for a
@@ -244,18 +257,25 @@ container. It uses no secrets and never deploys.
   `src/investigation/findings.ts` (`saveFinding`: the picks checked and the drill-down run again on the server,
   the segment it ends on stored with the engine's figures, its id the SHA-256 of `findingKey` as a version 8 UUID,
   saved once; `listFindings`; `getFinding`: the finding as saved, and the book loaded now against it), shown by
-  `components/Findings.tsx` (the list, and a finding's page in five tabs: Finding, with its tiles, path, when saved,
-  and the book loaded now; Policies and Exception tickets from `components/Explain.tsx`; Explanation from
+  `components/Findings.tsx` (the list, and a finding's page in six tabs: Finding, with its tiles, path, when saved,
+  and the book loaded now; Policies and Exception tickets from `components/Explain.tsx`; Related work from
+  `components/RelatedWork.tsx`; Explanation from
   `components/Explanation.tsx`, with its words in `explanation-text.ts`; Follow-ups from `components/FollowUps.tsx`)
   with the words in `findings-text.ts` and `explain-text.ts` and the reads in `useInvestigation.ts`.
   `src/investigation/explain.ts` (`explainFinding`: the loans by policy from SQL, the policy pages from Confluence and
   the exception tickets from Jira, both searched as the viewer, each part saying why when it can't run, and the ids
   and keys found added to the finding).
+  `src/investigation/related.ts` (`runRelated`, behind the `getRelatedWork` resolver: what Teamwork Graph links to the
+  finding's policy pages, tickets and follow-up issues, as the viewer, Explain run first when the finding stores none;
+  NO_SETUP, NOT_FOUND, SCOPES_PENDING, NOTHING_TO_START, UNAVAILABLE or READY, partial when some queries failed), shown on
+  the finding's Related work tab by `components/RelatedWork.tsx` with the words in `related-text.ts`.
   The Credenza agent in Rovo (Phase 4; docs/architecture.md, "The agent"): `src/rovo/handlers.ts` (the entry points
   `src/index.ts` exports for the manifest's `action` modules: the account from the function's context, setup ready, one
   log line a call, a failure in one sentence, a consent error passed on, and each call recorded as an `agent_step` row,
   `recordStep`), `actions.ts` (`get-cohort-curves` from
   `readCurves`, `explain-cdr-change` from `saveFindingFrom` in `findings.ts`, `find-policy-context` from `runExplain`),
+  `related.ts` (`find-related-work` from `runRelated`: counts in the summary, titles and names only in quoted text; the
+  site's cloud id from the function's install context, `cloudIdFrom` in `handlers.ts`),
   `follow-ups.ts` (`get-follow-ups` from `readFollowUps`, and `propose-follow-ups`, the one `CREATE`: kinds only, code's drafts
   saved as PROPOSED through `runPropose`, the proposer from the context), `explanation.ts` (`save-explanation`, `CREATE`: the
   agent's text saved as a new `agent_step` row and the check's verdict; the tab's read, checked each time it opens, is
@@ -288,7 +308,13 @@ container. It uses no secrets and never deploys.
   the search catches up, refused for anyone but an admin, a stopped run picked up, and the words),
   `test/explain.test.ts` (the 2024 finding's loans by policy, the UL-v2 and UL-v3 pages and its 11 exception tickets
   after the sample step, the links stored once, nothing found, no Confluence, a scope pending, a failed search, a
-  consent error passed on, and the tabs' words), and
+  consent error passed on, and the tabs' words), `test/related.test.ts` (the Related work tab's read on
+  `test/support/fake-graph.ts`, an in-memory Teamwork Graph that reads the ids from the request's variables: the three
+  lists, a hidden issue left out, nothing linked, partial, the graph unavailable three ways, the scopes pending, Explain
+  run first, a consent error passed on, every field checked, and the words), `test/test-set.test.ts` (the agent test set:
+  a question asked, the agent's actions run as the admin and recorded, the answer scored with only the asker's calls from
+  the ask until their next question, a planted number, each case's figures returned by its actions, each refusal, and the
+  words), and
   `test/seed.test.ts`, the load from the click to the
   last chunk on `test/support/fake-seed-db.ts`, an in-memory stand-in for the seed's statements. It is a workspace of the root, so its dependencies
   install at the root. Deployed to the development environment and installed on Pim's dev site.

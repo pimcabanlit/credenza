@@ -7,10 +7,11 @@ import React, { useState } from 'react';
 import { Box, DynamicTable, Heading, Icon, Inline, SectionMessage, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Tag, Text, xcss } from '@forge/react';
 import { bookNote, comparisonWords, findingChips, findingRows, findingTiles, savedFacts, segmentWords } from '../findings-text';
 import { useNavigation } from '../router';
-import { useExplain, useExplanation, useFinding, useFindings, useFollowUps } from '../useInvestigation';
+import { useExplain, useExplanation, useFinding, useFindings, useFollowUps, useRelatedWork } from '../useInvestigation';
 import { useSectionHeight } from '../useSectionHeight';
 import { PoliciesTab, TicketsTab } from './Explain';
 import { ExplanationTab } from './Explanation';
+import { RelatedWorkTab } from './RelatedWork';
 import { FollowUpsTab } from './FollowUps';
 import { Card, CardHeading, Hinted, LinkText, SectionTitle, StatTile, Tiles } from './page';
 import { End, tableHead } from './table-head';
@@ -119,10 +120,11 @@ function FindingPageView({ findingId }: { findingId: string }) {
   return <FoundFinding finding={value.finding} book={value.book} parent={parent} />;
 }
 
-/** The Explanation tab's place among the finding's tabs. */
-const EXPLANATION_TAB = 3;
+/** The Related work and Explanation tabs' places among the finding's tabs. */
+const RELATED_TAB = 3;
+const EXPLANATION_TAB = 4;
 
-/** A finding that was read: its title, then the finding, its policies, its exception tickets, the agent's explanation and its follow-ups in tabs. */
+/** A finding that was read: its title, then the finding, its policies, its exception tickets, its related work, the agent's explanation and its follow-ups in tabs. */
 function FoundFinding({ finding: f, book, parent }: { finding: FindingView; book: FindingBookCheck; parent: { title: string; open: () => void } }) {
   // Read once the finding is shown, so its figures don't wait for the searches.
   const explain = useExplain(f.findingId);
@@ -132,16 +134,24 @@ function FoundFinding({ finding: f, book, parent }: { finding: FindingView; book
   // Read each time the Explanation tab opens, so a save in Rovo shows without reloading the page.
   const [explanationOpened, setExplanationOpened] = useState(0);
   const explanation = useExplanation(f.findingId, explanationOpened);
+  // Teamwork Graph is asked each time the Related work tab opens, once Explain has stored the pages and tickets.
+  const [relatedOpened, setRelatedOpened] = useState(0);
+  const related = useRelatedWork(f.findingId, relatedOpened, explained);
+  const opened = (index: number) => {
+    if (index === RELATED_TAB) setRelatedOpened((n) => n + 1);
+    if (index === EXPLANATION_TAB) setExplanationOpened((n) => n + 1);
+  };
   const note = bookNote(f, book);
   const chips = findingChips(f);
   return (
     <Stack space="space.300">
       <SectionTitle title={segmentWords(f.segment)} parent={parent} />
-      <Tabs id="finding-tabs" onChange={(index) => (index === EXPLANATION_TAB ? setExplanationOpened((n) => n + 1) : undefined)}>
+      <Tabs id="finding-tabs" onChange={opened}>
         <TabList>
           <Tab>Finding</Tab>
           <Tab>Policies</Tab>
           <Tab>Exception tickets</Tab>
+          <Tab>Related work</Tab>
           <Tab>Explanation</Tab>
           <Tab>Follow-ups</Tab>
         </TabList>
@@ -158,6 +168,11 @@ function FoundFinding({ finding: f, book, parent }: { finding: FindingView; book
         <TabPanel>
           <Box xcss={panel}>
             <TicketsTab finding={f} explain={explain} />
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box xcss={panel}>
+            <RelatedWorkTab related={related} />
           </Box>
         </TabPanel>
         <TabPanel>

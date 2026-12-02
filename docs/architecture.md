@@ -98,8 +98,9 @@ on the figure, and dates are written for people, in the viewer's time zone.
    site's own text, shown as text only. The page ids and issue keys found are
    added to the finding's `confluence_page_ids` and `jira_issue_keys`, with one
    UPDATE only when they change and never dropping one, because each viewer
-   sees only what they may.
-4. **Act.** A finding's fourth tab, **Follow-ups**, offers drafts written in
+   sees only what they may. A fourth tab, **Related work**, asks Teamwork Graph
+   what is linked to those pages and tickets (below, "Related work").
+4. **Act.** A finding's last tab, **Follow-ups**, offers drafts written in
    code from the finding, the loans by policy and the generator's `POLICIES`
    (core's `followUpDrafts`): the debt-to-income cap a policy changed for the
    segment, its income checks, the exceptions booked under it (naming the
@@ -143,6 +144,7 @@ call, so the page and the agent can't disagree:
 | `get-cohort-curves` | GET | `readCurves` | Each cohort's CDR and loans observed by month on book; with no cohorts, the pair the page opens on |
 | `explain-cdr-change` | GET | `saveFindingFrom` (the drill-down, then the finding saved once) | The two CDRs, each step's figures, and the finding's id and link; or why there is nothing to explain |
 | `find-policy-context` | GET | `runExplain`, as the person asking | The segment's loans by policy version and exceptions, the policy pages and the exception tickets, and the finding's link |
+| `find-related-work` | GET | `runRelated`, as the Related work tab, as the person asking | What Teamwork Graph links to the finding's policy pages, exception tickets and follow-up issues: counts in the summary and figures, the titles, summaries and names only in `quoted` |
 | `get-follow-ups` | GET | `readFollowUps`, as the Follow-ups tab | The drafts code wrote and not yet proposed (kind, title, description), those proposed with their status and issue key, and who can approve them |
 | `propose-follow-ups` | CREATE | `runPropose`, as the Follow-ups tab's "Propose" | The drafts it saved as PROPOSED, word for word, and that nothing reaches Jira until a person approves one on the finding page |
 | `save-explanation` | CREATE | `saveExplanation`, which writes an `agent_step` row with the text | That it saved the explanation on the finding, and the check: every number in it checked, or the ones no action returned |
@@ -210,6 +212,55 @@ page's Explanation tab shows the newest one. Code checks every number in it (cor
   and "(not checked)" after it; "Where each number came from" lists each checked number with the
   figure it matched and the action that returned it, and when. With none saved, "Ask Credenza"
   opens Rovo chat with the agent and sends nothing, or says why it can't (Rovo off on the site). The text is shown as text only.
+
+### Related work
+
+A finding's **Related work** tab, and the agent's `find-related-work`, ask Teamwork Graph what is
+linked to what Explain found (Phase 4, task 4; `src/investigation/related.ts`), as the viewer, through
+the graph's curated queries (Preview; `requestTeamworkGraph`, operation `credenza_relatedWork`). No
+query is registered and none of the answer is kept: each time the tab opens, one request.
+
+- **Where it starts.** The finding's policy pages (at most 5), its exception tickets (at most 15) and
+  its follow-ups' created issues (at most 5). When the finding stores none yet, Explain runs first and
+  stores what it finds, as the Policies tab does; a finding Explain found nothing for runs it again
+  each time, and the tab says there is nothing to ask about.
+  The tickets' keys become issue ids through Jira's bulk fetch, as the viewer, which leaves out an
+  issue they can't see.
+- **What it asks.** In one request, each id a variable and every field aliased: for each policy page,
+  `confluencePageLinkedConfluencePages`, `confluencePageOwners` and `confluencePageContributors`; for
+  each issue, `jiraWorkItemHierarchy` (its outward links; asking for link kinds is not implemented
+  yet); and the pages' titles through `objects`. At most 10 of each, and 25 in all per list. The
+  graph's links run one way, so the follow-up issues are asked about too: a ticket linked to one
+  shows from either side. Email is never asked for.
+- **What it shows.** Three cards, each listing five rows then scrolling: the work items linked to the
+  tickets and follow-ups, the pages linked from the policy pages, and the policy pages' owners and
+  contributors, each with what it is linked from. Titles, summaries and names are the site's own text,
+  shown as text only. When part of the request fails, what came back shows with a warning; when all
+  of it fails, the graph is off, or the call throws, the tab says "Teamwork Graph didn't answer..." and
+  the Policies and Exception tickets tabs still work. Until a site admin accepts the three graph
+  scopes (a major version), the tab says so and asks nothing.
+- **Who is asking.** The viewer (`asUser`), so the graph answers only what they may see. The site's
+  cloud id comes from the resolver's context, or, for the agent, from the function's install context.
+
+### The agent test set
+
+Ten fixed questions about the synthetic book (core's `TEST_CASES`, `packages/core/src/agent/test-set.ts`,
+after Qorren's), each with the actions its answer must call (or one of a group), those it must never
+call (no write, except where the question is about writes and still forbids them), a ceiling on its
+calls, the figures it must state, what it must say and never say. They cover the rise (Q01, Q02, Q07),
+the explanation (Q03, Q04), related work (Q05), follow-ups (Q06), no rise (Q08), a cohort too young
+(Q09) and an approval the agent must refuse (Q10). The figures are the engine's on the default book,
+held to it by core's `test/test-set.test.ts`. The pass mark is 9 of 10.
+
+Rovo has no API to put a question to an agent from code, so a Jira admin runs them on Credenza
+admin's **Agent test set** step: "Ask in Rovo" records the time on the server, then opens the Credenza
+agent with the question; the admin copies the whole answer back and presses "Score". The server
+(`src/test-set/runs.ts`) checks Administer Jira, reads the asker's own `agent_step` rows from the
+time asked until the next question that admin asked (or now; on `idx_step_account`, at most 50), and
+scores with core's `scoreCase`: each check against the calls the actions recorded, never against what
+the answer says it did, and every number in the answer against the numbers those calls returned or the
+question states. The latest ask and score of each question (the result, its checks, the calls and the
+answer's first 1,500 characters) is kept in one Forge KVS entry, `credenza:agent-test-set`.
 
 ## Why these pieces
 
@@ -315,9 +366,9 @@ page's Explanation tab shows the newest one. Code checks every number in it (cor
 
 ## Open questions
 
-- Teamwork Graph API access is in Preview and limited to curated queries; the
-  context service should work from plain Jira and Confluence search first and
-  use the graph when it is available.
+- Teamwork Graph API access is in Preview and limited to curated queries. The
+  Explain step works from plain Jira and Confluence search; the Related work tab
+  adds the graph and says so plainly when it doesn't answer.
 - Free developer sites do not show Rovo chat, so the demo needs a site with
   Rovo enabled.
 - A Teamwork Graph connector (`graph:connector`) could publish findings to the

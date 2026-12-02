@@ -275,6 +275,14 @@ is an `agent_step` row (migration `v011`), `save-explanation` (`CREATE`) stores 
 the finding, and the finding page's new Explanation tab checks every number in it each time it
 opens (architecture.md, "The checked explanation"). A test saves an explanation with only returned
 numbers ("Every number checked (7)") and one with a planted 40% (marked, "1 number not checked").
+Tasks 4 and 5 are built, as Pim approved on Dec 2. Task 4: the finding page's Related work tab and
+the agent's `find-related-work` read Teamwork Graph's curated queries as the viewer, in one request
+(architecture.md, "Related work"), with three graph scopes, so the next deploy is a major version and
+a site admin accepts them on upgrade. On the dev site the graph answered, but links nothing yet to the
+sample pages and tickets beyond Pim as their owner and contributor. Task 5: ten cases in core, each held
+to the engine, and an Agent test set step on Credenza admin that scores a pasted answer against the
+asker's own recorded calls (architecture.md, "The agent test set"). Both wait on a deploy and their
+done-whens on the dev site.
 
 1. **The agent and its read actions.** A `rovo:agent` with its prompt as a resource file, and `GET`
    actions for the cohort curves, explaining a CDR change (it saves the finding and returns its
@@ -397,5 +405,5 @@ readable text at 1080p, captions on.
 | Question | Who | By |
 | --- | --- | --- |
 | D3 above | Pim | D3 by Phase 6 |
-| Which Teamwork Graph query returns the pages and issues linked to a policy page or a CRX ticket? | Phase 4, task 4 | Sat Dec 12 |
+| ~~Which Teamwork Graph query returns the pages and issues linked to a policy page or a CRX ticket?~~ Curated queries, no registration: `confluencePageLinkedConfluencePages`, `confluencePageOwners`, `confluencePageContributors` and `jiraWorkItemHierarchy` (Dec 2; forge-setup.md) | Phase 4, task 4 | Sat Dec 12 |
 | Does the developer console show Credenza's usage on its own, and is the free allowance per app or shared with Qorren? (forge-setup.md says shared; Forge's pricing page says each app has its own) | Phase 2, task 4 | Fri Dec 4 |

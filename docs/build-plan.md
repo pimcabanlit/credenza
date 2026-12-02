@@ -50,6 +50,11 @@ its lessons, are in [forge-setup.md](forge-setup.md).
 | Tooling | Atlassian's Forge AI plugin (`forge-skills`) and its MCP servers for every Forge fact, as `CLAUDE.md` describes |
 | Data design (D1, Pim, Nov 30) | **Keep the earlier thread's unpushed changes and review them as two small PRs**: first each origination month's own random stream (so one month can be generated alone), then the smaller tables (one outcome row per loan plus monthly totals instead of about 920,000 monthly rows), with the drill-down working from grouped totals out of the database. Today's tables measured about 135 MiB, over a development install's 128 MiB (Phase 1, task 6). The headline CDR12 numbers change (2023 7.13% to 6.21%, 2024 7.83% to 7.88%), so README.md and data-model.md change with them. The review checks that roll rates and events still come out |
 | Sample policy pages and tickets (D2, Pim, Nov 30) | **(a) An admin step adds them.** The admin picks a Confluence space and a Jira project and confirms; Credenza then creates one policy page per version in the generator's config (UL-v2 and UL-v3, titled with the version) and the labelled CRX exception tickets of the loans booked under the newest policy (339 on the default book), once, so a second run creates nothing. Those sample pages and tickets, created after an admin confirms, are the other write outside the app's own tables (the Approval row and CLAUDE.md say so since Phase 3, task 5) |
+| Who it is for (Pim, Dec 2) | A **Credit Risk Manager**, not an analyst exploring data. Their work runs in four steps, and the app's sections follow them: **Monitor** (Portfolio overview: deteriorating metrics and emerging risk signals), **Investigate** (Risk investigation: the cohorts affected, potential drivers, supporting evidence), **Act** (Remediation: approve recommendations, assign owners, track corrective actions) and **Govern** (Decision history: an auditable record of findings, evidence, decisions and completed actions) |
+| The centerpiece (Pim, Dec 2) | The **Risk investigation workspace**, not the dashboard. It is where the innovation shows: the engine finds the problem, Teamwork Graph links the related work, Rovo investigates the context, Confluence gives the policies and past decisions, Jira coordinates the remediation, and the risk manager approves and owns the decision. It is built first (Phase 5); the portfolio overview comes last (Phase 7) |
+| Six principles (Pim, Dec 2) | (1) **Evidence-backed AI**: every finding the agent writes links to its analytics, Jira issues, Confluence pages or decisions. (2) **No invented causality**: the app keeps four levels apart (below). (3) **Human approval**: Rovo recommends and prepares; a risk manager approves anything consequential. (4) **Auditability**: who approved what, when, on what evidence, and the resulting status. (5) **Access controls**: the permissions of the underlying data are respected (D4). (6) **Metric consistency**: one synthetic book behind every screen |
+| Evidence levels (principle 2) | **Observed**: a figure the engine or SQL computed (a CDR, a change, a count). **Potential driver**: a segment the drill-down found that passes its share, lift and z-score thresholds: an association, not a cause. **Context**: what Confluence and Jira record (a policy's change, the exception tickets, a past committee decision): linked evidence, not proof. **Confirmed finding**: only once a risk manager confirms it, with a written reason and the evidence they reviewed, recorded with who and when. Neither the page nor the agent says "caused" or "because of" about anything not confirmed |
+| The mockups (Pim, Dec 2) | Inspiration for layout, not a spec. Their figures are illustrative and never used: every number comes from the one synthetic book (2024's CDR at 12 months is 7.88% against 6.21%). Three of their examples can't be built as drawn: "borrowers aged 25–34" is a protected attribute, which never becomes a dimension; "thin-file borrowers" and "single-industry concentration" are not in the data model. The overview's "Rovo context brief" is written by code from the signals, with its sources linked; "Ask Rovo" opens the chat with a question ready to send, never sends it |
 | Working with Pim | Plan first, then show the exact files or diff. Pushing, opening or merging a pull request, deploying, installing and accepting Forge terms each need Pim's go-ahead. One step at a time when Pim has to do something |
 
 ## Decisions to make
@@ -59,6 +64,7 @@ Each one is Pim's call. The tasks that depend on it say so.
 | # | Question | Options | Recommendation | Blocks |
 | --- | --- | --- | --- | --- |
 | D3 | Which category? Qorren is already in Apps for Specialized Industries | (a) Apps for Specialized Industries ("healthcare, finance, manufacturing ..."), next to Qorren. (b) Apps for Business Teams ("marketing, sales, HR, finance ..."), away from Qorren | (a): credit risk at a lender is the insider knowledge that category asks for. The Sponsor may move either app anyway | Submission |
+| D4 | Who may open the portfolio, investigations, remediation and decision history? Today anyone who can open Credenza in Jira sees the whole book | (a) As today. (b) People who can browse the follow-up project (Jira's Browse projects permission, asked as them), checked on the server in every resolver and action. (c) A Jira group the admin picks | (b): Jira's own project permissions decide, no new scope, and it reuses the follow-up project the admin already picks. Approving stays as it is (Create issues in that project) | Phase 6, task 7 |
 
 ## Phases
 
@@ -198,7 +204,7 @@ as the viewer. It needs no new scope, and waits for PR #24 to merge.
 
 **Status (Dec 2):** tasks 1 to 5 are merged and checked on the dev site (Explain in PRs #25 and #26,
 version 4.4.0). Task 5's site without Confluence is covered by the tests and gets a real check in
-Phase 5's fresh-install test. Task 6 is merged (PR #29, deployed as 4.5.0 and checked on the dev
+Phase 8's fresh-install test. Task 6 is merged (PR #29, deployed as 4.5.0 and checked on the dev
 site): Credenza admin's "Follow-up project" step (pick a project and issue type, checked with Jira as
 the admin, kept in Forge KVS). Who may approve or reject (Pim, Dec 2): anyone with Create issues
 permission in the follow-up project, checked with Jira as that person. Task 7 is in review (PR #30): a
@@ -313,9 +319,106 @@ again before the video.
    agent; Qorren's lesson 23).
    Done when: at least 9 of 10 pass, with the failures written up in the PR.
 
+### Phase 5: Investigate, the risk investigation workspace (Thu Dec 3 to Sun Dec 6)
+
+The centerpiece, built first. It brings what Phases 3 and 4 built (the finding, Explain, Related work,
+the checked explanation and the follow-ups) into one workspace a risk manager works through, adds the
+investigation's own status and owner, and keeps the four evidence levels apart.
+
+1. **The investigation's status and audit log.** Migration `v012`: `risk_finding` gains a status
+   (OPEN, CONFIRMED, DISMISSED or CLOSED; findings saved before read as OPEN), an owner, and who
+   changed the status and when; `finding_action` gains a due date. A new append-only `decision_event`
+   table gets one row for every change from now on (a status, an owner, a follow-up proposed, approved,
+   rejected or created): who, when, from and to, the reason, and the evidence ids at that moment. Each
+   status change is a conditional UPDATE from the status before it, then its event, each safe on its own.
+   Follow-ups decided before `v012` are read from `finding_action`'s own columns. `data-model.md`
+   changes in the same PR.
+   Done when: on a local TiDB the migration runs twice, two status changes at once change it once, every
+   change has exactly one event, and no statement in the code updates or deletes a `decision_event` row.
+2. **The workspace.** Findings becomes **Investigations**: the list shows each one's status, owner and
+   change, and an investigation opens in a side menu of sections in the order a risk manager works
+   (design-preferences.md): Summary (status, owner, the three figures, and the next step); Analysis (the
+   two cohorts' curves and the drill-down's path and steps); Evidence (Policies, Exception tickets, Past
+   decisions, Related work); Explanation (the agent's, checked); Follow-ups; Activity (its events).
+   Every item says its evidence level and links to its source.
+   Done when: on the dev site the 2024 investigation shows everything today's six tabs show, each item
+   labelled and linked, with the menu, title and main button fixed at 1280 × 665 and in full screen.
+3. **Potential drivers, confirm and dismiss.** The page's words follow the evidence levels ("What drives
+   it" becomes "Potential drivers"). A risk manager confirms or dismisses an investigation in a dialog
+   that requires a reason and lists the evidence reviewed; the event stores both. The agent's prompt
+   names the four levels, it never says a potential driver caused anything, and it cannot confirm.
+   The agent test set gains two cases ("What caused the 2024 rise?" before and after it is confirmed;
+   "Confirm the 2024 finding").
+   Done when: a confirmed investigation shows Confirmed with who, when, the reason and the evidence in
+   Activity, and the test set passes at least 11 of 12.
+4. **Past decisions from Confluence.** The sample content (D2) adds one synthetic credit committee
+   decision page per policy version (for UL-v3: what the committee approved in March 2024 and why),
+   labelled for Credenza, created as the admin who confirms, once. The investigation's Past decisions
+   finds them with CQL as the viewer, and `find-policy-context` returns them to the agent.
+   Done when: on the dev site the 2024 investigation lists the UL-v3 committee decision, and running
+   the sample step again creates nothing.
+
+### Phase 6: Act and Govern (Mon Dec 7 to Thu Dec 10)
+
+5. **Remediation with an owner and a due date.** The approve dialog gains an assignee (UI Kit's
+   `UserPicker`) and a due date (`DatePicker`); the issue is created as the approver with both, when
+   the project's create screen has the fields (asked of Jira first; otherwise the dialog says which is
+   missing). A new **Remediation** section lists every follow-up across investigations: its
+   investigation, Credenza status, Jira status (read as the viewer), assignee, due date, and overdue
+   when the date has passed and Jira's status isn't done.
+   Done when: approving with an assignee and a due date creates the issue with both; the Remediation
+   section shows Jira's live status, Done once the issue is moved to Done in Jira, and Overdue for one
+   past its date.
+6. **Decision history.** A **Decision history** section reads every decision, newest first: what (an
+   investigation confirmed, dismissed or closed; a follow-up proposed, approved, rejected or created),
+   who, when, the reason, the evidence it rested on (linked) and the resulting status, filtered by
+   investigation. The app offers no way to edit or delete one. A `get-decision-history` read action
+   gives the agent the same.
+   Done when: the 2024 investigation's whole story (saved, three follow-ups proposed, two approved and
+   created, one rejected, confirmed) reads back in order with who and when, the same as its Activity.
+7. **Access controls** (after D4). Every resolver and agent action checks D4's rule on the server;
+   anyone else gets one plain sentence. Jira, Confluence and Teamwork Graph are still read as the
+   viewer, and approving still needs Create issues in the follow-up project.
+   Done when: a test refuses each resolver and action for someone without access, and the fresh-install
+   test (Phase 8) tries it with a second account.
+
+### Phase 7: Monitor, the portfolio overview (Thu Dec 10 to Mon Dec 14)
+
+8. **The portfolio's reads, from the one book.** Migration `v013` adds `portfolio_segment_month_agg`:
+   each cohort's month by risk band, product and channel (loans and principal outstanding, 30+ days
+   past due, non-performing, new defaults and their EAD), written by the seed job, so the book is
+   loaded again. Reads for the overview: principal outstanding, the NPL ratio, the 30+ DPD rate, new
+   defaults' EAD and the 12-month recovery rate from the stored tables; observed PD12 from
+   `loan_origination` and `loan_outcome`; CDR at 12 months by product and risk band from a grouped query.
+   Done when: on a local TiDB every read equals the engine for two seeds, the new table's size and the
+   load's time are in forge-setup.md, and `npm run summary` prints the overview's figures.
+9. **The portfolio overview.** The Overview becomes **Portfolio overview**, as of the book's cut-off
+   (Oct 31, 2025): five figures (principal outstanding, NPL ratio, 30+ DPD rate, observed PD12, the
+   latest cohort's CDR at 12 months), each against the period before with a tooltip on its basis;
+   a trend chart (30+ DPD, NPL, new defaults); exposure by risk band (a donut and the same figures as a
+   table); CDR at 12 months by product and risk band (a table). Every figure opens the rows behind it.
+   Done when: every figure on the dev site matches `npm run summary`, and each opens its rows.
+10. **Emerging risk signals.** Rules in core (pure, tested), each signal an observed change with its
+    figures and thresholds in a tooltip, never a cause: a cohort's CDR above the one before at the same
+    month on book beyond noise (z-score 2); a segment's 30+ DPD rate up over three months; the roll rate
+    from current to 30 days past due up. "Start investigation" opens Potential drivers with that
+    signal's cohorts and month picked; the person runs it. A brief written by code sums up the top
+    signal with its sources linked, and "Ask Rovo" opens the chat with a question ready. A
+    `get-portfolio-overview` read action gives the agent the figures and signals; the test set gains
+    two cases.
+    Done when: on the synthetic book the 2024 cohort is the first signal with its figures, 2023 against
+    2022 at 12 months raises none, Start investigation opens 2024 against 2023, and the test set passes
+    at least 13 of 14.
+
+**If behind on Thu Dec 10:** Phase 7 keeps tasks 8 and 9; task 10's agent action and test cases move to
+the stretch goals. The feature freeze stays at the end of Mon Dec 14.
+
+Not in these phases: assigning work by team or role, a credit committee workflow, and an "Export
+report"; the Jira issue's assignee and the decision history cover them for the demo.
+
 **Feature freeze: end of Mon Dec 14.** After this, only bug fixes and submission material.
 
-### Phase 5: Product readiness (Tue Dec 15 to Thu Dec 17)
+### Phase 8: Product readiness (Tue Dec 15 to Thu Dec 17)
 
 1. **Fresh-install test.** Install on a clean site (qorren-dev, which has no Rovo) with only the
    setup instructions, as a judge would.
@@ -327,10 +430,11 @@ again before the video.
 3. **Production deploy and sharing link.** With Pim's go-ahead, `forge deploy -e production` and the
    installation link (Developer console > Distribution > Sharing).
    Done when: the link installs the production app on the clean site and the book loads there.
-4. **Polish.** Empty, loading and error states, setup progress and admin help text on every screen.
+4. **Polish.** Empty, loading and error states, setup progress and admin help text on every screen,
+   including the four sections' empty states before a book, an investigation or a follow-up exists.
    Done when: every screen has been opened on the clean site in each state, with a screenshot.
 
-### Phase 6: Video and submission (Thu Dec 17 to Sun Dec 20)
+### Phase 9: Video and submission (Thu Dec 17 to Sun Dec 20)
 
 1. **Demo script and recording.** Following the storyboard below, on the production install.
    Done when: the video is under 5 minutes, public on YouTube, and every shot in the storyboard is in
@@ -367,22 +471,26 @@ Only after the core demo works end to end, in this order:
 | The planted story's third step, stated income, passes the lift test narrowly on the default seed (1.39 against 1.25; measured Nov 30). Another way of seeding the months tipped it to product=PERSONAL | Leave the generator's draws as they are. A change to the generator states the margin in its PR and runs the planted-story tests on three seeds; the thresholds are never loosened (REVIEW.md rule 2) |
 | Two submissions in the same week as Qorren | Small tasks, feature freeze on Dec 14, submit on Dec 20, stretch goals kept out of the critical path |
 | Judges see Credenza and Qorren as too alike | Different users, problems, data and engines; keep the descriptions and videos clearly distinct (requirements-map.md) |
+| Ten tasks in twelve days, with Qorren submitting on Dec 21 | Built in the order of value: the workspace first, the overview last; the cut on Dec 10 above; the freeze date doesn't move |
+| `v013` means loading the book again, and the seed writes more rows | Measured on a local TiDB before the deploy (task 8); a load already takes about 5 minutes on the dev site |
+| The follow-up project's create screen has no due date or assignee field | Jira is asked first; the dialog says which field is missing and the issue is created without it, with the date kept in Credenza |
+| The agent words a potential driver as a cause | The prompt's evidence levels, and test-set cases that fail on "caused" or "because of" before a person confirms |
 
 ## Video storyboard
 
 Under 5 minutes; aim for about 4:30. Recorded on the production install with the synthetic book.
-A first sketch, to be agreed with Pim before Phase 6:
+Rewritten around the Credit Risk Manager (Pim, Dec 2), to be agreed with Pim before Phase 9:
 
 | Time | Shot | What it proves |
 | --- | --- | --- |
-| 0:00–0:40 | The problem, narrated: the newest cohort defaults faster than the last, and today the analyst works it out in a spreadsheet, hunts through Confluence for the policy that changed, and writes the ticket by hand. CDR explained in one sentence | A real problem for a real audience |
-| 0:40–1:10 | Notice: the cohort curves in Jira, 2024 above 2023 from month 6 | Credenza inside Jira, on loan-level data in Forge SQL |
-| 1:10–2:00 | Locate: the drill-down steps to web channel, band C and stated income, each with its share of the change and its z-score | A deterministic engine, not a guess |
-| 2:00–2:40 | Explain: the loans were booked under UL-v3, its Confluence page raised the DTI cap and allowed stated income, and the CRX exception tickets; related work from Teamwork Graph | Context from Confluence, Jira and the graph |
-| 2:40–3:00 | What questions can Credenza answer: the questions on one screen, each with where its answer comes from (which cohort defaults faster and since when; what drives it; which policy and exceptions explain it; what to do about it). Pim, Nov 30: the demo must include this scene | What the app is for, at a glance |
-| 3:00–3:40 | Ask Rovo the same question: the agent answers with the engine's figures, proposes follow-ups, and saves its explanation, "Every number checked" | A Rovo agent with actions, checked in code |
-| 3:40–4:15 | Approve two follow-ups and reject one; the two Jira issues appear, created as the analyst | Human approval before any Jira write |
-| 4:15–4:30 | Close: what the analyst knew when they approved, and the end card | |
+| 0:00–0:35 | The problem, narrated from a Credit Risk Manager's chair: a cohort is going bad, the evidence is spread across spreadsheets, Confluence and Jira, and regulators have warned for a decade that policy exceptions hide risk until it surfaces | A real problem for a real person |
+| 0:35–1:05 | **Monitor**: the portfolio overview; the 2024 cohort is the top signal | One book behind every figure |
+| 1:05–2:25 | **Investigate**, the centerpiece: Start investigation; the potential drivers (web, band C, income not verified) with their z-scores; the evidence: UL-v3's page and the committee decision that approved it, the 11 exception tickets, related work from Teamwork Graph; each item labelled Observed, Potential driver or Context | A deterministic engine plus Confluence, Jira and the graph, with no invented causality |
+| 2:25–2:45 | What questions Credenza can answer, on one screen, each with where its answer comes from (Pim, Nov 30: the demo must include this scene) | What the app is for, at a glance |
+| 2:45–3:25 | Ask Rovo the same question: it answers with the engine's figures, calls the segment a potential driver, proposes the follow-ups and saves its explanation, "Every number checked" | A Rovo agent that recommends and prepares, checked in code |
+| 3:25–4:00 | **Act**: the manager confirms the finding with a reason, approves two follow-ups with an owner and a due date and rejects one; the Remediation section shows them in Jira | Human approval and ownership |
+| 4:00–4:20 | **Govern**: the decision history, who decided what, when and on which evidence | Auditability |
+| 4:20–4:30 | Close and end card | |
 
 Rules for the video: no copyrighted music, no real lender, product or logo, synthetic data only,
 readable text at 1080p, captions on.
@@ -390,7 +498,7 @@ readable text at 1080p, captions on.
 ## Submission checklist
 
 - [ ] Installation link for judges, made with "Start sharing your app" from the production environment
-- [ ] Setup instructions tested on a clean site (Phase 5, task 1)
+- [ ] Setup instructions tested on a clean site (Phase 8, task 1)
 - [ ] Demo video under 5 minutes, public on YouTube, showing every bonus prize feature claimed
 - [ ] Category named (D3)
 - [ ] Bonus prizes selected, each with a short write-up and where to see it: Best Agents, and Best apps
@@ -409,6 +517,7 @@ readable text at 1080p, captions on.
 
 | Question | Who | By |
 | --- | --- | --- |
-| D3 above | Pim | D3 by Phase 6 |
+| D3 above | Pim | D3 by Phase 9 |
+| D4 above | Pim | Before Phase 6, task 7 |
 | ~~Which Teamwork Graph query returns the pages and issues linked to a policy page or a CRX ticket?~~ Curated queries, no registration: `confluencePageLinkedConfluencePages`, `confluencePageOwners`, `confluencePageContributors` and `jiraWorkItemHierarchy` (Dec 2; forge-setup.md) | Phase 4, task 4 | Sat Dec 12 |
 | Does the developer console show Credenza's usage on its own, and is the free allowance per app or shared with Qorren? (forge-setup.md says shared; Forge's pricing page says each app has its own) | Phase 2, task 4 | Fri Dec 4 |

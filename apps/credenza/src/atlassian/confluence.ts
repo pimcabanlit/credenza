@@ -89,18 +89,31 @@ export interface FoundPage {
   space: string | null;
 }
 
-/** The most pages one policy version's search shows. */
+/** The most policy pages, and the most decision pages, one policy version's search shows. */
 export const MAX_PAGES_PER_VERSION = 5;
 
+/** What one version's search found, split by title: the policy's own pages and its decision records. */
+export interface VersionPages {
+  policies: FoundPage[];
+  decisions: FoundPage[];
+}
+
 /**
- * The pages for one policy version, anywhere on the site the user can see: the sample page by its exact
- * title (`Underwriting policy UL-v3`), or a lender's own page with the version as a phrase in its title.
- * The exact title comes first.
+ * The pages for one policy version, anywhere on the site the user can see, in one search: the sample pages
+ * by their exact titles (`Underwriting policy UL-v3`, `Credit committee decision: UL-v3`), or a lender's own
+ * pages with the version as a phrase in the title. `isDecision` tells a decision record from the policy by
+ * its title (core's `isDecisionTitle`), so a decision never lists under Policies. Each list has the exact
+ * title first and at most `MAX_PAGES_PER_VERSION` pages.
  */
-export async function policyPagesFor(atl: Atlassian, version: string, exactTitle: string): Promise<FoundPage[]> {
+export async function pagesForVersion(
+  atl: Atlassian,
+  version: string,
+  exact: { policy: string; decision: string },
+  isDecision: (title: string) => boolean,
+): Promise<VersionPages> {
   if (!POLICY_VERSION.test(version)) throw new Error(`Not a policy version: "${version}"`);
-  const cql = `type = page AND (title = ${cqlString(exactTitle)} OR title ~ ${cqlString(`"${version}"`)})`;
-  const body = (await confluenceCall(atl, route`/wiki/rest/api/search?${new URLSearchParams({ cql, limit: String(MAX_PAGES_PER_VERSION) })}`)) as {
+  const cql = `type = page AND (title = ${cqlString(exact.policy)} OR title = ${cqlString(exact.decision)} OR title ~ ${cqlString(`"${version}"`)})`;
+  const body = (await confluenceCall(atl, route`/wiki/rest/api/search?${new URLSearchParams({ cql, limit: String(MAX_PAGES_PER_VERSION * 4) })}`)) as {
     results?: Array<{ content?: { id?: unknown; title?: unknown; type?: unknown }; resultGlobalContainer?: { title?: unknown } }>;
   } | null;
   const pages: FoundPage[] = [];
@@ -110,5 +123,10 @@ export async function policyPagesFor(atl: Atlassian, version: string, exactTitle
     const space = r.resultGlobalContainer?.title;
     pages.push({ id, title: r.content.title.slice(0, 255), space: typeof space === 'string' ? space.slice(0, 255) : null });
   }
-  return pages.sort((a, b) => Number(b.title === exactTitle) - Number(a.title === exactTitle) || a.title.localeCompare(b.title)).slice(0, MAX_PAGES_PER_VERSION);
+  const first = (exactTitle: string, list: FoundPage[]) =>
+    list.sort((a, b) => Number(b.title === exactTitle) - Number(a.title === exactTitle) || a.title.localeCompare(b.title)).slice(0, MAX_PAGES_PER_VERSION);
+  return {
+    policies: first(exact.policy, pages.filter((p) => p.title === exact.policy || (p.title !== exact.decision && !isDecision(p.title)))),
+    decisions: first(exact.decision, pages.filter((p) => p.title === exact.decision || (p.title !== exact.policy && isDecision(p.title)))),
+  };
 }

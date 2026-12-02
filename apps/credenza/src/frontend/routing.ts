@@ -11,7 +11,7 @@ export type Section = 'overview' | 'curves' | 'drivers' | 'investigations';
 export const ROUTES: readonly Section[] = ['overview', 'curves', 'drivers', 'investigations'];
 
 /** The sections of one investigation's side menu, in the menu's order. */
-export const PARTS = ['summary', 'analysis', 'policies', 'tickets', 'related', 'explanation', 'follow-ups', 'activity'] as const;
+export const PARTS = ['summary', 'analysis', 'policies', 'tickets', 'decisions', 'related', 'explanation', 'follow-ups', 'activity'] as const;
 export type Part = (typeof PARTS)[number];
 
 /** A section; on Investigations the investigation open, if any, and the section of its menu. */

@@ -16,7 +16,7 @@ import { investigationRows, MENU, menuCounts, reviewedLines, STATUS, type Decisi
 import { ActivitySection } from './Activity';
 import { AnalysisSection } from './Analysis';
 import { DecideDialog } from './Decide';
-import { PoliciesTab, TicketsTab } from './Explain';
+import { DecisionsTab, PoliciesTab, TicketsTab } from './Explain';
 import { ExplanationTab, openCredenza } from './Explanation';
 import { FollowUpsTab } from './FollowUps';
 import { Card, Crumbs, Hinted, LinkText, SectionTitle } from './page';
@@ -197,6 +197,7 @@ function Workspace({ finding, book, part, parent }: WorkspaceProps) {
     analysis: <AnalysisSection finding={f} analysis={analysis} />,
     policies: <PoliciesTab finding={f} explain={explain} onAnalysis={() => go('analysis')} />,
     tickets: <TicketsTab finding={f} explain={explain} />,
+    decisions: <DecisionsTab explain={explain} onPolicies={() => go('policies')} />,
     related: <RelatedWorkTab related={related} />,
     explanation: <ExplanationTab explanation={explanation} />,
     'follow-ups': <FollowUpsTab followUps={followUps} waiting={!explained} />,

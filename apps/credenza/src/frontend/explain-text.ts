@@ -34,9 +34,9 @@ export function policyRows(policies: Extract<ExplainView, { outcome: 'READY' }>[
 }
 
 /** One plain line for a search that couldn't run. */
-export function blockedText(part: SearchBlocked, search: 'pages' | 'tickets'): string {
-  const product = search === 'pages' ? 'Confluence' : 'Jira';
-  const what = search === 'pages' ? 'the policy pages' : 'the exception tickets';
+export function blockedText(part: SearchBlocked, search: 'pages' | 'tickets' | 'decisions'): string {
+  const product = search === 'tickets' ? 'Jira' : 'Confluence';
+  const what = search === 'pages' ? 'the policy pages' : search === 'decisions' ? 'the past decisions' : 'the exception tickets';
   switch (part.state) {
     case 'NOT_CONNECTED':
       return `Credenza isn't connected to Confluence on this site, so it can't look for ${what}.`;
@@ -46,6 +46,15 @@ export function blockedText(part: SearchBlocked, search: 'pages' | 'tickets'): s
       return part.message;
   }
 }
+
+/** The policy versions with their pages, newest version first: the decision behind the newest policy is read first. */
+export function newestFirst<T extends { policyVersion: string }>(versions: readonly T[]): T[] {
+  return [...versions].sort((a, b) => b.policyVersion.localeCompare(a.policyVersion));
+}
+
+/** Under the Past decisions card's title: what the list is, and what it is not. */
+export const DECISIONS_LEAD =
+  "Decision records for the policies this segment's loans were booked under. A past decision is context: it shows what was approved and why, not that it is behind the rise.";
 
 /** What the ticket search looked for and found, in one or two lines. */
 export function ticketLines(part: Extract<TicketsPart, { state: 'READY' }>, target: string): string[] {

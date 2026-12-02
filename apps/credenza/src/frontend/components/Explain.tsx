@@ -1,10 +1,10 @@
-// A finding's Policies and Exception tickets tabs (docs/architecture.md, "Explain"). The loans by policy
+// A finding's Policies, Exception tickets and Past decisions tabs (docs/architecture.md, "Explain"). The loans by policy
 // come from the book; the pages and tickets from Confluence and Jira, searched as the viewer. Their titles,
 // summaries and statuses are the site's own text and are shown as text only.
 
 import React from 'react';
 import { Box, DynamicTable, Link, Spinner, Stack, Text, xcss } from '@forge/react';
-import { blockedText, policyRows, ticketLines } from '../explain-text';
+import { blockedText, DECISIONS_LEAD, newestFirst, policyRows, ticketLines } from '../explain-text';
 import type { ExplainView, FindingView } from '../../shared/investigation';
 import type { Loaded } from '../useInvestigation';
 import { Card, CardHeading, Hinted, LinkText } from './page';
@@ -157,6 +157,49 @@ export function TicketsTab({ finding, explain }: { finding: FindingView; explain
             ) : null}
           </>
         )}
+      </Stack>
+    </Card>
+  );
+}
+
+/** Past decisions (Phase 5, task 4): the decision records Confluence holds for the segment's policy versions. */
+export function DecisionsTab({ explain, onPolicies }: { explain: Loaded<ExplainView>; onPolicies?: () => void }) {
+  const waiting = notReady(explain);
+  if (waiting || explain.value?.outcome !== 'READY') return <Card>{waiting}</Card>;
+  const { decisions } = explain.value;
+  return (
+    <Card>
+      <Stack space="space.150">
+        <CardHeading title="Past decisions in Confluence" level="CONTEXT" hint="Searched as you, so only the pages you can see are listed." />
+        <Text color="color.text.subtle">{DECISIONS_LEAD}</Text>
+        {decisions.state !== 'READY' ? (
+          <Text>{blockedText(decisions, 'decisions')}</Text>
+        ) : decisions.versions.length === 0 ? (
+          <Text>The loans in this segment have no policy to look for.</Text>
+        ) : (
+          newestFirst(decisions.versions).map((v) => (
+            <Stack key={v.policyVersion} space="space.050">
+              <Text weight="medium">{v.policyVersion}</Text>
+              {v.pages.length === 0 ? (
+                <Text color="color.text.subtle">{`Nothing found. Searched for: ${v.searchedFor}.`}</Text>
+              ) : (
+                v.pages.map((p) => (
+                  <Text key={p.id}>
+                    <Link href={p.href} openNewTab>
+                      {p.title}
+                    </Link>
+                    {p.space ? ` in ${p.space}` : ''}
+                  </Text>
+                ))
+              )}
+            </Stack>
+          ))
+        )}
+        {onPolicies ? (
+          <Box>
+            <LinkText onClick={onPolicies}>Open the policies</LinkText>
+          </Box>
+        ) : null}
       </Stack>
     </Card>
   );

@@ -11,10 +11,10 @@ import { fakeBookDb } from './support/fake-book-db';
 vi.mock('../src/setup/service', () => ({ isSetupReady: vi.fn(async () => false) }));
 vi.mock('../src/db/forge-sql', () => ({ forgeSql: { read: vi.fn(), write: vi.fn() } }));
 
-const { runExplain, explainFinding, searchedFor, EXPLAIN_CONFLUENCE_SCOPES } = await import('../src/investigation/explain');
+const { runExplain, explainFinding, searchedFor, searchedForDecisions, EXPLAIN_CONFLUENCE_SCOPES } = await import('../src/investigation/explain');
 const { runSaveFinding } = await import('../src/investigation/findings');
 const { addSampleStep } = await import('../src/sample/run');
-const { blockedText, policyRows, ticketLines } = await import('../src/frontend/explain-text');
+const { blockedText, newestFirst, policyRows, ticketLines } = await import('../src/frontend/explain-text');
 type ExplainDeps = Parameters<typeof runExplain>[1];
 
 const config = DEFAULT_CONFIG;
@@ -107,6 +107,17 @@ describe('explaining a finding', () => {
     const ulV3 = view.pages.versions[1]!.pages[0]!;
     expect(ulV3.href).toBe(`/wiki/pages/viewpage.action?pageId=${ulV3.id}`);
 
+    // The past decisions (Phase 5, task 4): the committee's page for each version, from the same search, and
+    // never under Policies.
+    if (view.decisions.state !== 'READY') throw new Error(view.decisions.state);
+    expect(view.decisions.versions.map((v) => [v.policyVersion, v.pages.map((p) => [p.title, p.space])])).toEqual([
+      ['UL-v2', [['Credit committee decision: UL-v2', 'Credit policy']]],
+      ['UL-v3', [['Credit committee decision: UL-v3', 'Credit policy']]],
+    ]);
+    expect(view.decisions.versions[1]!.searchedFor).toBe('Pages titled "Credit committee decision: UL-v3", or with "UL-v3" and "decision" in the title');
+    expect(newestFirst(view.decisions.versions).map((v) => v.policyVersion)).toEqual(['UL-v3', 'UL-v2']);
+    expect(view.decisions.versions[1]!.pages[0]!.id).not.toBe(ulV3.id);
+
     // The tickets: one per exception number on 2024's loans in the segment, 11 on the default book.
     const refs = segmentLoans('2024', finding.segment)
       .map((l) => l.origination.exceptionRef)
@@ -128,13 +139,29 @@ describe('explaining a finding', () => {
 
     // The links on the finding, in one UPDATE; a second look writes nothing.
     const linked = parseFinding(db.findings.get(finding.findingId)!);
-    expect(linked.confluencePageIds).toHaveLength(2);
+    // The policy pages and the decision pages.
+    expect(linked.confluencePageIds).toHaveLength(4);
     expect(linked.jiraIssueKeys).toEqual([...view.tickets.tickets.map((t) => t.key)].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })));
     expect(linked.current).toBe(finding.current);
     expect(db.writes).toHaveLength(1);
     await runExplain({ findingId: finding.findingId }, deps);
     expect(db.writes).toHaveLength(1);
-    expect(lines[0]).toBe(`Finding ${finding.findingId}: versions UL-v2, UL-v3, pages 2, tickets 11 of 11, in 0 ms`);
+    expect(lines[0]).toBe(`Finding ${finding.findingId}: versions UL-v2, UL-v3, pages 2, past decisions 2, tickets 11 of 11, in 0 ms`);
+  });
+
+  it("tells a lender's own decision record from its policy pages by the title, the sample's page first", async () => {
+    const { atl, deps, finding } = await setup();
+    const spaceId = atl.pages[0]!.spaceId;
+    atl.pages.push(
+      { id: '30001', spaceId, title: 'Board decisions on UL-v3, 2024', body: '', indexed: true },
+      { id: '30002', spaceId, title: 'UL-v3 rollout notes', body: '', indexed: true },
+    );
+    const view = ready(await runExplain({ findingId: finding.findingId }, deps));
+    if (view.pages.state !== 'READY' || view.decisions.state !== 'READY') throw new Error('expected both READY');
+    expect(view.pages.versions[1]!.pages.map((p) => p.title)).toEqual(['Underwriting policy UL-v3', 'UL-v3 rollout notes']);
+    expect(view.decisions.versions[1]!.pages.map((p) => p.title)).toEqual(['Credit committee decision: UL-v3', 'Board decisions on UL-v3, 2024']);
+    // Still one search per version.
+    expect(atl.calls.filter((c) => c.product === 'confluence' && c.method === 'GET').slice(-2)).toHaveLength(2);
   });
 
   it('says what it searched for when nothing is on the site, and stores nothing', async () => {
@@ -145,6 +172,13 @@ describe('explaining a finding', () => {
       { policyVersion: 'UL-v2', searchedFor: searchedFor('UL-v2'), pages: [] },
       { policyVersion: 'UL-v3', searchedFor: searchedFor('UL-v3'), pages: [] },
     ]);
+    expect(view.decisions).toEqual({
+      state: 'READY',
+      versions: [
+        { policyVersion: 'UL-v2', searchedFor: searchedForDecisions('UL-v2'), pages: [] },
+        { policyVersion: 'UL-v3', searchedFor: searchedForDecisions('UL-v3'), pages: [] },
+      ],
+    });
     expect(searchedFor('UL-v3')).toBe('Pages titled "Underwriting policy UL-v3", or with "UL-v3" in the title');
     expect(view.tickets.tickets).toEqual([]);
     expect(ticketLines(view.tickets, '2024')).toEqual(['Credenza looked for tickets labelled with the 11 exception numbers on 2024\'s loans in this segment and found none you can see.']);
@@ -155,11 +189,13 @@ describe('explaining a finding', () => {
     const first = await setup();
     await runExplain({ findingId: first.finding.findingId }, first.deps);
     const stored = parseFinding(first.db.findings.get(first.finding.findingId)!).confluencePageIds;
-    expect(stored).toHaveLength(2);
+    expect(stored).toHaveLength(4);
 
     first.atl.calls = [];
     const view = ready(await runExplain({ findingId: first.finding.findingId }, { ...first.deps, confluenceInstalled: () => false }));
     expect(view.pages).toEqual({ state: 'NOT_CONNECTED' });
+    expect(view.decisions).toEqual({ state: 'NOT_CONNECTED' });
+    expect(blockedText(view.decisions as never, 'decisions')).toBe("Credenza isn't connected to Confluence on this site, so it can't look for the past decisions.");
     expect(view.tickets.state).toBe('READY');
     expect(first.atl.calls.filter((c) => c.product === 'confluence')).toEqual([]);
     expect(parseFinding(first.db.findings.get(first.finding.findingId)!).confluencePageIds).toEqual(stored);
@@ -182,7 +218,8 @@ describe('explaining a finding', () => {
     const { atl, deps, lines, finding } = await setup();
     atl.failNext = { path: '/wiki/rest/api/search', status: 500 };
     const view = ready(await runExplain({ findingId: finding.findingId }, deps));
-    expect(view.pages).toEqual({ state: 'FAILED', message: 'Confluence refused to search Confluence for the policy pages: Something went wrong' });
+    expect(view.pages).toEqual({ state: 'FAILED', message: 'Confluence refused to search Confluence for the policy pages and past decisions: Something went wrong' });
+    expect(view.decisions).toEqual(view.pages);
     expect(view.tickets.state).toBe('READY');
     expect(view.policies[0]!.versions.length).toBeGreaterThan(0);
     expect(lines.join('\n')).toContain('Could not search Confluence');

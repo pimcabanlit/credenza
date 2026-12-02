@@ -6,6 +6,10 @@ import {
   newestPolicy,
   policyChanges,
   policyPages,
+  decisionPages,
+  decisionPageTitle,
+  isDecisionTitle,
+  samplePages,
   policyPageTitle,
   SAMPLE_LABEL,
   type ExceptionLoan,
@@ -37,6 +41,46 @@ const row = (overrides: Partial<ExceptionLoanRow> = {}): ExceptionLoanRow => ({
   policy_version: 'UL-v3',
   exception_ref: 'CRX-24Q2-0000153',
   ...overrides,
+});
+
+describe('the sample committee decision pages', () => {
+  it('writes one decision per policy, decided the month before it took effect', () => {
+    const pages = decisionPages();
+    expect(pages.map((p) => p.title)).toEqual(['Credit committee decision: UL-v2', 'Credit committee decision: UL-v3']);
+    expect(samplePages().map((p) => p.title)).toEqual([...policyPages().map((p) => p.title), ...pages.map((p) => p.title)]);
+    const ulv3 = pages[1]?.body ?? '';
+    expect(ulv3).toContain('Decided by the credit committee in March 2024. In force from April 2024.');
+    expect(ulv3).toContain('The committee approved UL-v3 to replace UL-v2, with these changes:');
+    // What was approved is the policy page's own change lines, so the two pages cannot disagree.
+    for (const line of policyChanges(v2, v3)) expect(ulv3).toContain(`<li>${line}</li>`);
+    expect(ulv3).toContain('<h2>Why</h2><ul><li>');
+    expect(ulv3).toContain('<h2>Conditions</h2><ul><li>');
+    expect(ulv3).toContain('on the Confluence page &quot;Underwriting policy UL-v3&quot;');
+    const ulv2 = pages[0]?.body ?? '';
+    expect(ulv2).toContain('Decided by the credit committee in December 2020. In force from January 2021.');
+    expect(ulv2).toContain('The committee approved UL-v2 as the underwriting policy');
+  });
+
+  it("keeps figures out of the story's words: every number on the page is the policy's own", () => {
+    for (const policy of [v2, v3]) {
+      for (const line of [...(policy.decision?.reasons ?? []), ...(policy.decision?.conditions ?? [])]) expect(line).not.toMatch(/\d/);
+    }
+  });
+
+  it('says so when a policy has no reason on record, and escapes what it writes', () => {
+    const odd: UnderwritingPolicy = { ...v3, version: 'UL-<v4>&"', effectiveFrom: '202501', decision: undefined };
+    const page = decisionPages([v3, odd])[1];
+    expect(page?.body).toContain('<h2>Why</h2><p>No reason is on record.</p><h2>Conditions</h2><p>None.</p>');
+    expect(page?.body).toContain('The committee approved UL-&lt;v4&gt;&amp;&quot; to replace UL-v3, with no change to a cap or an income check.');
+    expect(page?.body).not.toContain('<v4>');
+  });
+
+  it('tells a decision page from a policy page by its title', () => {
+    expect(isDecisionTitle(decisionPageTitle('UL-v3'))).toBe(true);
+    expect(isDecisionTitle('UL-v3 committee decisions, March')).toBe(true);
+    expect(isDecisionTitle('Underwriting policy UL-v3')).toBe(false);
+    expect(isDecisionTitle('UL-v3 indecision notes')).toBe(false);
+  });
 });
 
 describe('the sample policy pages', () => {

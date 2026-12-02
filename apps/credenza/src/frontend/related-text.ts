@@ -44,7 +44,7 @@ const plural = (count: number, one: string, many: string) => `${n(count)} ${coun
 /** What the graph was asked about, in one line. */
 export function startedLine(view: Ready): string {
   const parts: string[] = [];
-  if (view.started.pages.length > 0) parts.push(plural(view.started.pages.length, 'policy page', 'policy pages'));
+  if (view.started.pages.length > 0) parts.push(plural(view.started.pages.length, 'policy or decision page', 'policy and decision pages'));
   if (view.started.issues.length > 0) parts.push(plural(view.started.issues.length, 'ticket or follow-up issue', 'tickets and follow-up issues'));
   return `Asked about ${parts.join(' and ')} you can see.`;
 }

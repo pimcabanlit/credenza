@@ -288,6 +288,26 @@ export async function findPolicyContext(deps: AgentDeps, inputs: Inputs): Promis
     sentences.push(`Confluence: ${blockedWords(pages, 'the policy pages')}`);
   }
 
+  // Past decisions (Phase 5, task 4): context, never a cause. Titles are the site's text, so quoted only.
+  const decisions = view.decisions;
+  if (decisions.state === 'READY') {
+    const found = decisions.versions.reduce((n, v) => n + v.pages.length, 0);
+    figures.push(figure('Past decisions found', count(found), 'Confluence, searched as you', 'Confluence search'));
+    sentences.push(
+      found > 0
+        ? `Past decisions: ${decisions.versions.map((v) => `${count(v.pages.length)} for ${v.policyVersion}`).join(', ')}. A past decision is context: say what its page records and link it, never that it caused the rise.`
+        : 'Past decisions: no decision page was found for these policy versions.',
+    );
+    for (const v of decisions.versions) {
+      for (const p of v.pages) {
+        const url = siteLink(base, pageHref(p.id));
+        if (url) links.push({ title: `Past decision for ${v.policyVersion}`, url });
+        quoted.push(quote(`Title of a decision page found for ${v.policyVersion}`, p.title));
+      }
+    }
+    items.push({ pastDecisions: decisions.versions.map((v) => ({ policyVersion: v.policyVersion, searchedFor: v.searchedFor, pageIds: v.pages.map((p) => p.id) })) });
+  }
+
   const tickets = view.tickets;
   if (tickets.state === 'READY') {
     figures.push(figure('Exception numbers on the loans', `${count(tickets.refs.length)}${tickets.more ? ' or more' : ''}`, `${f.target}, in the segment`, 'loan_origination'));

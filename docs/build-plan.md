@@ -350,7 +350,7 @@ investigation's own status and owner, and keeps the four evidence levels apart.
    As built: three groups (Investigation: Summary, Analysis; Evidence: Policies, Exception tickets,
    Related work; Decision: Explanation, Follow-ups, Activity), each section at its own address
    (`investigations/<id>/<part>`; `findings/<id>` still opens). Analysis runs the drill-down again on
-   the book loaded now and says whether it still ends as saved. Past decisions joins Evidence in task 4.
+   the book loaded now and says whether it still ends as saved. Past decisions joined Evidence in task 4.
 3. **Potential drivers, confirm and dismiss.** The page's words follow the evidence levels ("What drives
    it" becomes "Potential drivers"). A risk manager confirms or dismisses an investigation in a dialog
    that requires a reason and lists the evidence reviewed; the event stores both. The agent's prompt
@@ -368,8 +368,9 @@ investigation's own status and owner, and keeps the four evidence levels apart.
    Phase 4, before this prompt.
 4. **Past decisions from Confluence.** The sample content (D2) adds one synthetic credit committee
    decision page per policy version (for UL-v3: what the committee approved in March 2024 and why),
-   labelled for Credenza, created as the admin who confirms, once. The investigation's Past decisions
-   finds them with CQL as the viewer, and `find-policy-context` returns them to the agent.
+   saying in its body that it is Credenza's sample content, created as the admin who confirms, once. The
+   investigation's Past decisions finds them by title with CQL as the viewer (not by a label, which would
+   need a new scope: Pim, Dec 2), and `find-policy-context` returns them to the agent.
    Done when: on the dev site the 2024 investigation lists the UL-v3 committee decision, and running
    the sample step again creates nothing.
 

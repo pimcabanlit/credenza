@@ -9,9 +9,9 @@ const plural = (count: number, one: string, many: string) => `${n(count)} ${coun
 /** What the step is for, under the section's heading. */
 export function sampleIntro(plan: NonNullable<SampleView['plan']>): string {
   return (
-    `For a demo site. Credenza writes the synthetic book's underwriting policies as Confluence pages, and the ` +
+    `For a demo site. Credenza writes the synthetic book's underwriting policies, and the credit committee decision behind each, as Confluence pages, and the ` +
     `${plural(plan.tickets, 'exception', 'exceptions')} booked under ${plan.policyVersion} as Jira tickets, so a finding can show the ` +
-    'policy and the tickets behind it. Nothing is made until you confirm.'
+    'policy, the decision and the tickets behind it. Nothing is made until you confirm.'
   );
 }
 
@@ -19,7 +19,7 @@ export function sampleIntro(plan: NonNullable<SampleView['plan']>): string {
 export function sampleSummary(plan: NonNullable<SampleView['plan']>, spaceName: string | null, projectName: string): string[] {
   return [
     spaceName
-      ? `${plural(plan.pageTitles.length, 'page', 'pages')} in ${spaceName}: ${plan.pageTitles.join(' and ')}.`
+      ? `${plural(plan.pageTitles.length, 'page', 'pages')} in ${spaceName}: ${plan.pageTitles.join(', ')}.`
       : 'No Confluence pages: they are left out.',
     `${plural(plan.tickets, 'ticket', 'tickets')} in ${projectName}, each labelled with its exception number and ${plan.label}.`,
     'They are made as you. Running it again makes only what is missing.',
@@ -52,7 +52,7 @@ export function recordLines(r: SampleRecord, timeZone?: string): string[] {
 
 /** The progress bar's label while a run goes. */
 export function progressText(r: SampleRecord | null): string {
-  if (!r || (r.ticketsTotal === 0 && r.ticketRefs.length === 0)) return 'Making the policy pages';
+  if (!r || (r.ticketsTotal === 0 && r.ticketRefs.length === 0)) return 'Making the policy and decision pages';
   return `${n(ticketsThere(r))} of ${n(r.ticketsTotal)} tickets there`;
 }
 

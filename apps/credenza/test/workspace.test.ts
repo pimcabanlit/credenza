@@ -128,7 +128,7 @@ describe("an investigation's side menu", () => {
   it("lists every section of the routes once, in the routes' order, the decision last", () => {
     expect(MENU.map((g) => g.heading)).toEqual(['Investigation', 'Evidence', 'Decision']);
     expect(MENU.flatMap((g) => g.parts.map((p) => p.part))).toEqual([...PARTS]);
-    expect(MENU.flatMap((g) => g.parts.map((p) => p.label))).toEqual(['Summary', 'Analysis', 'Policies', 'Exception tickets', 'Related work', 'Explanation', 'Follow-ups', 'Activity']);
+    expect(MENU.flatMap((g) => g.parts.map((p) => p.label))).toEqual(['Summary', 'Analysis', 'Policies', 'Exception tickets', 'Past decisions', 'Related work', 'Explanation', 'Follow-ups', 'Activity']);
     expect(partLabel('follow-ups')).toBe('Follow-ups');
   });
 
@@ -144,6 +144,7 @@ describe("an investigation's side menu", () => {
           { policyVersion: 'UL-v3', searchedFor: 'y', pages: [{ id: '2', title: 'UL-v3', space: null, href: '/2' }] },
         ],
       },
+      decisions: { state: 'READY', versions: [{ policyVersion: 'UL-v2', searchedFor: 'd', pages: [] }, { policyVersion: 'UL-v3', searchedFor: 'e', pages: [{ id: '3', title: 'Credit committee decision: UL-v3', space: null, href: '/3' }] }] },
       tickets: { state: 'READY', refs: [], more: false, old: 0, tickets: Array.from({ length: 11 }, (_, i) => ({ key: `CRX-${i}`, summary: 's', status: null, href: '/b' })) },
     };
     const related: RelatedWorkView = {
@@ -155,9 +156,9 @@ describe("an investigation's side menu", () => {
       partial: false,
     };
     const activity: ActivityView = { outcome: 'READY', investigation: null as never, lines: [line({ kind: 'OPENED' })], more: false };
-    expect(menuCounts({ explain, related, followUps: followUps([action('CREATED', 1), action('REJECTED', 2)]), activity })).toEqual({ policies: 2, tickets: 11, related: 3, 'follow-ups': 2, activity: 1 });
+    expect(menuCounts({ explain, related, followUps: followUps([action('CREATED', 1), action('REJECTED', 2)]), activity })).toEqual({ policies: 2, tickets: 11, decisions: 1, related: 3, 'follow-ups': 2, activity: 1 });
     // A search that could not run has no count, and the rest still shows.
-    expect(menuCounts({ explain: { ...explain, pages: { state: 'NOT_CONNECTED' } } })).toEqual({ tickets: 11 });
+    expect(menuCounts({ explain: { ...explain, pages: { state: 'NOT_CONNECTED' }, decisions: { state: 'NOT_CONNECTED' } } })).toEqual({ tickets: 11 });
     expect(menuCounts({ explain: { outcome: 'NO_BOOK' }, related: { outcome: 'UNAVAILABLE' }, followUps: { outcome: 'NOT_FOUND' }, activity: { outcome: 'NOT_FOUND' } })).toEqual({});
   });
 });
@@ -280,19 +281,21 @@ describe('a decision on an investigation', () => {
       outcome: 'READY',
       policies: [],
       pages: { state: 'READY', versions: [{ policyVersion: 'UL-v2', searchedFor: 'x', pages: [{ id: '1', title: 'UL-v2', space: null, href: '/1' }] }, { policyVersion: 'UL-v3', searchedFor: 'y', pages: [{ id: '2', title: 'UL-v3', space: null, href: '/2' }] }, { policyVersion: 'UL-v1', searchedFor: 'z', pages: [] }] },
+      decisions: { state: 'READY', versions: [{ policyVersion: 'UL-v2', searchedFor: 'd', pages: [] }, { policyVersion: 'UL-v3', searchedFor: 'e', pages: [{ id: '3', title: 'Credit committee decision: UL-v3', space: null, href: '/3' }] }] },
       tickets: { state: 'READY', refs: [], more: false, old: 0, tickets: Array.from({ length: 11 }, (_, i) => ({ key: `CRX-${i}`, summary: 's', status: null, href: '/b' })) },
     };
     const explanation = { outcome: 'READY' as const, savedBy: 'user-1', savedAt: '2026-12-02 03:40:00', segments: [], origins: [], unchecked: ['61.7%'], more: false };
     expect(reviewedLines(f, { explain, followUps: followUps([action('CREATED', 1), action('CREATED', 2), action('REJECTED', 3)]), explanation }, 'Asia/Manila')).toEqual([
       analysis,
       '2 policy pages: UL-v2, UL-v3',
+      '1 past decision: UL-v3',
       '11 exception tickets',
       '3 follow-ups: 2 created in Jira, 1 rejected',
       "The agent's explanation, saved Dec 2, 2026, 11:40 AM, with 1 number not checked",
     ]);
     expect(
       reviewedLines(f, {
-        explain: { ...explain, pages: { state: 'NOT_CONNECTED' }, tickets: { state: 'READY', refs: [], more: false, old: 0, tickets: [] } },
+        explain: { ...explain, pages: { state: 'NOT_CONNECTED' }, decisions: { state: 'NOT_CONNECTED' }, tickets: { state: 'READY', refs: [], more: false, old: 0, tickets: [] } },
         followUps: followUps([]),
         explanation: { outcome: 'NONE' },
       }),

@@ -68,6 +68,7 @@ Qorren's (`SectionNav.tsx`), in the order a risk manager works, the decision las
 | | Analysis | The two cohorts' curves, and the drill-down for the investigation's own cohorts and month run again on the book loaded now (`getAnalysis`), with a line saying whether it still ends on the segment saved | Observed for the curves; Potential driver for the steps (Confirmed finding once CONFIRMED, while the run still ends as saved) |
 | Evidence | Policies | The loans by policy, and the policy pages (Explain, below) | Observed; Context |
 | | Exception tickets | The tickets (Explain) | Context |
+| | Past decisions | The decision records Confluence holds for the segment's policy versions, such as a credit committee's decision page, newest policy first (Explain's `decisions`, from the same search as the policy pages and told from them by "decision" in the title) | Context |
 | | Related work | What Teamwork Graph links ("Related work", below) | Context |
 | Decision | Explanation | The agent's, checked ("The checked explanation", below) | Potential driver: its numbers are checked, its reasoning is not a confirmed finding |
 | | Follow-ups | Act, below | None: actions |
@@ -78,8 +79,14 @@ heights come from `pinned-height.ts`). A section is drawn when first opened and 
 it keeps its place. Each card carries one evidence level as a lozenge whose meaning shows on hover
 (`workspace-text.ts`, `EVIDENCE`), and links to its source: the Analysis, a Confluence page, a Jira
 ticket, a follow-up's section or its issue. "Ask Rovo" opens the chat with the Credenza agent and
-sends nothing. Menu counts show what a section holds once it has been read. Past decisions joins
-Evidence in Phase 5, task 4.
+sends nothing. Menu counts show what a section holds once it has been read.
+
+Past decisions (Phase 5, task 4) are found by title, as the policy pages are, not by a Confluence label: a
+label would need a new scope (`write:label:confluence`) and an upgrade with consent. One search per policy
+version returns both kinds; `isDecisionTitle` in core splits them, so a decision never lists under
+Policies and a lender's own decision record is found too. The agent is given a decision page's title and
+link, never its text, and is told it is context. The ids found join the finding's links, so Related work
+starts from them as well.
 
 **Deciding an investigation** (Phase 5, task 3). Summary's "Where it stands" card has the buttons the
 status allows, from core's `STATUS_CHANGES`: Confirm finding and Dismiss while it is open, Close and
@@ -416,7 +423,10 @@ answer's first 1,500 characters) is kept in one Forge KVS entry, `credenza:agent
   and confirms. Credenza writes one page per policy version from the
   generator's `POLICIES` (when it took effect, what it changed, the
   debt-to-income caps by band and channel, the expected income verification),
-  titled `Underwriting policy UL-v3`, and one Task per exception booked under
+  titled `Underwriting policy UL-v3`, one credit committee decision page per policy version (Phase 5,
+  task 4: decided the month before the policy took effect, what was approved in the policy page's own
+  change lines, and the reasons and conditions `config.ts` gives the story, titled
+  `Credit committee decision: UL-v3`), and one Task per exception booked under
   the newest policy (339 on the default book), labelled with its exception
   number and `credenza-sample`. Everything is created as the admin
   (`asUser`), so Jira's and Confluence's own permissions apply. The page

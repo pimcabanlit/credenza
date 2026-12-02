@@ -91,6 +91,7 @@ export const MENU: ReadonlyArray<{ heading: string; parts: ReadonlyArray<{ part:
     parts: [
       { part: 'policies', label: 'Policies', icon: 'page' },
       { part: 'tickets', label: 'Exception tickets', icon: 'work-item' },
+      { part: 'decisions', label: 'Past decisions', icon: 'decision' },
       { part: 'related', label: 'Related work', icon: 'link' },
     ],
   },
@@ -110,8 +111,9 @@ export const partLabel = (part: Part) => MENU.flatMap((g) => g.parts).find((p) =
 export function menuCounts(read: { explain?: ExplainView; related?: RelatedWorkView; followUps?: FollowUpsView; activity?: ActivityView }): Partial<Record<Part, number>> {
   const counts: Partial<Record<Part, number>> = {};
   if (read.explain?.outcome === 'READY') {
-    const { pages, tickets } = read.explain;
+    const { pages, decisions, tickets } = read.explain;
     if (pages.state === 'READY') counts.policies = pages.versions.reduce((n, v) => n + v.pages.length, 0);
+    if (decisions.state === 'READY') counts.decisions = decisions.versions.reduce((n, v) => n + v.pages.length, 0);
     if (tickets.state === 'READY') counts.tickets = tickets.tickets.length;
   }
   if (read.related?.outcome === 'READY') counts.related = read.related.issues.length + read.related.pages.length;
@@ -270,12 +272,18 @@ export function reasonProblem(reason: string): string | null {
 export function reviewedLines(f: FindingView, read: { explain?: ExplainView; followUps?: FollowUpsView; explanation?: ExplanationView }, timeZone?: string): string[] {
   const lines = [`The analysis: ${percent(f.baselineValue)} to ${percent(f.currentValue)} (${points(f.delta)} points) for this segment, ${comparisonWords(f)}`];
   if (read.explain?.outcome === 'READY') {
-    const { pages, tickets } = read.explain;
+    const { pages, decisions, tickets } = read.explain;
     if (pages.state === 'READY') {
       const found = pages.versions.filter((v) => v.pages.length > 0);
       const n = found.reduce((sum, v) => sum + v.pages.length, 0);
       lines.push(n > 0 ? `${plural(n, 'policy page')}: ${found.map((v) => v.policyVersion).join(', ')}` : 'No policy page was found');
     } else lines.push("The policy pages couldn't be searched");
+    // A past decision is listed only when one was found: none is the usual case on a site without them.
+    if (decisions.state === 'READY') {
+      const found = decisions.versions.filter((v) => v.pages.length > 0);
+      const n = found.reduce((sum, v) => sum + v.pages.length, 0);
+      if (n > 0) lines.push(`${plural(n, 'past decision')}: ${found.map((v) => v.policyVersion).join(', ')}`);
+    }
     if (tickets.state === 'READY') lines.push(tickets.tickets.length > 0 ? plural(tickets.tickets.length, 'exception ticket') : 'No exception ticket was found');
     else lines.push("The exception tickets couldn't be searched");
   }

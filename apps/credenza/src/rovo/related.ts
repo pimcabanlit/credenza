@@ -56,7 +56,7 @@ export async function findRelatedWork(deps: AgentDeps, inputs: Inputs): Promise<
     figure('Owners and contributors of the policy pages', count(view.people.length), 'Teamwork Graph, as you can see it', 'Teamwork Graph'),
   ];
   const asked = [
-    view.started.pages.length > 0 ? plural(view.started.pages.length, 'policy page', 'policy pages') : null,
+    view.started.pages.length > 0 ? plural(view.started.pages.length, 'policy or decision page', 'policy and decision pages') : null,
     view.started.issues.length > 0 ? plural(view.started.issues.length, 'ticket or follow-up issue', 'tickets and follow-up issues') : null,
   ].filter((x): x is string => x !== null);
   const found =

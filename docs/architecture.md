@@ -141,7 +141,7 @@ call, so the page and the agent can't disagree:
 
 | Action | Verb | What it calls | What it answers |
 | --- | --- | --- | --- |
-| `get-cohort-curves` | GET | `readCurves` | Each cohort's CDR and loans observed by month on book; with no cohorts, the pair the page opens on |
+| `get-cohort-curves` | GET | `readCurves` | Each cohort's CDR and loans observed by month on book; with no cohorts, the pair the page opens on; a cohort short of the month asked, the months it has reached |
 | `explain-cdr-change` | GET | `saveFindingFrom` (the drill-down, then the finding saved once) | The two CDRs, each step's figures, and the finding's id and link; or why there is nothing to explain |
 | `find-policy-context` | GET | `runExplain`, as the person asking | The segment's loans by policy version and exceptions, the policy pages and the exception tickets, and the finding's link |
 | `find-related-work` | GET | `runRelated`, as the Related work tab, as the person asking | What Teamwork Graph links to the finding's policy pages, exception tickets and follow-up issues: counts in the summary and figures, the titles, summaries and names only in `quoted` |

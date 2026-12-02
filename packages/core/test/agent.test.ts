@@ -78,6 +78,8 @@ describe('numbersIn: what counts as a figure', () => {
 
   it('reads a year as a count when a count follows it', () => {
     expect(values('2050 loans and 2030 borrowers, but the 2024 loans and 2024 cohort')).toEqual(['2050', '2030']);
+    // Run 2 of the agent test set, Q03: a year after "all", "these" or "those" is a name too.
+    expect(values('In contrast, all 2023 loans in this segment (169 loans), these 2024 loans and those 2022 loans')).toEqual(['169']);
   });
 
   it('reads a list written with commas as its parts', () => {

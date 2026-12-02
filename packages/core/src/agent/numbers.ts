@@ -5,8 +5,8 @@
  * action, the finding page and the tests share one function.
  *
  * Not figures, so never checked: dates and times (Dec 2, 2026; 2026-12-02; 12/02/2026; 3:14 PM),
- * years from 1990 to 2039 and quarters used as names (the 2024 cohort, 2024 Q3, 2023-2024; but not
- * "2050 loans"), policy versions (UL-v3, v3), Jira keys and exception numbers (LEO-396,
+ * years from 1990 to 2039 and quarters used as names (the 2024 cohort, all 2023 loans, 2024 Q3, 2023-2024;
+ * but not "2050 loans"), policy versions (UL-v3, v3), Jira keys and exception numbers (LEO-396,
  * CRX-2024-00012), ids (a finding's UUID), links, a numbered list's markers (`1.`), ordinals (2nd) and
  * "step 2". Words with digits inside (A1, Q3) are codes. Numbers spelled out in words are not read.
  *
@@ -22,8 +22,8 @@ const MONTH = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\\.
 
 /** What a count of things looks like after a number: "2050 loans" is a count, not a year. */
 const COUNT_NOUN = /^\s+(?:loans?|borrowers?|accounts?|defaults?|exceptions?|tickets?|issues?|pages?|applications?|records?|rows?|cases?)\b/i;
-/** Except after "the": "the 2024 loans" are the year's. */
-const THE_BEFORE = /\bthe\s+$/i;
+/** Except after "the", "all", "these" or "those": "the 2024 loans" and "all 2023 loans" are the year's. */
+const THE_BEFORE = /\b(?:the|all|these|those)\s+$/i;
 
 /** A year used as a name, unless it reads as a count. */
 const YEAR = /(?<![\w,.-])(?:199\d|20[0-3]\d)(?:\s?Q[1-4])?(?![\w-]|[.,]\d|\s?%)/g;

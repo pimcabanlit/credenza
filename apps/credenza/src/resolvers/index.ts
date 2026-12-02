@@ -1,13 +1,13 @@
 // The global page's resolver (Apps > Credenza). Its writes to Credenza's own tables: saving a finding,
 // with figures the server computes, the links its Explain step found, and a finding's follow-ups as
-// proposed, approved or rejected. Its one write outside the app: an approved follow-up's Jira issue,
+// proposed, approved or rejected, and an investigation's status and owner with the decision log's event. Its one write outside the app: an approved follow-up's Jira issue,
 // created as the person who approved it, after Jira says they may create issues in the follow-up
 // project (src/investigation/follow-ups.ts). Otherwise Jira and Confluence are only searched, as the viewer.
 
 import { makeResolver } from '@forge/resolver';
 import { getAnalysis } from '../investigation/analysis';
 import { getCurves, getViewer } from '../investigation/curves';
-import { getActivity } from '../investigation/decisions';
+import { changeInvestigationOwner, changeInvestigationStatus, getActivity } from '../investigation/decisions';
 import { drillDown } from '../investigation/drilldown';
 import { explainFinding } from '../investigation/explain';
 import { getExplanation } from '../investigation/explanation';
@@ -40,6 +40,10 @@ export const handler = makeResolver<GlobalPageResolvers>({
   // Only the id is taken from the page: the cohorts and the month are the finding's own, as stored.
   getAnalysis: ({ payload }) => getAnalysis(payload),
   getActivity: ({ payload }) => getActivity(payload),
+  // A decision on the investigation, logged before the row follows it. Who decides is the platform's
+  // account; Jira is asked, as them, whether they may; the reason is checked and the evidence read on the server.
+  changeInvestigationStatus: ({ payload, context }) => changeInvestigationStatus(payload, accountOf(context)),
+  changeInvestigationOwner: ({ payload, context }) => changeInvestigationOwner(payload, accountOf(context)),
   // Searches as the viewer; only the page ids and issue keys found are stored on the finding.
   explainFinding: ({ payload }) => explainFinding(payload),
   // As the viewer: Teamwork Graph from the finding's pages, tickets and follow-up issues, keeping none of its

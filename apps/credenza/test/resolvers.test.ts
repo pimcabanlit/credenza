@@ -34,6 +34,13 @@ vi.mock('../src/investigation/follow-ups', () => ({
   createFollowUpIssue: echo('create'),
 }));
 
+const decide = (name: string) => vi.fn(async (payload: unknown, accountId: string | null) => ({ ok: false, message: JSON.stringify({ name, payload, accountId }), investigation: null }));
+vi.mock('../src/investigation/decisions', () => ({
+  getActivity: vi.fn(async (payload: unknown) => ({ outcome: 'NOT_FOUND', payload })),
+  changeInvestigationStatus: decide('status'),
+  changeInvestigationOwner: decide('owner'),
+}));
+
 const { adminHandler, handler } = await import('../src/index');
 
 // The manifest's resolver functions are `index.handler` and `index.adminHandler`; these call them
@@ -109,6 +116,20 @@ describe('resolvers', () => {
       ['createFollowUpIssue', 'create'],
     ] as const) {
       expect(await call(functionKey, payload)).toEqual({ ok: false, message: JSON.stringify({ name, payload, accountId: 'user-1' }), view: { outcome: 'NOT_FOUND' } });
+      await expect(adminHandler({ call: { functionKey, payload }, context: {} }, runtime)).rejects.toThrow(`Resolver has no definition for '${functionKey}'.`);
+    }
+  });
+
+  it("passes an investigation's decision and the caller's account to the server's checks, on the global page only", async () => {
+    const runtime = { principal: { accountId: 'manager-1' } };
+    const call = (functionKey: string, payload: unknown) => handler({ call: { functionKey, payload }, context: { accountId: 'forged' } }, runtime);
+    // Whatever the page adds (an account, evidence, a time) reaches the server's checks as payload only: who decides is the platform's.
+    const payload = { findingId: 'f', to: 'CONFIRMED', reason: 'r', accountId: 'forged', evidence: { pages: ['1'] } };
+    for (const [functionKey, name] of [
+      ['changeInvestigationStatus', 'status'],
+      ['changeInvestigationOwner', 'owner'],
+    ] as const) {
+      expect(await call(functionKey, payload)).toEqual({ ok: false, message: JSON.stringify({ name, payload, accountId: 'manager-1' }), investigation: null });
       await expect(adminHandler({ call: { functionKey, payload }, context: {} }, runtime)).rejects.toThrow(`Resolver has no definition for '${functionKey}'.`);
     }
   });

@@ -13,8 +13,9 @@ import { activityNotes, activityWords } from '../workspace-text';
 import { Card, CardHeading, LinkText } from './page';
 import { tableHead } from './table-head';
 
-/** The head band and about five lines (a line with a person is about 40px), then the list scrolls inside its box. */
-const fiveLines = xcss({ maxHeight: '250px', overflowY: 'auto' });
+// A line is a name and what it was about, two rows: about four lines show, then the list scrolls, so the
+// card fits under the header at 1280 × 665.
+const fiveLines = xcss({ maxHeight: '330px', overflowY: 'auto' });
 
 interface Props {
   activity: Loaded<ActivityView>;

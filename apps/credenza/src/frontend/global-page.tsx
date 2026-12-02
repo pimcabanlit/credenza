@@ -1,5 +1,5 @@
 // The Jira global page (Apps > Credenza), in four sections that Jira's sidebar lists (manifest.yml):
-// Overview, Cohort curves, What drives it and Investigations. Setup and the book are read here, once, for all four.
+// Overview, Cohort curves, Potential drivers and Investigations. Setup and the book are read here, once, for all four.
 
 import React from 'react';
 import ForgeReconciler, { Box } from '@forge/react';

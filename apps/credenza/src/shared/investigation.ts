@@ -144,7 +144,7 @@ export interface FindingView {
   statusChangedAt: string | null;
 }
 
-/** "Save as finding": the server runs the drill-down for these picks again and saves where it ends. */
+/** "Start investigation": the server runs the drill-down for these picks again and saves where it ends. */
 export type SaveFindingResult =
   | { outcome: 'NO_BOOK' }
   /** Nothing was saved; `reason` says why in plain words. */

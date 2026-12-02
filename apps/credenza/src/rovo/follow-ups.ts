@@ -14,6 +14,7 @@
 
 import type { DraftKind } from '@credenza/core';
 import { comparisonWords, segmentWords } from '../frontend/findings-text';
+import { standingItem, standingWords } from './standing';
 import { issueHref } from '../investigation/explain';
 import { readFollowUps, runPropose, SCOPES_PENDING, type FollowUpsDeps } from '../investigation/follow-ups';
 import type { ApproveState, FollowUpsView } from '../shared/follow-ups';
@@ -121,7 +122,7 @@ export async function getFollowUps(deps: AgentDeps, inputs: Inputs): Promise<Out
       ? `Drafted by Credenza and not yet proposed: ${count(view.drafts.length)} (${kindList(view.drafts.map((d) => d.draft))}).`
       : 'Every follow-up Credenza drafted for it is proposed.');
   const where = findingUrl(base, findingId) ? '' : ` Find the finding in ${FINDINGS_WHERE}.`;
-  const summary = `The finding: ${segmentWords(finding.segment)}, ${comparisonWords(finding)}. ${drafts} ${proposed.words} ${approveWords(view)}${where}`;
+  const summary = `The finding: ${segmentWords(finding.segment)}, ${comparisonWords(finding)}. ${drafts} ${proposed.words} ${approveWords(view)}${where} ${standingWords(finding.status)}`;
   const next =
     view.drafts.length > 0
       ? [`propose-follow-ups with findingId ${findingId} and the kinds the user picks (or none for all ${count(view.drafts.length)}), only once the user asks to propose them`]
@@ -129,7 +130,7 @@ export async function getFollowUps(deps: AgentDeps, inputs: Inputs): Promise<Out
   return {
     outcome: 'READY',
     findingId,
-    response: { summary, figures: [], items: [{ findingId, drafts: draftItems(view) }, ...proposed.items], links: linksFor(base, findingId, view), quoted: proposed.quoted, next },
+    response: { summary, figures: [], items: [{ findingId, ...standingItem(finding.status), drafts: draftItems(view) }, ...proposed.items], links: linksFor(base, findingId, view), quoted: proposed.quoted, next },
   };
 }
 

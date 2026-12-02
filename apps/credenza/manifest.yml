@@ -18,7 +18,7 @@ modules:
               route: overview
             - title: Cohort curves
               route: curves
-            - title: What drives it
+            - title: Potential drivers
               route: drivers
             - title: Investigations
               route: investigations
@@ -88,7 +88,7 @@ modules:
         - propose-follow-ups
         - save-explanation
   # The GET actions are reads, so Rovo runs them without asking. explain-cdr-change saves the finding it
-  # ends on to Credenza's own table, once, as "Save as finding" does; find-policy-context adds the page ids
+  # ends on to Credenza's own table, once, as "Start investigation" does; find-policy-context adds the page ids
   # and issue keys it finds to the finding, as Explain does; find-related-work keeps none of the graph's answer
   # (it runs Explain first, which stores what it finds, only when the finding has no pages or tickets yet).
   # propose-follow-ups is CREATE, so Rovo shows a "Please review" card first; it saves PROPOSED follow-ups

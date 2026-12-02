@@ -64,7 +64,7 @@ const rowSelected = xcss({
 
 /** The open section takes the rest of the width, and may shrink below its tables' natural width. */
 const body = xcss({ flexGrow: 1, minWidth: '0' });
-const pinned = (height: number) => xcss({ maxHeight: `${height}px`, overflowY: 'auto' });
+const pinned = (height: number) => xcss({ maxHeight: `${height}px`, overflowY: 'auto', overflowX: 'hidden' });
 const pinnedBody = (height: number) => xcss({ flexGrow: 1, minWidth: '0', maxHeight: `${height}px`, overflowY: 'auto' });
 const hidden = xcss({ display: 'none' });
 

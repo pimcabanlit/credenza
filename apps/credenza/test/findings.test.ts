@@ -1,4 +1,4 @@
-// Save a finding (Phase 3, task 4): "Save as finding" runs the drill-down again on the server and
+// Save a finding (Phase 3, task 4): "Start investigation" runs the drill-down again on the server and
 // stores the segment it ends on, once; the finding reads back as saved after the book is loaded again;
 // and a finding whose segment the book loaded now doesn't have says so instead of failing, on the
 // server and in the page's words. On the
@@ -259,6 +259,6 @@ describe('the Findings section in words', () => {
   it('says why nothing was saved, and nothing when the finding opens', () => {
     expect(saveAnswer({ outcome: 'SAVED', findingId: f.findingId, alreadySaved: true })).toBeNull();
     expect(saveAnswer({ outcome: 'NOT_SAVED', reason: 'Pick two different cohorts.' })).toBe('Pick two different cohorts.');
-    expect(saveAnswer({ outcome: 'NO_BOOK' })).toBe('A finding can be saved once the book is loaded.');
+    expect(saveAnswer({ outcome: 'NO_BOOK' })).toBe('An investigation can be started once the book is loaded.');
   });
 });

@@ -1,4 +1,4 @@
-// Save a finding (Phase 3, task 4). "Save as finding" sends only the picks; the server checks them,
+// Save a finding (Phase 3, task 4). "Start investigation" sends only the picks; the server checks them,
 // runs the drill-down again on the book loaded now and saves the segment it ends on, with every figure
 // from the engine (REVIEW.md rules 2 and 8). A finding is read back as saved and never recomputed;
 // opening it only checks whether the book loaded now still has its segment.

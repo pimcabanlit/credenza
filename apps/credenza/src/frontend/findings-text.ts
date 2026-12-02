@@ -1,5 +1,5 @@
 // What the Findings section shows, apart from UI Kit so it can be unit tested: a finding's name, its
-// tiles, the list's rows, what "Save as finding" answers, and what the book loaded now says about it.
+// tiles, the list's rows, what "Start investigation" answers, and what the book loaded now says about it.
 
 import { periodText } from './book-text';
 import { percent, points, segmentText, type Tile } from './investigation-text';
@@ -66,13 +66,13 @@ export function bookNote(f: FindingView, book: FindingBookCheck): BookNote {
   }
 }
 
-/** What "Save as finding" answers when it doesn't open the finding, or null when it does. */
+/** What "Start investigation" answers when it doesn't open the finding, or null when it does. */
 export function saveAnswer(result: SaveFindingResult): string | null {
   switch (result.outcome) {
     case 'SAVED':
       return null;
     case 'NO_BOOK':
-      return 'A finding can be saved once the book is loaded.';
+      return 'An investigation can be started once the book is loaded.';
     case 'NOT_SAVED':
       return result.reason;
   }

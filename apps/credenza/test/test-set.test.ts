@@ -76,7 +76,7 @@ describe('the agent test set', () => {
   it('scores an answer against the calls the agent recorded for the admin after the ask', async () => {
     const s = setup();
     const first = await readTestSet(s.deps, ADMIN);
-    expect(first).toMatchObject({ state: 'READY', passed: 0, scored: 0, total: 10, passMark: 9 });
+    expect(first).toMatchObject({ state: 'READY', passed: 0, scored: 0, total: 12, passMark: 11 });
     if (first.state !== 'READY') throw new Error('not ready');
     expect(first.cases.map((c) => c.caseId)).toEqual(TEST_CASES.map((c) => c.caseId));
     expect(first.cases[0]).toMatchObject({ question: 'Which cohort is defaulting faster than the one before?', askedAt: null, pass: null });
@@ -178,7 +178,7 @@ describe('the agent test set', () => {
 
   it('refuses a question not in the set, a score before the ask, and an empty answer', async () => {
     const s = setup();
-    for (const caseId of ['Q11', 'q01', 1, null, '__proto__']) expect(await askTestCase(s.deps, { caseId }, ADMIN)).toEqual({ ok: false, message: 'That question is not in the test set.' });
+    for (const caseId of ['Q13', 'q01', 1, null, '__proto__']) expect(await askTestCase(s.deps, { caseId }, ADMIN)).toEqual({ ok: false, message: 'That question is not in the test set.' });
     expect(await askTestCase(s.deps, null, ADMIN)).toMatchObject({ ok: false });
     expect(await scoreTestCase(s.deps, { caseId: 'Q01', answer: GOOD_Q01 }, ADMIN)).toEqual({ ok: false, message: 'Ask this question in Rovo first, then paste its answer.' });
     ready(await askTestCase(s.deps, { caseId: 'Q01' }, ADMIN));

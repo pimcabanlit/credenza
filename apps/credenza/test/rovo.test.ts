@@ -180,7 +180,7 @@ describe('explain-cdr-change', () => {
     for (const s of page.steps) for (const x of [percent(s.baselineCdr), percent(s.targetCdr), share(s.shareOfChange), s.lift.toFixed(2), s.zScore.toFixed(1), `${points(s.rateEffect)} points`]) expect(v).toContain(x);
     expect(v).toContain(`${points(page.headline.targetCdr - page.headline.baselineCdr)} points`);
     expect(r.summary).toBe(
-      `2024's CDR at 12 months is 7.88% against 6.21% for 2023 (+1.67 points). The drill-down narrows the rise in 3 steps to Channel: Web > Risk band: C > Income: Not verified, where the CDR is 27.75% against 18.17%. Saved as a finding (${findingId}).`,
+      `2024's CDR at 12 months is 7.88% against 6.21% for 2023 (+1.67 points). The drill-down narrows the rise in 3 steps to Channel: Web > Risk band: C > Income: Not verified, where the CDR is 27.75% against 18.17%. Saved as a finding (${findingId}). Where it stands: the investigation is open and the segment is a potential driver. No person has confirmed or dismissed it, so say the rise narrows down to this segment, never that the segment caused it.`,
     );
     expectSummaryFromFigures(r);
 
@@ -194,6 +194,21 @@ describe('explain-cdr-change', () => {
     const again = await explainCdrChange(deps, { target: '2024', baseline: '2023' });
     expect(again.outcome).toBe('FOUND_SAVED_BEFORE');
     expect(again.response.summary).toContain(`This finding was saved before (${findingId})`);
+    expect(again.response.summary).toContain('Where it stands: the investigation is open and the segment is a potential driver.');
+    expect(again.response.items[0]).toMatchObject({ investigationStatus: 'OPEN', evidenceLevel: 'Potential driver' });
+
+    // Phase 5, task 3: once a person has confirmed it, the actions say so, and only then.
+    db.findings.set(findingId!, { ...db.findings.get(findingId!)!, status: 'CONFIRMED' });
+    const confirmed = await explainCdrChange(deps, { target: '2024', baseline: '2023' });
+    expect(confirmed.response.summary).toContain('Where it stands: a person confirmed this finding in Credenza, with a written reason');
+    expect(confirmed.response.summary).not.toContain('potential driver');
+    expect(confirmed.response.items[0]).toMatchObject({ investigationStatus: 'CONFIRMED', evidenceLevel: 'Confirmed finding' });
+    const context = await findPolicyContext(deps, { findingId });
+    expect(context.response.summary).toMatch(/ Where it stands: a person confirmed this finding in Credenza/);
+    expect(context.response.items[0]).toMatchObject({ investigationStatus: 'CONFIRMED', evidenceLevel: 'Confirmed finding' });
+    db.findings.set(findingId!, { ...db.findings.get(findingId!)!, status: 'DISMISSED' });
+    expect((await explainCdrChange(deps, { target: '2024', baseline: '2023' })).response.summary).toContain('a person dismissed this investigation in Credenza');
+    db.findings.set(findingId!, { ...db.findings.get(findingId!)!, status: 'OPEN' });
     expect(db.findings.size).toBe(1);
 
     // "The 2024 finding": the target alone is compared with the year before, so it is the same finding.
@@ -223,7 +238,7 @@ describe('explain-cdr-change', () => {
     const { deps } = await setup({ sample: false, site: null });
     const { response: r } = await explainCdrChange(deps, {});
     expect(r.links).toEqual([]);
-    expect(r.summary).toMatch(/: find it in Jira > Apps > Credenza > Investigations\.$/);
+    expect(r.summary).toMatch(/: find it in Jira > Apps > Credenza > Investigations\. Where it stands: /);
   });
 
   it('saves nothing when there is no rise, and gives both figures and the other months both cohorts have reached', { timeout: 30_000 }, async () => {
@@ -422,6 +437,8 @@ describe('get-follow-ups', () => {
     // Word for word what the Follow-ups tab shows.
     expect(drafts).toEqual(page.drafts.map((d) => ({ kind: d.draft, title: d.title, description: d.description })));
     expect(r.summary).toContain('Drafted by Credenza and not yet proposed: 3 (POLICY_LIMIT, INCOME_CHECKS, EXCEPTIONS). None proposed yet.');
+    expect(r.summary).toMatch(/Where it stands: the investigation is open and the segment is a potential driver\./);
+    expect(r.items[0]).toMatchObject({ investigationStatus: 'OPEN', evidenceLevel: 'Potential driver' });
     expect(r.summary).toContain("A person who can create issues in Credit risk (RISK) approves or rejects each one on the finding's page; only an approved one becomes a Task issue there, created as them.");
     expect(r.links[0]).toEqual({ title: 'The finding in Credenza, where its Follow-ups section approves them', url: `${SITE.site}${SITE.page}/investigations/${findingId}/follow-ups` });
     expect(r.next).toEqual([`propose-follow-ups with findingId ${findingId} and the kinds the user picks (or none for all 3), only once the user asks to propose them`]);
@@ -790,5 +807,20 @@ describe("save-explanation and the finding's Explanation tab (task 3)", () => {
     expect(await readExplanation({ findingId: 'nope' }, db.runner)).toEqual({ outcome: 'NOT_FOUND' });
     expect(await readExplanation({ findingId: '0f8e2b9c-1d2e-8f00-9a00-000000000000' }, db.runner)).toEqual({ outcome: 'NOT_FOUND' });
     expect(await readExplanation(null, db.runner)).toEqual({ outcome: 'NOT_FOUND' });
+  });
+});
+
+describe("where an investigation stands, as the agent is told", () => {
+  it('names a level for each status, gives no number to check, and claims no cause', async () => {
+    const { standingItem, standingWords, LEVELS } = await import('../src/rovo/standing');
+    expect([...LEVELS]).toEqual(['Observed', 'Potential driver', 'Context', 'Confirmed finding']);
+    expect((['OPEN', 'CONFIRMED', 'DISMISSED', 'CLOSED'] as const).map((s) => standingItem(s).evidenceLevel)).toEqual(['Potential driver', 'Confirmed finding', 'Potential driver', 'Confirmed finding']);
+    for (const s of ['OPEN', 'CONFIRMED', 'DISMISSED', 'CLOSED'] as const) {
+      expect(standingWords(s)).toMatch(/^Where it stands: /);
+      expect(standingWords(s)).not.toMatch(/\d/);
+    }
+    // Only an open one mentions a cause, to forbid the claim.
+    expect(standingWords('OPEN')).toMatch(/never that the segment caused it/);
+    for (const s of ['CONFIRMED', 'DISMISSED', 'CLOSED'] as const) expect(standingWords(s)).not.toMatch(/caused/);
   });
 });

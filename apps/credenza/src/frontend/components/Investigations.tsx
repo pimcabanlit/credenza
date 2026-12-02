@@ -1,20 +1,21 @@
 // The Investigations section (Phase 5, task 2; docs/architecture.md, "The global page"): the investigations
-// saved from What drives it, newest first, each with its status and owner, and one investigation as a
+// saved from Potential drivers, newest first, each with its status and owner, and one investigation as a
 // workspace (`investigations/<id>/<part>`): a side menu of sections in the order a risk manager works,
 // with the menu, the title, the status and "Ask Rovo" fixed while the open section scrolls. An
 // investigation shows its figures as saved, never recomputed. Every card says how far its content can be
 // relied on (the four evidence levels) and links to its source.
 
 import React, { useState } from 'react';
-import { Box, Button, DynamicTable, Heading, Inline, Lozenge, SectionMessage, Spinner, Stack, Text, User, xcss } from '@forge/react';
-import { segmentWords } from '../findings-text';
+import { Box, Button, DynamicTable, Heading, Inline, Lozenge, ModalTransition, SectionMessage, Spinner, Stack, Text, Tooltip, User, useProductContext, xcss } from '@forge/react';
+import { comparisonWords, segmentWords } from '../findings-text';
 import { useNavigation } from '../router';
 import type { Part } from '../routing';
-import { useActivity, useAnalysis, useExplain, useExplanation, useFinding, useFindings, useChanges, useFollowUps, useOpenings, useRelatedWork } from '../useInvestigation';
+import { useActivity, useAnalysis, useExplain, useExplanation, useFinding, useFindings, useChanges, useDecisions, useFollowUps, useOpenings, useRelatedWork } from '../useInvestigation';
 import { useSectionHeight } from '../useSectionHeight';
-import { investigationRows, MENU, menuCounts, STATUS } from '../workspace-text';
+import { investigationRows, MENU, menuCounts, reviewedLines, STATUS, type Decision } from '../workspace-text';
 import { ActivitySection } from './Activity';
 import { AnalysisSection } from './Analysis';
+import { DecideDialog } from './Decide';
 import { PoliciesTab, TicketsTab } from './Explain';
 import { ExplanationTab, openCredenza } from './Explanation';
 import { FollowUpsTab } from './FollowUps';
@@ -62,7 +63,7 @@ function InvestigationsList() {
           <Heading as="h2" size="small">
             No investigations yet
           </Heading>
-          <Text color="color.text.subtle">On What drives it, find what drives a rise, then save it as a finding to open an investigation.</Text>
+          <Text color="color.text.subtle">On Potential drivers, find the potential drivers of a rise, then start an investigation from where the drill-down ends.</Text>
         </Stack>
       </Card>
     );
@@ -108,6 +109,12 @@ function InvestigationsList() {
   );
 }
 
+const titleBox = xcss({ flexGrow: 1, minWidth: '0' });
+const titleText = xcss({ minWidth: '0' });
+// xcss has no flex-shrink, so what must not be squeezed gets the width of its longest words.
+const statusWidth = xcss({ minWidth: '84px' });
+const buttonWidth = xcss({ minWidth: '92px' });
+
 function InvestigationPage({ findingId, part }: { findingId: string; part: Part }) {
   const { navigate } = useNavigation();
   const { value, error } = useFinding(findingId);
@@ -139,8 +146,14 @@ interface WorkspaceProps {
 }
 
 /** One investigation: the breadcrumbs (which the menu's height allows for, pinned-height.ts), then the menu with the title, status and "Ask Rovo" beside it, above the open section. */
-function Workspace({ finding: f, book, part, parent }: WorkspaceProps) {
+function Workspace({ finding, book, part, parent }: WorkspaceProps) {
   const { navigate } = useNavigation();
+  // A decision made here answers with the investigation as it is now: that is shown over what was read.
+  const deciding = useDecisions(finding.findingId);
+  const [decision, setDecision] = useState<Decision>();
+  const now = deciding.state;
+  const f: FindingView = now ? { ...finding, status: now.status, ownerAccountId: now.ownerAccountId, statusChangedBy: now.statusChangedBy, statusChangedAt: now.statusChangedAt } : finding;
+  const viewerAccountId = useProductContext()?.accountId;
   const go = (to: Part) => navigate({ section: 'investigations', findingId: f.findingId, part: to });
 
   // Read once the investigation is shown, so its figures don't wait for the searches.
@@ -148,15 +161,16 @@ function Workspace({ finding: f, book, part, parent }: WorkspaceProps) {
   // After Explain settles, so the drafts can name the exception tickets it found and stored.
   const explained = explain.value !== undefined || explain.error !== undefined;
   const followUps = useFollowUps(f.findingId, explained);
-  // Read each time the Explanation opens, so a save in Rovo shows without reloading the page.
-  const explanation = useExplanation(f.findingId, useOpenings(part === 'explanation'));
+  // Read each time the Explanation opens, so a save in Rovo shows without reloading the page, and when a
+  // decision's dialog opens, which lists it among the evidence.
+  const explanation = useExplanation(f.findingId, useOpenings(part === 'explanation' || decision !== undefined));
   // Teamwork Graph is asked each time Related work opens, once Explain has stored the pages and tickets.
   const related = useRelatedWork(f.findingId, useOpenings(part === 'related'), explained);
   const analysis = useAnalysis(f.findingId, useOpenings(part === 'analysis') > 0);
   // Read with the investigation, for the menu's count, and again each time Activity opens.
-  // A follow-up proposed or decided adds to it, so the menu's count follows those too.
+  // A follow-up proposed or decided adds to it, and so does a decision made here, so the menu's count follows those too.
   const followUpChanges = useChanges(followUps.view?.outcome === 'READY' ? followUps.view.actions.map((a) => `${a.actionId} ${a.status}`).join() : undefined);
-  const activity = useActivity(f.findingId, `${useOpenings(part === 'activity')} ${followUpChanges}`);
+  const activity = useActivity(f.findingId, `${useOpenings(part === 'activity')} ${followUpChanges} ${deciding.made}`);
 
   const [rovoProblem, setRovoProblem] = useState<string | null>(null);
   const askRovo = () => {
@@ -165,7 +179,21 @@ function Workspace({ finding: f, book, part, parent }: WorkspaceProps) {
   };
 
   const content: Record<Part, React.ReactNode> = {
-    summary: <SummarySection finding={f} book={book} followUps={followUps.view} onOpen={go} />,
+    summary: (
+      <SummarySection
+        finding={f}
+        book={book}
+        followUps={followUps.view}
+        onOpen={go}
+        deciding={{ ...deciding, dialogOpen: decision !== undefined }}
+        next={now?.next}
+        viewerAccountId={viewerAccountId}
+        onDecide={(d) => {
+          deciding.clearRefusal();
+          setDecision(d);
+        }}
+      />
+    ),
     analysis: <AnalysisSection finding={f} analysis={analysis} />,
     policies: <PoliciesTab finding={f} explain={explain} onAnalysis={() => go('analysis')} />,
     tickets: <TicketsTab finding={f} explain={explain} />,
@@ -180,15 +208,28 @@ function Workspace({ finding: f, book, part, parent }: WorkspaceProps) {
     sections: g.parts.map((p) => ({ key: p.part, label: p.label, icon: p.icon as NavIcon, count: counts[p.part], content: content[p.part] })),
   }));
 
+  // One line, so the header keeps the height the section under it is sized for: a long name is cut short,
+  // with the whole of it on hover, and the status and the button keep their width.
+  const title = segmentWords(f.segment);
   const header = (
     <Inline space="space.200" spread="space-between" alignBlock="center">
-      <Inline space="space.150" alignBlock="center">
-        <Heading as="h1" size="medium">
-          {segmentWords(f.segment)}
-        </Heading>
-        <Lozenge appearance={STATUS[f.status].appearance}>{STATUS[f.status].text}</Lozenge>
-      </Inline>
-      <Button onClick={askRovo}>Ask Rovo</Button>
+      <Box xcss={titleBox}>
+        <Inline space="space.150" alignBlock="center">
+          <Box xcss={titleText}>
+            <Tooltip content={title}>
+              <Text as="strong" size="large" weight="bold" maxLines={1}>
+                {title}
+              </Text>
+            </Tooltip>
+          </Box>
+          <Box xcss={statusWidth}>
+            <Lozenge appearance={STATUS[f.status].appearance}>{STATUS[f.status].text}</Lozenge>
+          </Box>
+        </Inline>
+      </Box>
+      <Box xcss={buttonWidth}>
+        <Button onClick={askRovo}>Ask Rovo</Button>
+      </Box>
     </Inline>
   );
   // Shown at the top of the open section, inside what scrolls, so the header keeps its height.
@@ -202,6 +243,27 @@ function Workspace({ finding: f, book, part, parent }: WorkspaceProps) {
     <Stack space="space.200">
       <Crumbs parent={parent} />
       <SectionNav groups={groups} selected={part} onSelect={go} header={header} notice={notice} />
+      <ModalTransition>
+        {decision ? (
+          <DecideDialog
+            key={decision.to}
+            decision={decision}
+            lead={decision.lead(title, comparisonWords(f))}
+            reviewed={reviewedLines(f, { explain: explain.value, followUps: followUps.view, explanation: explanation.value })}
+            busy={deciding.busy === 'status'}
+            refusal={deciding.refusal}
+            onClose={() => {
+              deciding.clearRefusal();
+              setDecision(undefined);
+            }}
+            onDecide={(reason) => {
+              void deciding.changeStatus(decision.to, reason).then((made) => {
+                if (made) setDecision(undefined);
+              });
+            }}
+          />
+        ) : null}
+      </ModalTransition>
     </Stack>
   );
 }

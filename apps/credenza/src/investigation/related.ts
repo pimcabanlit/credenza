@@ -146,7 +146,7 @@ export async function runRelated(payload: unknown, deps: RelatedDeps): Promise<R
     deps.log(`Finding ${findingId}: Teamwork Graph failed: ${error instanceof Error ? error.message : String(error)}`);
     return { outcome: 'UNAVAILABLE' };
   }
-  const errors = parsed.errorTypes.length > 0 ? `, errors ${[...new Set(parsed.errorTypes)].join(', ')}` : '';
+  const errors = parsed.errorTypes.length > 0 ? `, errors ${[...new Set(parsed.errorTypes)].join(', ')} (${parsed.errorNotes.join('; ')})` : '';
   const timing = `in ${Math.round(deps.now() - started)} ms`;
   if (parsed.failed === parsed.asked) {
     deps.log(`Finding ${findingId}: Teamwork Graph answered none of ${parsed.asked} queries${errors}, ${timing}`);

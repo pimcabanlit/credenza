@@ -167,7 +167,7 @@ export function yearRows(view: Ready): YearRow[] {
   });
 }
 
-// What drives it (the drill-down).
+// Potential drivers (the drill-down).
 
 /** Each drill dimension in words. A dimension not listed shows as it is stored. */
 export const DIMENSION_LABELS: Record<string, string> = {

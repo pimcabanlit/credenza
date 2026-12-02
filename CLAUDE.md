@@ -189,7 +189,7 @@ container. It uses no secrets and never deploys.
   (`agent_step`: `stepNumbers`, every number in an action's answer; the insert; `checkExplanationText`; the newest
   explanation and the steps it may draw on, two selects on the two indexes; `checkExplanation`; and
   `accountStepsBetweenQuery`, one person's steps between two times, for the test set), `src/agent/test-set.ts` (the agent
-  test set, after Qorren's: `TEST_CASES`, ten questions with the calls, figures and words each answer needs, `expectations`,
+  test set, after Qorren's: `TEST_CASES`, twelve questions with the calls, figures and words each answer needs, `expectations`,
   `statesFigure` and `scoreCase`, pure; `test/test-set.test.ts` holds every figure to the engine),
   `src/rng.ts` (the seeded random
   generator; the only randomness allowed), `scripts/portfolio-summary.ts`, `test/` (unit tests;
@@ -240,7 +240,7 @@ container. It uses no secrets and never deploys.
   `credenza-action` property in the follow-up project or created as them, each search-and-create claiming the action for a
   minute first, and each change added to the decision log, `logEvent`), `src/investigation/decisions.ts` (Phase 5, task 1:
   `runChangeStatus`, `runChangeOwner` and `readActivity` over core's `sql/decisions.ts`, the changer checked with Jira as an
-  approver is, with the contract in `src/shared/decisions.ts`; no resolver calls the changes until task 3), shown by
+  approver is, with the contract in `src/shared/decisions.ts`; the global page's `changeInvestigationStatus` and `changeInvestigationOwner` resolvers call them from the Summary's buttons and `components/Decide.tsx`, the dialog that takes the reason and lists the evidence read, Phase 5, task 3), shown by
   `components/FollowUps.tsx` (the drafts, the follow-ups proposed, the approve dialog) with the words in `follow-ups-text.ts`;
   the manifest's `jira:entityProperty` indexes the property for JQL. The UI Kit pages are
   `src/frontend/global-page.tsx` and `src/frontend/admin-page.tsx`, with `components/SetupStatus.tsx`,
@@ -256,7 +256,7 @@ container. It uses no secrets and never deploys.
   "The global page"): `routing.ts` (the routes, `investigations/<id>/<part>` and the older `findings/<id>`, pure), `router.tsx` (`view.createHistory()`, the tab
   title) and `pinned-height.ts` (from Qorren: how tall a section may be under its pinned header, followed by `useSectionHeight.ts`).
   `components/Investigation.tsx` picks the section, holds the picks and the last drill-down, and pins the
-  pickers and "Find what drives it" above the section; before the book is loaded it says where things
+  pickers and "Find potential drivers" above the section; before the book is loaded it says where things
   stand, and a Jira admin gets "Open Credenza admin" (`router.navigate` to `ADMIN_PAGE_KEY`).
   `components/Overview.tsx` (three figures, where to look first, each year at 12 months; the steps before
   a book), `components/CohortCurves.tsx` (a `LineChart` and the same figures as a table),
@@ -265,11 +265,11 @@ container. It uses no secrets and never deploys.
   and `components/table-head.tsx` (Qorren's table head band, `End` right-aligns a figure);
   `useInvestigation.ts` and `investigation-text.ts` (the pickers, the pair the page opens on, the chart's
   rows, the tiles, tables and tooltips' words, pure).
-  `src/investigation/drilldown.ts` (`drillDown`, on "Find what drives it": every input checked on the
+  `src/investigation/drilldown.ts` (`drillDown`, on "Find potential drivers": every input checked on the
   server, then NO_BOOK, INVALID, NOT_OBSERVED, NO_RISE, SPREAD or FOUND, and one log line with its
   queries and time), shown by `components/DrillDown.tsx` (three figures, the path as chips and a
   `DynamicTable` of the steps, one line each, with the rate and mix effects in a tooltip; the words in
-  `investigation-text.ts`), with "Save as finding" under the table.
+  `investigation-text.ts`), with "Start investigation" under the table.
   `src/investigation/findings.ts` (`saveFinding`: the picks checked and the drill-down run again on the server,
   the segment it ends on stored with the engine's figures, its id the SHA-256 of `findingKey` as a version 8 UUID,
   saved once; `listFindings`; `getFinding`: the finding as saved, and the book loaded now against it), shown by
@@ -303,7 +303,7 @@ container. It uses no secrets and never deploys.
   `src/investigation/explanation.ts`, behind the `getExplanation` resolver, with its contract in `src/shared/explanation.ts`),
   `inputs.ts` (each input's form), `links.ts` (full links: the site's base URL from Jira's server info and the global
   page's path), `respond.ts` (the one answer shape: summary, figures as the page writes them, items, links, quoted text,
-  next) and `prompt/credenza-analyst.txt` (the agent's prompt, the manifest's `agent-prompt` resource).
+  next), `standing.ts` (where an investigation stands, as three actions tell the agent: its status and the segment's evidence level, in words and no numbers) and `prompt/credenza-analyst.txt` (the agent's prompt, the manifest's `agent-prompt` resource).
   `test/` holds its tests, `test/manifest.test.ts` among them (every handler exported, every resource
   there, the admin page's key, the consumer's queue, the scopes, and the agent: its actions, forge lint's limits, all
   `GET` but `propose-follow-ups` and `save-explanation`, and a prompt that names exactly its actions), `test/rovo.test.ts` (the agent's actions on the fake book

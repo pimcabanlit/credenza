@@ -191,6 +191,19 @@ action, and the finding stores the inputs that produced it.
   are kept in Forge KVS, because Jira's search lags a create by seconds. The
   pages aren't labelled, because a label needs a fifth scope; the title
   carries the version.
+- **Follow-up project.** Approved follow-ups become issues in a Jira project
+  that already exists: Credenza creates no project. Credenza admin has a
+  "Follow-up project" step, between the synthetic book and the sample
+  content, where a Jira admin picks a project they can create issues in and
+  one of its standard issue types (Task when it has one; no sub-tasks or
+  epics), and saves. The server checks Administer Jira, reads the project
+  again from Jira as the admin, checks the issue type is one of its standard
+  types and asks Jira whether the admin may create issues there
+  (`mypermissions`, `CREATE_ISSUES`). Only the project key and issue type id
+  are read from the request; the ids and names stored come from Jira, in one
+  Forge KVS entry (`credenza:follow-ups`) with who saved it and when. Saving
+  again replaces it. A site with no such project gets "There is no Jira
+  project you can create issues in. Create one in Jira, then come back here."
 
 ## Open questions
 

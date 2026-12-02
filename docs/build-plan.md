@@ -196,6 +196,13 @@ there (PR #24). Explain on the finding page is built: the finding opens in three
 Policies, Exception tickets), with the loans by policy from SQL and the pages and tickets searched
 as the viewer. It needs no new scope, and waits for PR #24 to merge.
 
+**Status (Dec 2):** tasks 1 to 5 are merged and checked on the dev site (Explain in PRs #25 and #26,
+version 4.4.0). Task 5's site without Confluence is covered by the tests and gets a real check in
+Phase 5's fresh-install test. Task 6 is in review: Credenza admin's "Follow-up project" step (pick a
+project and issue type, checked with Jira as the admin, kept in Forge KVS). Its "approve button says
+what is missing" part comes with task 7's Follow-ups tab. Who may approve or reject (Pim, Dec 2):
+anyone with Create issues permission in the follow-up project, checked with Jira as that person.
+
 1. **Reads.** The queries behind the page and the actions: curves from `cohort_default_agg`, the
    drill-down's inputs, and the policy versions and exception references of a segment's loans. Bound
    parameters, a whitelist of dimensions, `ORDER BY` and `LIMIT` on every query.

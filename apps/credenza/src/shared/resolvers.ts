@@ -2,6 +2,7 @@
 // mismatch between what a page sends and what its resolver returns fails the type check.
 
 import type { BookStatus, LoadBookResult } from './book';
+import type { FollowUpProjectView, SaveFollowUpProjectRequest, SaveFollowUpProjectResult } from './follow-ups';
 import type { CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, SaveFindingResult, Viewer } from './investigation';
 import type { AddSampleRequest, AddSampleResult, SampleView } from './sample';
 import type { RunSetupAgainResult, SetupStatus } from './setup';
@@ -34,4 +35,8 @@ export type AdminPageResolvers = {
   getSampleContent: () => SampleView;
   /** One step of adding them, as the admin: the pages, or the next 25 tickets. The page calls it until done. */
   addSampleContent: (request: AddSampleRequest) => AddSampleResult;
+  /** The Jira projects and issue types approved follow-ups can go to, and the one saved. */
+  getFollowUpProject: () => FollowUpProjectView;
+  /** Saves the follow-up project after checking it with Jira as the admin. */
+  saveFollowUpProject: (request: SaveFollowUpProjectRequest) => SaveFollowUpProjectResult;
 };

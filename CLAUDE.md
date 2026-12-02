@@ -115,7 +115,7 @@ npm test            # Vitest for every workspace: core's schema (held to data-mo
                     #   metrics, events, generator, drill-down and planted-story checks; the app's
                     #   resolvers, setup rules, migration job, install trigger, admin check, the book's load, the cohort curves, the drill-down,
                     #   saving and reading a finding, explaining it (the loans by policy, its pages and tickets), the sample content
-                    #   on a fake Jira and Confluence, the sidebar's routes and manifest
+                    #   on a fake Jira and Confluence, the follow-up project, the sidebar's routes and manifest
 npm run check       # lint, typecheck and test
 npm run summary     # generate the book and print the investigation for 2024 vs 2023
 CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration: the schema run
@@ -180,14 +180,16 @@ container. It uses no secrets and never deploys.
   `src/atlassian/admin.ts` (the Administer Jira check, as the user). Jira and Confluence as the user:
   `src/atlassian/client.ts` (after Qorren's: the `Atlassian` seam, errors in plain words, `hasScopes`,
   whether Confluence is connected), `confluence.ts` (spaces, a page by exact title through CQL, page
-  create, and `policyPagesFor`: a policy version's pages site-wide) and `jira.ts` (projects, the labels already
-  there through JQL, bulk create, at most 50 a call, and `ticketsLabelled`: the tickets with any of a list of
+  create, and `policyPagesFor`: a policy version's pages site-wide) and `jira.ts` (projects with their standard issue
+  types, `canCreateIssues`: Jira's Create issues permission in a project, the labels already there through JQL, bulk create, at most 50 a call, and `ticketsLabelled`: the tickets with any of a list of
   exception numbers).
   The sample content (D2): `src/sample/run.ts` (what a run makes, and one step as the admin: the pages,
   then 25 tickets, nothing made twice), `src/sample/record.ts` (its record in Forge KVS, with the
   exception numbers made) and `src/sample/service.ts`, shown by `components/SampleContent.tsx` on the
   admin page (the pickers, the confirmation dialog, the steps and progress) with the words in
-  `sample-text.ts`. The UI Kit pages are
+  `sample-text.ts`. The follow-up project (Phase 3, task 6): `src/follow-ups/settings.ts` (the projects an admin can
+  pick, and the save, checked with Jira as the admin), `store.ts` (one Forge KVS entry, `credenza:follow-ups`) and
+  `service.ts`, shown by `components/FollowUpProject.tsx` on the admin page with the words in `follow-up-text.ts`. The UI Kit pages are
   `src/frontend/global-page.tsx` and `src/frontend/admin-page.tsx`, with `components/SetupStatus.tsx`,
   `useSetupStatus.ts` (polls every 5 seconds while setup runs) and `setup-text.ts` (the words, pure),
   and for the book `components/BookStatus.tsx`, `useBookStatus.ts` and `book-text.ts`. The synthetic
@@ -231,8 +233,10 @@ container. It uses no secrets and never deploys.
   `test/support/fake-book-db.ts`, which answers the reads and a finding's writes for a generated book in memory,
   and the table against `npm run summary`), `test/findings.test.ts` (a finding saved with the engine's figures,
   once, forged figures ignored, read back after the book is loaded again, a segment the book no longer has, and
-  the page's words), `test/sample.test.ts` (the sample content on `test/support/fake-atlassian.ts`, an
-  in-memory Jira and Confluence: 2 pages and 339 tickets in batches of 25, nothing made twice even before
+  the page's words), `test/follow-up-project.test.ts` (the projects and their standard issue types, saved as Jira has them, refused
+  for anyone but an admin, for a request it can't read, a project Jira can't find, an issue type from elsewhere and a
+  project the admin can't create issues in, a site with no project, and the words), `test/sample.test.ts` (the sample
+  content on `test/support/fake-atlassian.ts`, an in-memory Jira and Confluence: 2 pages and 339 tickets in batches of 25, nothing made twice even before
   the search catches up, refused for anyone but an admin, a stopped run picked up, and the words),
   `test/explain.test.ts` (the 2024 finding's loans by policy, the UL-v2 and UL-v3 pages and its 11 exception tickets
   after the sample step, the links stored once, nothing found, no Confluence, a scope pending, a failed search, a

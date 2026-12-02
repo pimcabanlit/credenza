@@ -20,6 +20,11 @@ vi.mock('../src/investigation/drilldown', () => ({
   drillDown: vi.fn(async (payload: unknown) => ({ outcome: 'INVALID', reason: JSON.stringify(payload) })),
 }));
 
+vi.mock('../src/follow-ups/service', () => ({
+  getFollowUpProject: vi.fn(async (accountId: string | null) => ({ state: 'READY', accountId })),
+  saveFollowUpProject: vi.fn(async (payload: unknown, accountId: string | null) => ({ ok: false, message: JSON.stringify({ payload, accountId }), saved: null })),
+}));
+
 const { adminHandler, handler } = await import('../src/index');
 
 // The manifest's resolver functions are `index.handler` and `index.adminHandler`; these call them
@@ -68,5 +73,18 @@ describe('resolvers', () => {
     const payload = { target: '2024', baseline: '2023', monthsOnBook: 12 };
     expect(await handler({ call: { functionKey: 'drillDown', payload }, context: {} })).toEqual({ outcome: 'INVALID', reason: JSON.stringify(payload) });
     await expect(adminHandler({ call: { functionKey: 'drillDown', payload }, context: {} })).rejects.toThrow("Resolver has no definition for 'drillDown'.");
+  });
+
+  it("passes the follow-up project's payload and the caller's account to the server's checks, on the admin page only", async () => {
+    // The account comes from the platform's principal, never from the page's context or payload.
+    const runtime = { principal: { accountId: 'admin-1' } };
+    const call = (functionKey: string, payload: unknown, context: object = {}) => adminHandler({ call: { functionKey, payload }, context }, runtime);
+    expect(await call('getFollowUpProject', {}, { accountId: 'forged' })).toEqual({ state: 'READY', accountId: 'admin-1' });
+    const payload = { projectKey: 'RISK', issueTypeId: '10001', accountId: 'forged' };
+    expect(await call('saveFollowUpProject', payload)).toEqual({ ok: false, message: JSON.stringify({ payload, accountId: 'admin-1' }), saved: null });
+    expect(await adminHandler({ call: { functionKey: 'getFollowUpProject', payload: {} }, context: {} })).toEqual({ state: 'READY', accountId: null });
+    for (const functionKey of ['getFollowUpProject', 'saveFollowUpProject']) {
+      await expect(handler({ call: { functionKey, payload }, context: {} }, runtime)).rejects.toThrow(`Resolver has no definition for '${functionKey}'.`);
+    }
   });
 });

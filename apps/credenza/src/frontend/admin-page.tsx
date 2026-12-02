@@ -1,13 +1,15 @@
 // The admin page (Jira settings > Apps > Credenza admin), shown to Jira admins only. Setup, with
-// "Run setup again", the synthetic book, with "Load the synthetic book", and the sample policy pages
-// and tickets (components/SampleContent.tsx). Every write is checked on the server: Administer Jira,
-// and at most one load at a time.
+// "Run setup again", the synthetic book, with "Load the synthetic book", the follow-up project
+// (components/FollowUpProject.tsx) and the sample policy pages and tickets
+// (components/SampleContent.tsx). Every write is checked on the server: Administer Jira, and at most
+// one load at a time.
 
 import React, { useState } from 'react';
 import ForgeReconciler, { Button, Heading, SectionMessage, Stack, Text } from '@forge/react';
 import { makeInvoke } from '@forge/bridge';
 import type { AdminPageResolvers } from '../shared/resolvers';
 import { BookStatus } from './components/BookStatus';
+import { FollowUpProject } from './components/FollowUpProject';
 import { SampleContent } from './components/SampleContent';
 import { SetupStatus } from './components/SetupStatus';
 import { useBookStatus } from './useBookStatus';
@@ -101,6 +103,8 @@ const App = () => {
       ) : (
         <Text>The book can be loaded once setup is complete.</Text>
       )}
+
+      <FollowUpProject />
 
       {ready ? <SampleContent key={`${book.book?.state ?? ''} ${book.book?.finishedAt ?? ''}`} /> : null}
     </Stack>

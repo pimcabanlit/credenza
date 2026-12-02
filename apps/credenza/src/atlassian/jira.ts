@@ -1,9 +1,15 @@
-// Jira, as the user: the projects an admin can create issues in, the sample tickets already there
-// (by label), the tickets created 50 at a time, and the tickets labelled with a finding's exception
-// numbers. Scopes: read:jira-work (projects, the JQL searches) and write:jira-work (the bulk create).
+// Jira, as the user: the projects an admin can create issues in, with their standard issue types,
+// whether the user may create issues in one, the sample tickets already there (by label), the tickets
+// created 50 at a time, and the tickets labelled with a finding's exception numbers. Scopes:
+// read:jira-work (projects, permissions, the JQL searches) and write:jira-work (the bulk create).
 
 import { route } from '@forge/api';
 import { jiraCall, type Atlassian } from './client';
+
+export interface IssueTypeChoice {
+  id: string;
+  name: string;
+}
 
 export interface Project {
   id: string;
@@ -11,6 +17,8 @@ export interface Project {
   name: string;
   /** The issue type the sample tickets are made as: Task when the project has it. */
   issueTypeId: string | null;
+  /** The project's standard issue types (not sub-tasks, not epics), in Jira's order. */
+  issueTypes: IssueTypeChoice[];
 }
 
 export const PROJECT_KEY = /^[A-Z][A-Z0-9_]{1,30}$/;
@@ -27,16 +35,25 @@ interface IssueType {
   hierarchyLevel?: unknown;
 }
 
+/** The standard issue types: not sub-tasks, not epics or anything above them. */
+export function standardTypes(types: readonly IssueType[]): IssueTypeChoice[] {
+  return types
+    .filter((t) => t.subtask !== true && (t.hierarchyLevel === undefined || t.hierarchyLevel === 0) && ID.test(String(t.id)))
+    .map((t) => ({ id: String(t.id), name: typeof t.name === 'string' && t.name.trim() !== '' ? t.name.slice(0, 255) : String(t.id) }));
+}
+
 /** Task when the project has it, otherwise its first standard (not sub-task, not epic) type. */
 export function ticketType(types: readonly IssueType[]): string | null {
-  const standard = types.filter((t) => t.subtask !== true && (t.hierarchyLevel === undefined || t.hierarchyLevel === 0) && ID.test(String(t.id)));
-  return String((standard.find((t) => t.name === 'Task') ?? standard[0])?.id ?? '') || null;
+  const standard = standardTypes(types);
+  return (standard.find((t) => t.name === 'Task') ?? standard[0])?.id ?? null;
 }
 
 function project(p: { id?: unknown; key?: unknown; name?: unknown; issueTypes?: IssueType[] }): Project | null {
   const id = String(p.id ?? '');
   const key = String(p.key ?? '');
-  return ID.test(id) && PROJECT_KEY.test(key) ? { id, key, name: String(p.name ?? key), issueTypeId: ticketType(p.issueTypes ?? []) } : null;
+  if (!ID.test(id) || !PROJECT_KEY.test(key)) return null;
+  const types = p.issueTypes ?? [];
+  return { id, key, name: typeof p.name === 'string' && p.name.trim() !== '' ? p.name.slice(0, 255) : key, issueTypeId: ticketType(types), issueTypes: standardTypes(types) };
 }
 
 /** The projects the user can create issues in, by name; `truncated` when there are more than 50. */
@@ -55,6 +72,23 @@ export async function projectByKey(atl: Atlassian, key: string): Promise<Project
     return found?.key === key ? found : null;
   } catch (error) {
     if ((error as { status?: unknown }).status === 404) return null;
+    throw error;
+  }
+}
+
+/**
+ * Whether the user may create issues in the project (Jira's Create issues permission there). Jira
+ * answers 404 for a project the user can't see, which is a no too.
+ */
+export async function canCreateIssues(atl: Atlassian, projectId: string): Promise<boolean> {
+  if (!ID.test(projectId)) return false;
+  try {
+    const body = (await jiraCall(atl, route`/rest/api/3/mypermissions?${new URLSearchParams({ projectId, permissions: 'CREATE_ISSUES' })}`)) as {
+      permissions?: { CREATE_ISSUES?: { havePermission?: unknown } };
+    } | null;
+    return body?.permissions?.CREATE_ISSUES?.havePermission === true;
+  } catch (error) {
+    if ((error as { status?: unknown }).status === 404) return false;
     throw error;
   }
 }

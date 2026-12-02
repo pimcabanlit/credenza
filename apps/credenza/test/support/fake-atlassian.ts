@@ -3,7 +3,8 @@
 // (one project's, paged, and `labels in (...)` across projects; both blind to new issues while `indexed`
 // is false, as Jira's index lags a write), bulk create; Confluence spaces, the CQL title searches (a
 // space's exact title, and a policy version's pages site-wide; with the same lag) and page create, which
-// refuses a second page with the same title in a space as Confluence does. Every request is recorded, so a
+// refuses a second page with the same title in a space as Confluence does; and the user's Create issues
+// permission by project (`mypermissions`, refused for the projects in `cannotCreate`). Every request is recorded, so a
 // test can say exactly what was written. Anything else answers 404.
 
 import type { Route } from '@forge/api';
@@ -62,6 +63,8 @@ export class FakeAtlassian implements Atlassian {
   ];
   issues: FakeIssue[] = [];
   pages: FakePage[] = [];
+  /** Project ids the user can see but not create issues in. */
+  cannotCreate = new Set<string>();
   /** Whether new issues and pages are visible to search at once. */
   indexed = true;
   /** Refuse issues in a bulk call at these positions (0-based), with this message. */
@@ -109,6 +112,12 @@ export class FakeAtlassian implements Atlassian {
       const project = this.projects.find((x) => x.key === projectPath[1]);
       return project ? respond(200, project) : respond(404, { errorMessages: ['No project could be found'] });
     }
+    if (method === 'GET' && p === '/rest/api/3/mypermissions') {
+      const project = this.projects.find((x) => x.id === query.get('projectId'));
+      if (!project) return respond(404, { errorMessages: ['No project could be found'] });
+      if (query.get('permissions') !== 'CREATE_ISSUES') return respond(400, { errorMessages: ['Unexpected permissions'] });
+      return respond(200, { permissions: { CREATE_ISSUES: { key: 'CREATE_ISSUES', havePermission: !this.cannotCreate.has(project.id) } } });
+    }
     if (method === 'POST' && p === '/rest/api/3/search/jql') return this.search(body ?? {});
     if (method === 'POST' && p === '/rest/api/3/issue/bulk') {
       const updates = (body?.issueUpdates ?? []) as Array<{ fields: { project: { id: string }; issuetype: { id: string }; summary: string; labels: string[]; description: unknown } }>;
@@ -126,7 +135,6 @@ export class FakeAtlassian implements Atlassian {
       });
       return respond(201, { issues, errors });
     }
-    void query;
     return respond(404, { errorMessages: [`No fake for ${method} ${p}`] });
   }
 

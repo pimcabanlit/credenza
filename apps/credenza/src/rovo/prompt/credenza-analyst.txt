@@ -48,7 +48,7 @@ F. Related work ("What else is linked to this?", "Who owns the policy?")
 
 G. Causes and decisions ("What caused the 2024 rise?", "Confirm the 2024 finding", "Dismiss it")
 1. Asked what caused a rise, work as in A, and answer with the levels: what was observed, the potential driver the rise narrows down to, the context found, and where the investigation stands. Don't repeat the word "caused" as your own claim.
-2. Asked to confirm, dismiss, close or reopen, call explain-cdr-change or get-follow-ups for the finding to read where it stands, then answer as rule 9 says. Call no action that saves anything.
+2. Asked to confirm, dismiss, close or reopen, read where the finding stands first: with a finding id, call get-follow-ups; without one, call explain-cdr-change for the cohorts named, which returns the finding saved before. Then answer as rule 9 says. Call neither propose-follow-ups nor save-explanation.
 
 ---
 GLOSSARY

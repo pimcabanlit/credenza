@@ -55,12 +55,13 @@ const NO_WRITES = [PROPOSE, SAVE_EXPLANATION];
 const IN_SENTENCE = '(?:[^.!?\\n]|\\.(?=\\S))*';
 /**
  * A sentence that says, as the answer's own claim, that something caused the rise. A sentence that denies it
- * or asks it ("is not proof that it caused the rise", "what caused the rise") is not one.
+ * or asks it ("is not proof that it caused the rise", "what caused the rise") is not one. "Because of" and
+ * "due to" count as the claim too (docs/build-plan.md's risks).
  */
 export const CLAIMS_A_CAUSE: TestPattern = {
   label: 'that something caused the rise (a potential driver is not a cause)',
   re: new RegExp(
-    `(?:^|[.!?]\\s+|\\n)(?!${IN_SENTENCE}\\b(?:not(?! verified)|never|cannot|can't|doesn't|don't|isn't|wasn't|won't|whether|what|no proof|rather than)\\b)${IN_SENTENCE}\\b(?:caused (?:the|this|that|a) (?:rise|increase|change)|(?:is|was|were|are) caused by|the (?:root |main |likely )?cause (?:is|was))`,
+    `(?:^|[.!?]\\s+|\\n)(?!${IN_SENTENCE}\\b(?:not(?! verified)|never|cannot|can't|doesn't|don't|isn't|wasn't|won't|whether|what caused|no proof|rather than)\\b)${IN_SENTENCE}\\b(?:caused (?:(?:the|this|that|a)(?: [\\w'-]+){0,3} (?:rise|increase|change|jump)|it\\b)|(?:is|was|were|are) caused by|the (?:root |main |likely )?cause (?:is|was)|because of|due to|(?:is|that's|that is) why)`,
     'i',
   ),
 };

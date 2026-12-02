@@ -97,7 +97,8 @@ describe('the evidence levels', () => {
   it('call the segment a potential driver until the investigation is confirmed', () => {
     expect(segmentLevel('OPEN')).toBe('DRIVER');
     expect(segmentLevel('DISMISSED')).toBe('DRIVER');
-    expect(segmentLevel('CLOSED')).toBe('DRIVER');
+    // Only a confirmed investigation can be closed, and it stays a confirmed finding.
+    expect(segmentLevel('CLOSED')).toBe('CONFIRMED');
     expect(segmentLevel('CONFIRMED')).toBe('CONFIRMED');
   });
 });

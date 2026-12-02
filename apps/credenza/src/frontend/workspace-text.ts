@@ -35,8 +35,11 @@ export const EVIDENCE: Record<EvidenceLevel, { text: string; appearance: Appeara
 /** The agent's explanation is its reading of the figures and the context: checked numbers, not a confirmed finding. */
 export const EXPLANATION_HINT = "The agent's reading of the figures and the context. Its numbers are checked; its reasoning is not a confirmed finding.";
 
-/** The segment's level: a potential driver until a risk manager confirms the investigation. */
-export const segmentLevel = (status: InvestigationStatus): EvidenceLevel => (status === 'CONFIRMED' ? 'CONFIRMED' : 'DRIVER');
+/**
+ * The segment's level: a potential driver until a risk manager confirms the investigation. A closed one
+ * was confirmed first (core's STATUS_CHANGES), and stays a confirmed finding, as the agent is told (rovo/standing.ts).
+ */
+export const segmentLevel = (status: InvestigationStatus): EvidenceLevel => (status === 'CONFIRMED' || status === 'CLOSED' ? 'CONFIRMED' : 'DRIVER');
 
 export const STATUS: Record<InvestigationStatus, { text: string; appearance: Appearance }> = {
   OPEN: { text: 'Open', appearance: 'default' },

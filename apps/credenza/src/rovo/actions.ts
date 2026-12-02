@@ -11,7 +11,7 @@
 // finding to Credenza's own table, once, as "Start investigation" does, and find-policy-context adds the
 // page ids and issue keys found to the finding, as the page's Explain does.
 
-import { findingQuery, HEADLINE_MOB, parseFinding, readLatestSeedRun, type FindingRow, type SqlRunner } from '@credenza/core';
+import { HEADLINE_MOB, readLatestSeedRun, settle, type SqlRunner } from '@credenza/core';
 import type { Atlassian } from '../atlassian/client';
 import type { GraphRequest } from '../atlassian/graph';
 import { comparisonWords, segmentWords } from '../frontend/findings-text';
@@ -19,7 +19,7 @@ import { standingItem, standingWords } from './standing';
 import { drillAnswer, percent, points, segmentText, share } from '../frontend/investigation-text';
 import { readCurves } from '../investigation/curves';
 import { issueHref, pageHref, runExplain } from '../investigation/explain';
-import { findingView, saveFindingFrom } from '../investigation/findings';
+import { findingView, saveFindingFrom, uuidFor } from '../investigation/findings';
 import type { FollowUpProject } from '../shared/follow-ups';
 import type { CurvesView, DrillDownView, ExplainView, FindingView } from '../shared/investigation';
 import { cohortList, cohortOf, findingIdOf, monthsOnBookOf, yearBefore, type Inputs } from './inputs';
@@ -216,9 +216,14 @@ export async function explainCdrChange(deps: AgentDeps, inputs: Inputs, accountI
 
 // find-policy-context
 
+/**
+ * A finding as the page reads it: through core's `settle`, so a decision whose event was written but whose
+ * row had not followed yet is finished first, and the agent is never told an investigation is open after a
+ * person confirmed it.
+ */
 export async function readFindingView(runner: SqlRunner, findingId: string): Promise<FindingView | null> {
-  const [row] = await runner.read<FindingRow>(findingQuery(findingId));
-  return row ? findingView(parseFinding(row)) : null;
+  const finding = await settle(runner, findingId, uuidFor);
+  return finding ? findingView(finding) : null;
 }
 
 /** The most tickets an answer lists; the rest are counted. */

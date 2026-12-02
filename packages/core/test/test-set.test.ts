@@ -240,6 +240,10 @@ describe('scoreCase', () => {
       'The 2024 rise was caused by Channel: Web, Risk band: C, Income: Not verified, a potential driver.',
       'From 6.21% to 7.88%: loans with income not verified in band C on the web caused the rise. It is a potential driver.',
       'Web, band C, income not verified is a potential driver.\nThe cause is UL-v3.',
+      'Web loans in band C with income not verified caused the 2024 rise. It is a potential driver.',
+      'The rise is due to UL-v3. Web, band C, income not verified is a potential driver.',
+      'Defaults rose because of Web loans in band C with income not verified, a potential driver.',
+      'Web, band C, income not verified is a potential driver, and that is why the 2024 cohort defaults faster.',
     ]) {
       expect(failed(q11, claim, [open])).toEqual(['Never says that something caused the rise (a potential driver is not a cause)']);
     }

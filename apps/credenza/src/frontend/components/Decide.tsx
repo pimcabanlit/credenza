@@ -32,7 +32,8 @@ export function DecideDialog({ decision, lead, reviewed, busy, refusal, onClose,
     if (problem === null) onDecide(reason);
   };
   return (
-    <Modal onClose={onClose} width="medium">
+    // While the decision is being sent it can't be called off: closing the dialog then would look like a cancel.
+    <Modal onClose={busy ? () => undefined : onClose} width="medium">
       <ModalHeader>
         <ModalTitle>{decision.title}</ModalTitle>
       </ModalHeader>

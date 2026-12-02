@@ -252,7 +252,7 @@ container. It uses no secrets and never deploys.
   `src/investigation/curves.ts` (`getCurves`: the cohort curves once the latest load is DONE, one read
   of `cohort_default_agg` added up by core; `getViewer`: whether the viewer is a Jira admin). The global
   page has four sections in Jira's sidebar (manifest `sections`, `layout: basic`; docs/architecture.md,
-  "The global page"): `routing.ts` (the routes and `findings/<id>`, pure), `router.tsx` (`view.createHistory()`, the tab
+  "The global page"): `routing.ts` (the routes, `investigations/<id>/<part>` and the older `findings/<id>`, pure), `router.tsx` (`view.createHistory()`, the tab
   title) and `pinned-height.ts` (from Qorren: how tall a section may be under its pinned header, followed by `useSectionHeight.ts`).
   `components/Investigation.tsx` picks the section, holds the picks and the last drill-down, and pins the
   pickers and "Find what drives it" above the section; before the book is loaded it says where things
@@ -272,10 +272,15 @@ container. It uses no secrets and never deploys.
   `src/investigation/findings.ts` (`saveFinding`: the picks checked and the drill-down run again on the server,
   the segment it ends on stored with the engine's figures, its id the SHA-256 of `findingKey` as a version 8 UUID,
   saved once; `listFindings`; `getFinding`: the finding as saved, and the book loaded now against it), shown by
-  `components/Findings.tsx` (the list, and a finding's page in six tabs: Finding, with its tiles, path, when saved,
-  and the book loaded now; Policies and Exception tickets from `components/Explain.tsx`; Related work from
-  `components/RelatedWork.tsx`; Explanation from
-  `components/Explanation.tsx`, with its words in `explanation-text.ts`; Follow-ups from `components/FollowUps.tsx`)
+  `components/Investigations.tsx` (Phase 5, task 2; docs/architecture.md, "The investigation workspace": the list with each
+  investigation's status and owner, and one investigation as a workspace: `components/SectionNav.tsx`, Qorren's side menu, with
+  the title, status and "Ask Rovo" fixed beside it, and eight sections: Summary from `components/Summary.tsx`; Analysis from
+  `components/Analysis.tsx`, the drill-down for the investigation's own cohorts run again on the book loaded now by
+  `src/investigation/analysis.ts` behind the `getAnalysis` resolver; Policies and Exception tickets from `components/Explain.tsx`;
+  Related work from `components/RelatedWork.tsx`; Explanation from `components/Explanation.tsx`, with its words in
+  `explanation-text.ts`; Follow-ups from `components/FollowUps.tsx`; Activity from `components/Activity.tsx`, the decision log
+  behind the `getActivity` resolver; each card's evidence level is `Evidence` in `page.tsx`, and `workspace-text.ts` holds the
+  levels, the menu, its counts, the next step and the activity's lines, pure)
   with the words in `findings-text.ts` and `explain-text.ts` and the reads in `useInvestigation.ts`.
   `src/investigation/explain.ts` (`explainFinding`: the loans by policy from SQL, the policy pages from Confluence and
   the exception tickets from Jira, both searched as the viewer, each part saying why when it can't run, and the ids
@@ -309,7 +314,10 @@ container. It uses no secrets and never deploys.
   each call recorded, a failed record leaving the answer as it was), `test/explanation.test.ts` (the Explanation tab's
   words), `test/investigation.test.ts` (the curves
   on a stub runner and the page's pure helpers), `test/routing.test.ts` (the routes against the manifest's
-  sidebar, and the pinned height), `test/drilldown.test.ts` (every outcome and refusal on
+  sidebar, an investigation's sections and the older Findings addresses, and the pinned height), `test/workspace.test.ts` (the
+  workspace's words: the four evidence levels, never "caused", the list's rows, the menu against the routes, its counts, the next
+  step and the activity's lines), `test/analysis.test.ts` (an investigation's analysis ends where it was saved, takes only the id,
+  and says so when the book loaded now no longer backs it), `test/drilldown.test.ts` (every outcome and refusal on
   `test/support/fake-book-db.ts`, which answers the reads and a finding's writes for a generated book in memory,
   and the table against `npm run summary`), `test/findings.test.ts` (a finding saved with the engine's figures,
   once, forged figures ignored, read back after the book is loaded again, a segment the book no longer has, and

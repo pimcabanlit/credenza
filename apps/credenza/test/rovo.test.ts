@@ -187,7 +187,7 @@ describe('explain-cdr-change', () => {
     // The finding stores the engine's figures for the segment, and the answer links its page.
     const f = parseFinding(db.findings.get(findingId!)!);
     expect([percent(f.baseline), percent(f.current)]).toEqual(['18.17%', '27.75%']);
-    expect(r.links).toEqual([{ title: 'The finding in Credenza', url: `https://example.atlassian.net/jira/apps/app-1/env-1/findings/${findingId}` }]);
+    expect(r.links).toEqual([{ title: 'The finding in Credenza', url: `https://example.atlassian.net/jira/apps/app-1/env-1/investigations/${findingId}` }]);
     expect(r.next).toEqual([`find-policy-context with findingId ${findingId}, for the policies and exception tickets behind it`]);
 
     // Asked again, the same finding: nothing new is stored.
@@ -223,7 +223,7 @@ describe('explain-cdr-change', () => {
     const { deps } = await setup({ sample: false, site: null });
     const { response: r } = await explainCdrChange(deps, {});
     expect(r.links).toEqual([]);
-    expect(r.summary).toMatch(/: find it in Jira > Apps > Credenza > Findings\.$/);
+    expect(r.summary).toMatch(/: find it in Jira > Apps > Credenza > Investigations\.$/);
   });
 
   it('saves nothing when there is no rise, and gives both figures and the other months both cohorts have reached', { timeout: 30_000 }, async () => {
@@ -298,7 +298,7 @@ describe('find-policy-context', () => {
     // Page titles and ticket summaries are the site's text: quoted, never in the summary or a link's title.
     expect(r.quoted.filter((q) => q.source.startsWith('Title of a Confluence page found for')).map((q) => q.text)).toEqual(['Underwriting policy UL-v2', 'Underwriting policy UL-v3']);
     expect(r.quoted.filter((q) => q.source.startsWith('Summary of Jira issue'))).toHaveLength(Math.min(11, MAX_TICKETS_LISTED));
-    expect(r.links[0]).toEqual({ title: 'The finding in Credenza', url: `https://example.atlassian.net/jira/apps/app-1/env-1/findings/${findingId}` });
+    expect(r.links[0]).toEqual({ title: 'The finding in Credenza', url: `https://example.atlassian.net/jira/apps/app-1/env-1/investigations/${findingId}` });
     expect(r.links.filter((l) => l.url.includes('/wiki/pages/viewpage.action?pageId='))).toHaveLength(2);
     expect(r.links.filter((l) => /\/browse\/[A-Z]+-\d+$/.test(l.url))).toHaveLength(MAX_TICKETS_LISTED);
     expect(r.links.every((l) => /^(The finding in Credenza|Policy page for UL-v\d|Exception ticket [A-Z]+-\d+)$/.test(l.title))).toBe(true);
@@ -423,7 +423,7 @@ describe('get-follow-ups', () => {
     expect(drafts).toEqual(page.drafts.map((d) => ({ kind: d.draft, title: d.title, description: d.description })));
     expect(r.summary).toContain('Drafted by Credenza and not yet proposed: 3 (POLICY_LIMIT, INCOME_CHECKS, EXCEPTIONS). None proposed yet.');
     expect(r.summary).toContain("A person who can create issues in Credit risk (RISK) approves or rejects each one on the finding's page; only an approved one becomes a Task issue there, created as them.");
-    expect(r.links[0]).toEqual({ title: 'The finding in Credenza, where its Follow-ups tab approves them', url: `${SITE.site}${SITE.page}/findings/${findingId}` });
+    expect(r.links[0]).toEqual({ title: 'The finding in Credenza, where its Follow-ups tab approves them', url: `${SITE.site}${SITE.page}/investigations/${findingId}` });
     expect(r.next).toEqual([`propose-follow-ups with findingId ${findingId} and the kinds the user picks (or none for all 3), only once the user asks to propose them`]);
     expect(db.writes).toHaveLength(0);
     expect(atl.writes()).toEqual([]);
@@ -620,7 +620,7 @@ describe('links', () => {
     }
     log.mockRestore();
     const id = 'ca9d4ea6-2236-8e43-aea8-25fa2ee87cd1';
-    expect(findingUrl(SITE, id)).toBe(`https://example.atlassian.net/jira/apps/app-1/env-1/findings/${id}`);
+    expect(findingUrl(SITE, id)).toBe(`https://example.atlassian.net/jira/apps/app-1/env-1/investigations/${id}`);
     expect(findingUrl({ site: SITE.site, page: null }, id)).toBeNull();
     expect(siteLink({ site: null, page: null }, '/browse/RISK-1')).toBeNull();
   });
@@ -675,7 +675,7 @@ describe("save-explanation and the finding's Explanation tab (task 3)", () => {
     const saved = await runAction('save-explanation', saveExplanation, { findingId, explanation: `"${text}"` }, as('user-1'), () => deps, ready);
     log.mockRestore();
     expect(saved.summary).toMatch(/^Saved the explanation on the finding for Channel: Web, Risk band: C, Income: Not verified\. Every number in it is one a Credenza action returned for this finding \(7 checked\)\. It shows on the finding's Explanation tab\.$/);
-    expect(saved.links).toEqual([{ title: 'The finding in Credenza, where its Explanation tab shows it', url: `${SITE.site}${SITE.page}/findings/${findingId}` }]);
+    expect(saved.links).toEqual([{ title: 'The finding in Credenza, where its Explanation tab shows it', url: `${SITE.site}${SITE.page}/investigations/${findingId}` }]);
 
     const clean = await tabOf(db, findingId);
     expect(clean.unchecked).toEqual([]);

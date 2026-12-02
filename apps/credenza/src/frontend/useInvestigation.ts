@@ -8,7 +8,8 @@ import { makeInvoke } from '@forge/bridge';
 import type { GlobalPageResolvers } from '../shared/resolvers';
 import type { ExplanationView } from '../shared/explanation';
 import type { FollowUpsResult, FollowUpsView, ProposeFollowUpsRequest } from '../shared/follow-ups';
-import type { CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, RelatedWorkView, SaveFindingResult, Viewer } from '../shared/investigation';
+import type { ActivityView } from '../shared/decisions';
+import type { AnalysisView, CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, RelatedWorkView, SaveFindingResult, Viewer } from '../shared/investigation';
 
 const invoke = makeInvoke<GlobalPageResolvers>();
 
@@ -124,24 +125,69 @@ function useRead<T>(key: string, read: () => Promise<T>, failure: string, enable
   return state.key === key ? { value: state.value, error: state.error } : {};
 }
 
-/** The saved findings, newest first, read each time the list opens. */
-export const useFindings = (): Loaded<FindingsList> => useRead('list', () => invoke('listFindings'), 'Credenza could not read the findings');
+/** The investigations, newest first, read each time the list opens. */
+export const useFindings = (): Loaded<FindingsList> => useRead('list', () => invoke('listFindings'), 'Credenza could not read the investigations');
 
 /** One finding as saved, and the book loaded now against it. */
 export const useFinding = (findingId: string): Loaded<FindingPage> =>
-  useRead(findingId, () => invoke('getFinding', { findingId }), 'Credenza could not read this finding');
+  useRead(findingId, () => invoke('getFinding', { findingId }), 'Credenza could not read this investigation');
 
 /** The policies and tickets behind a finding, searched as the viewer: read once per finding, after the finding itself. */
 export const useExplain = (findingId: string): Loaded<ExplainView> =>
   useRead(`explain ${findingId}`, () => invoke('explainFinding', { findingId }), 'Credenza could not look for the policies and tickets');
 
 /**
- * What Teamwork Graph links to a finding, read as the viewer: once, the first time its tab opens, and only
- * after Explain has settled, so the graph starts from the pages and tickets Explain stored.
+ * Reads once `enabled`, and again each time `round` changes, keeping what was read before on screen until
+ * the new answer is in, so a count in the menu doesn't blink. A result for another `scope` is never shown.
  */
-/** What Teamwork Graph links to a finding: asked each time its tab opens (`opened` counts the openings; 0 asks nothing), once `ready`. */
+function useRefreshed<T>(scope: string, round: number, read: () => Promise<T>, failure: string, enabled = true): Loaded<T> {
+  const [state, setState] = useState<Loaded<T> & { scope?: string }>({});
+
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    read()
+      .then((value) => {
+        if (!cancelled) setState({ scope, value });
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        console.error(failure, error);
+        setState({ scope, error: `${failure}. Reload the page to try again.` });
+      });
+    return () => {
+      cancelled = true;
+    };
+    // The scope and the round stand for what is read, so `read`, a new function on every render, is left out.
+  }, [scope, round, enabled]);
+
+  return state.scope === scope ? { value: state.value, error: state.error } : {};
+}
+
+/** How many times something has been opened: 0 until the first time, then one more each time it opens again. */
+export function useOpenings(open: boolean): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (open) setCount((n) => n + 1);
+  }, [open]);
+  return count;
+}
+
+/**
+ * What Teamwork Graph links to an investigation, read as the viewer: asked each time its section opens
+ * (`opened` counts the openings; 0 asks nothing), once `ready`: after Explain has settled, so the graph
+ * starts from the pages and tickets Explain stored.
+ */
 export const useRelatedWork = (findingId: string, opened: number, ready: boolean): Loaded<RelatedWorkView> =>
-  useRead(`related ${findingId} ${opened}`, () => invoke('getRelatedWork', { findingId }), 'Credenza could not read the related work', opened > 0 && ready);
+  useRefreshed(`related ${findingId}`, opened, () => invoke('getRelatedWork', { findingId }), 'Credenza could not read the related work', opened > 0 && ready);
+
+/** The drill-down for an investigation's own cohorts and month, run again on the book loaded now: once, when Analysis first opens. */
+export const useAnalysis = (findingId: string, opened: boolean): Loaded<AnalysisView> =>
+  useRead(`analysis ${findingId}`, () => invoke('getAnalysis', { findingId }), 'Credenza could not run the analysis', opened);
+
+/** An investigation's activity: read when it opens, for the menu's count, and again each time Activity opens. */
+export const useActivity = (findingId: string, opened: number): Loaded<ActivityView> =>
+  useRefreshed(`activity ${findingId}`, opened, () => invoke('getActivity', { findingId }), 'Credenza could not read the activity');
 
 /**
  * The agent's newest explanation of a finding, checked: read each time its tab opens (`opened` counts the

@@ -4,7 +4,8 @@
 // explanations go in a tooltip). UI Kit only: Jira supplies the font, the shapes and dark mode.
 
 import React from 'react';
-import { Box, Heading, Icon, Inline, Pressable, Stack, Text, Tooltip, xcss } from '@forge/react';
+import { Box, Heading, Icon, Inline, Lozenge, Pressable, Stack, Text, Tooltip, xcss } from '@forge/react';
+import { EVIDENCE, type EvidenceLevel } from '../workspace-text';
 
 /** A Box takes one xcss style, not a list, so the card's look is one style. */
 const card = xcss({
@@ -32,14 +33,31 @@ export const Hinted = ({ hint, children }: { hint: string; children: React.React
   </Tooltip>
 );
 
-/** A card's heading, with its hint when it has one. */
-export const CardHeading = ({ title, hint }: { title: string; hint?: string }) => {
+/**
+ * How far a card's content can be relied on: one of the four evidence levels (docs/build-plan.md), as a
+ * lozenge whose meaning shows on hover. `hint` replaces the level's own words where a card needs its own.
+ */
+export const Evidence = ({ level, hint }: { level: EvidenceLevel; hint?: string }) => (
+  <Tooltip content={hint ?? EVIDENCE[level].hint}>
+    <Lozenge appearance={EVIDENCE[level].appearance}>{EVIDENCE[level].text}</Lozenge>
+  </Tooltip>
+);
+
+/** A card's heading, with its hint when it has one, and its evidence level at the card's right edge. */
+export const CardHeading = ({ title, hint, level, levelHint }: { title: string; hint?: string; level?: EvidenceLevel; levelHint?: string }) => {
   const heading = (
     <Heading as="h2" size="small">
       {title}
     </Heading>
   );
-  return hint ? <Hinted hint={hint}>{heading}</Hinted> : heading;
+  const named = hint ? <Hinted hint={hint}>{heading}</Hinted> : heading;
+  if (!level) return named;
+  return (
+    <Inline space="space.200" spread="space-between" alignBlock="center">
+      {named}
+      <Evidence level={level} hint={levelHint} />
+    </Inline>
+  );
 };
 
 const tile = xcss({ flexGrow: 1, width: '0px', minWidth: '180px' });
@@ -88,23 +106,31 @@ export const LinkText = ({ onClick, children, weight }: { onClick: () => void; c
   </Pressable>
 );
 
-/**
- * A section's title, with the breadcrumb above it that names the app, and on a page under a section,
- * that section as a link back. UI Kit's Breadcrumbs take an address, not a click, so the trail is built here.
- */
+/** The trail above a page under a section: the app's name, then that section as a link back. UI Kit's Breadcrumbs take an address, not a click, so the trail is built here. */
+export const Crumbs = ({ parent }: { parent: { title: string; open: () => void } }) => (
+  <Inline space="space.075" alignBlock="center">
+    <Text color="color.text.subtle">Credenza</Text>
+    <Text color="color.text.subtlest">/</Text>
+    <LinkText onClick={parent.open}>{parent.title}</LinkText>
+  </Inline>
+);
+
+/** A section's title, with the breadcrumb above it that names the app, and on a page under a section, that section as a link back. */
 export const SectionTitle = ({ title, parent }: { title: string; parent?: { title: string; open: () => void } }) => (
   <Stack space="space.050">
-    {parent ? (
-      <Inline space="space.075" alignBlock="center">
-        <Text color="color.text.subtle">Credenza</Text>
-        <Text color="color.text.subtlest">/</Text>
-        <LinkText onClick={parent.open}>{parent.title}</LinkText>
-      </Inline>
-    ) : (
-      <Text color="color.text.subtle">Credenza</Text>
-    )}
+    {parent ? <Crumbs parent={parent} /> : <Text color="color.text.subtle">Credenza</Text>}
     <Heading as="h1" size="large">
       {title}
     </Heading>
+  </Stack>
+);
+
+/** A value under its label, as the Summary's facts are set. */
+export const Fact = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  <Stack space="space.025">
+    <Text size="small" weight="medium" color="color.text.subtle">
+      {label}
+    </Text>
+    {children}
   </Stack>
 );

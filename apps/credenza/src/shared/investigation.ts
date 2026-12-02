@@ -1,5 +1,7 @@
 // The investigation as the global page shows it, shared by its resolver and the UI Kit frontend.
 
+import type { InvestigationStatus } from './decisions';
+
 /** The admin page's module key in manifest.yml, for the empty state's "Open Credenza admin". */
 export const ADMIN_PAGE_KEY = 'credenza-admin-page';
 
@@ -132,6 +134,14 @@ export interface FindingView {
   delta: number;
   /** When it was saved, UTC, `YYYY-MM-DD HH:MM:SS`. */
   createdAt: string;
+  /** Where the investigation stands (docs/data-model.md, `risk_finding`); OPEN until a person changes it. */
+  status: InvestigationStatus;
+  ownerAccountId: string | null;
+  /** Who saved it; null for a finding saved before Phase 5. */
+  openedBy: string | null;
+  /** Who last changed the status, and when (UTC); null while it has never changed. */
+  statusChangedBy: string | null;
+  statusChangedAt: string | null;
 }
 
 /** "Save as finding": the server runs the drill-down for these picks again and saves where it ends. */
@@ -162,6 +172,18 @@ export type FindingBookCheck =
       targetLoans: number | null;
       baselineLoans: number | null;
     };
+
+/**
+ * An investigation's Analysis: the drill-down for its own cohorts and month on book, run again on the book
+ * loaded now. The figures saved with it never change; `asSaved` says whether this run ends on the same
+ * segment with the same figures.
+ */
+export type AnalysisView =
+  | { outcome: 'NO_SETUP' }
+  | { outcome: 'NOT_FOUND' }
+  /** The finding has no month on book, so there is no drill-down to run for it. */
+  | { outcome: 'NOT_ANALYSED' }
+  | { outcome: 'READY'; request: DrillDownRequest; drill: DrillDownView; asSaved: boolean };
 
 export type FindingPage =
   | { outcome: 'NO_SETUP' }

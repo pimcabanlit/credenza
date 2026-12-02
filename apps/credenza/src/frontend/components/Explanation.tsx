@@ -10,6 +10,7 @@ import { rovo } from '@forge/bridge';
 import type { ExplanationView } from '../../shared/explanation';
 import { ASK_LABEL, checkHeadline, EMPTY, ROVO_FAILED, ROVO_OFF, explanationLines, MARK, MORE_NOTE, originRow, originsLabel, savedLine } from '../explanation-text';
 import type { Loaded } from '../useInvestigation';
+import { EXPLANATION_HINT } from '../workspace-text';
 import { Card, CardHeading } from './page';
 import { tableHead } from './table-head';
 
@@ -19,7 +20,7 @@ type Ready = Extract<ExplanationView, { outcome: 'READY' }>;
  * Opens Rovo chat with the Credenza agent, and sends nothing: the person asks in their own words. Says
  * why when Rovo is off on the site or won't open.
  */
-async function openCredenza(): Promise<string | null> {
+export async function openCredenza(): Promise<string | null> {
   try {
     if (!(await rovo.isEnabled())) return ROVO_OFF;
     await rovo.open({ type: 'forge', agentName: 'Credenza', agentKey: 'credenza-agent' });
@@ -86,7 +87,7 @@ function Saved({ view, reload }: { view: Ready; reload: () => void }) {
       </SectionMessage>
       <Card>
         <Stack space="space.150">
-          <CardHeading title="The Credenza agent's explanation" hint="Written by the Credenza agent in Rovo, from what Credenza's actions returned. Credenza checks every number in it each time this tab opens." />
+          <CardHeading title="The Credenza agent's explanation" level="DRIVER" levelHint={EXPLANATION_HINT} hint="Written by the Credenza agent in Rovo, from what Credenza's actions returned. Credenza checks every number in it each time this section opens." />
           <Inline space="space.050" alignBlock="center" shouldWrap>
             <User accountId={view.savedBy} />
             <Text color="color.text.subtle">{savedLine(view.savedAt)}</Text>

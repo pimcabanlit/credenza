@@ -46,19 +46,40 @@ Apps > Credenza > Investigate are four sections:
   table, the month on book picked in bold.
 - **What drives it**: the drill-down's answer as three figures, the path as chips, and the steps
   as a table, with "Save as finding" under it.
-- **Findings**: the saved findings, newest first (segment, cohorts, CDR before and after, change,
-  when saved), each opening its own page at `findings/<id>`: the segment as its title, the three
-  figures as saved, the path, when it was saved and the data's cut-off, and what the book loaded
-  now says about it (loaded again since, and the segment's loans in each cohort; a warning when a
-  cohort has none). Findings need no book, only setup: a finding is read back as saved. The page
-  has five tabs: Finding (all of that), Policies and Exception tickets (Explain, below), Explanation
-  (the agent's, checked; "The checked explanation", below) and Follow-ups (Act, below).
+- **Investigations** (Findings until Phase 5): the saved findings, newest first (segment, status,
+  owner, cohorts with the month on book, CDR before and after, change, when opened). Investigations
+  need no book, only setup: an investigation is read back as saved. Each opens as a workspace, below.
 
 The cohorts and the month on book are picked once, at the top of Cohort curves and What drives
 it, and carry over between the sections, as does the last drill-down. That header stays put while
 the section under it scrolls: UI Kit has no sticky position, so the section's height comes from
 the window's (`pinned-height.ts`, from Qorren). Every explanation is a tooltip on an info icon or
 on the figure, and dates are written for people, in the viewer's time zone.
+
+### The investigation workspace
+
+An investigation opens at `investigations/<id>`, and each section of its side menu at
+`investigations/<id>/<part>` (an address saved as `findings/<id>` opens the same place). The menu is
+Qorren's (`SectionNav.tsx`), in the order a risk manager works, the decision last:
+
+| Group | Section | What it shows | Evidence level |
+| --- | --- | --- | --- |
+| Investigation | Summary | The three figures as saved; where it stands (status, owner, who opened it and when); the path; what the book loaded now says about it; the next step, written by code from the status and the follow-ups | Observed for the figures; Potential driver for the segment, Confirmed finding once the status is CONFIRMED |
+| | Analysis | The two cohorts' curves, and the drill-down for the investigation's own cohorts and month run again on the book loaded now (`getAnalysis`), with a line saying whether it still ends on the segment saved | Observed for the curves; Potential driver for the steps |
+| Evidence | Policies | The loans by policy, and the policy pages (Explain, below) | Observed; Context |
+| | Exception tickets | The tickets (Explain) | Context |
+| | Related work | What Teamwork Graph links ("Related work", below) | Context |
+| Decision | Explanation | The agent's, checked ("The checked explanation", below) | Potential driver: its numbers are checked, its reasoning is not a confirmed finding |
+| | Follow-ups | Act, below | None: actions |
+| | Activity | Who opened it and every change to it and its follow-ups, newest first, from `decision_event` and, for changes from before the log, the follow-ups' own rows (`getActivity`) | None: a log |
+
+The menu, the title with its status and "Ask Rovo" stay put while the open section scrolls (the
+heights come from `pinned-height.ts`). A section is drawn when first opened and then only hidden, so
+it keeps its place. Each card carries one evidence level as a lozenge whose meaning shows on hover
+(`workspace-text.ts`, `EVIDENCE`), and links to its source: the Analysis, a Confluence page, a Jira
+ticket, a follow-up's section or its issue. "Ask Rovo" opens the chat with the Credenza agent and
+sends nothing. Menu counts show what a section holds once it has been read. Past decisions joins
+Evidence in Phase 5, task 4. The page does not change a status or an owner until task 3.
 
 ## The investigation flow
 
@@ -205,7 +226,7 @@ call, so the page and the agent can't disagree:
   run the agent repeated the ids it was shown, which the number check rightly flagged.
 - **Links.** Full addresses, because Rovo chat can open outside Jira: the site's base URL from
   Jira's server info (as the person asking; no scope needed) and the global page's documented path
-  (`/jira/apps/<app id>/<environment id>`, from the app's context), then `findings/<id>`. The page
+  (`/jira/apps/<app id>/<environment id>`, from the app's context), then `investigations/<id>`. The page
   address in an action's payload comes from the browser and isn't used. Without the base URL, the
   answer says where to find the finding instead.
 - **Logs and steps.** One line per call: the action, its outcome and its time, never the payload or

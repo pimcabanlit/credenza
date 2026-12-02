@@ -210,3 +210,56 @@ export async function ticketsLabelled(atl: Atlassian, labels: readonly string[])
     return [{ key, summary: typeof i.fields?.summary === 'string' ? i.fields.summary.slice(0, 255) : '', status: typeof status === 'string' ? status.slice(0, 64) : null }];
   });
 }
+
+/** The issue property on each follow-up issue Credenza creates, indexed by the manifest's `credenza-action-property`. */
+export const ACTION_PROPERTY = 'credenza-action';
+/** The label on each follow-up issue. */
+export const FOLLOW_UP_LABEL = 'credenza-follow-up';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export interface NewFollowUpIssue {
+  projectId: string;
+  issueTypeId: string;
+  summary: string;
+  /** Paragraphs separated by a blank line. */
+  description: string;
+  actionId: string;
+  findingId: string;
+}
+
+/**
+ * Creates one follow-up issue, with the `credenza-action` property set in the same call, so the issue
+ * can always be found again by its action. Returns its key.
+ */
+export async function createFollowUpIssue(atl: Atlassian, issue: NewFollowUpIssue): Promise<string> {
+  if (!ID.test(issue.projectId) || !ID.test(issue.issueTypeId)) throw new Error('Not a project or issue type id');
+  if (!UUID.test(issue.actionId) || !UUID.test(issue.findingId)) throw new Error('Not an action or finding id');
+  const body = (await jiraCall(atl, route`/rest/api/3/issue`, 'POST', {
+    fields: {
+      project: { id: issue.projectId },
+      issuetype: { id: issue.issueTypeId },
+      summary: issue.summary.replace(/\s+/g, ' ').trim().slice(0, 255),
+      description: adf(issue.description),
+      labels: [FOLLOW_UP_LABEL],
+    },
+    properties: [{ key: ACTION_PROPERTY, value: { actionId: issue.actionId, findingId: issue.findingId } }],
+  })) as { key?: unknown } | null;
+  const key = String(body?.key ?? '');
+  if (!ISSUE_KEY.test(key)) throw new Error('Jira did not return the new issue key');
+  return key;
+}
+
+/**
+ * The issue, in any project the user can see, that carries this action's property: the one made
+ * before, if Jira has indexed it yet. Null when there is none.
+ */
+export async function issueForAction(atl: Atlassian, actionId: string): Promise<string | null> {
+  if (!UUID.test(actionId)) throw new Error('Not an action id');
+  const body = (await jiraCall(atl, route`/rest/api/3/search/jql`, 'POST', {
+    jql: `issue.property['${ACTION_PROPERTY}'].actionId = "${actionId}" ORDER BY created ASC`,
+    fields: ['summary'],
+    maxResults: 1,
+  })) as { issues?: Array<{ key?: unknown }> } | null;
+  const key = String(body?.issues?.[0]?.key ?? '');
+  return ISSUE_KEY.test(key) ? key : null;
+}

@@ -4,7 +4,9 @@
 // is false, as Jira's index lags a write), bulk create; Confluence spaces, the CQL title searches (a
 // space's exact title, and a policy version's pages site-wide; with the same lag) and page create, which
 // refuses a second page with the same title in a space as Confluence does; and the user's Create issues
-// permission by project (`mypermissions`, refused for the projects in `cannotCreate`). Every request is recorded, so a
+// permission by project (`mypermissions`, refused for the projects in `cannotCreate`); one issue's
+// create with its properties, and the search for an issue by its `credenza-action` property (with the
+// same lag; `loseNextCreateAnswer` makes an issue and then answers 504, as a timeout would). Every request is recorded, so a
 // test can say exactly what was written. Anything else answers 404.
 
 import type { Route } from '@forge/api';
@@ -24,6 +26,8 @@ interface FakeIssue {
   labels: string[];
   description: unknown;
   issueTypeId: string;
+  /** Issue properties set when it was created, by key. */
+  properties: Record<string, unknown>;
   /** Visible to JQL: false until the index catches up. */
   indexed: boolean;
 }
@@ -65,6 +69,8 @@ export class FakeAtlassian implements Atlassian {
   pages: FakePage[] = [];
   /** Project ids the user can see but not create issues in. */
   cannotCreate = new Set<string>();
+  /** Make the next single issue, then answer 504 as if the call timed out. */
+  loseNextCreateAnswer = false;
   /** Whether new issues and pages are visible to search at once. */
   indexed = true;
   /** Refuse issues in a bulk call at these positions (0-based), with this message. */
@@ -119,6 +125,31 @@ export class FakeAtlassian implements Atlassian {
       return respond(200, { permissions: { CREATE_ISSUES: { key: 'CREATE_ISSUES', havePermission: !this.cannotCreate.has(project.id) } } });
     }
     if (method === 'POST' && p === '/rest/api/3/search/jql') return this.search(body ?? {});
+    if (method === 'POST' && p === '/rest/api/3/issue') {
+      const { fields, properties } = body as {
+        fields: { project: { id: string }; issuetype: { id: string }; summary: string; labels: string[]; description: unknown };
+        properties?: Array<{ key: string; value: unknown }>;
+      };
+      const project = this.projects.find((x) => x.id === fields.project.id);
+      if (!project) return respond(400, { errors: { project: 'valid project is required' } });
+      if (!project.issueTypes.some((t) => t.id === fields.issuetype.id)) return respond(400, { errors: { issuetype: 'The issue type selected is invalid.' } });
+      const key = `${project.key}-${this.issues.filter((i) => i.projectId === project.id).length + 1}`;
+      this.issues.push({
+        key,
+        projectId: project.id,
+        summary: fields.summary,
+        labels: fields.labels,
+        description: fields.description,
+        issueTypeId: fields.issuetype.id,
+        properties: Object.fromEntries((properties ?? []).map((x) => [x.key, x.value])),
+        indexed: this.indexed,
+      });
+      if (this.loseNextCreateAnswer) {
+        this.loseNextCreateAnswer = false;
+        return respond(504, { errorMessages: ['Gateway timeout'] });
+      }
+      return respond(201, { id: this.id(), key });
+    }
     if (method === 'POST' && p === '/rest/api/3/issue/bulk') {
       const updates = (body?.issueUpdates ?? []) as Array<{ fields: { project: { id: string }; issuetype: { id: string }; summary: string; labels: string[]; description: unknown } }>;
       const issues: Array<{ id: string; key: string }> = [];
@@ -130,7 +161,7 @@ export class FakeAtlassian implements Atlassian {
         }
         const project = this.projects.find((x) => x.id === u.fields.project.id)!;
         const key = `${project.key}-${this.issues.filter((i) => i.projectId === project.id).length + 1}`;
-        this.issues.push({ key, projectId: project.id, summary: u.fields.summary, labels: u.fields.labels, description: u.fields.description, issueTypeId: u.fields.issuetype.id, indexed: this.indexed });
+        this.issues.push({ key, projectId: project.id, summary: u.fields.summary, labels: u.fields.labels, description: u.fields.description, issueTypeId: u.fields.issuetype.id, properties: {}, indexed: this.indexed });
         issues.push({ id: this.id(), key });
       });
       return respond(201, { issues, errors });
@@ -138,8 +169,13 @@ export class FakeAtlassian implements Atlassian {
     return respond(404, { errorMessages: [`No fake for ${method} ${p}`] });
   }
 
-  /** `labels in ("A", "B") ORDER BY key ASC` across projects, or a project's label search below. */
+  /** `labels in ("A", "B") ORDER BY key ASC` across projects, an issue by its action property, or a project's label search below. */
   private search(body: Record<string, unknown>): ProductResponse {
+    const byAction = /^issue\.property\['credenza-action'\]\.actionId = "([0-9a-f-]{36})" ORDER BY created ASC$/.exec(String(body.jql));
+    if (byAction) {
+      const found = this.issues.filter((i) => i.indexed && (i.properties['credenza-action'] as { actionId?: string } | undefined)?.actionId === byAction[1]);
+      return respond(200, { issues: found.slice(0, Number(body.maxResults ?? 50)).map((i) => ({ key: i.key, fields: { summary: i.summary } })), isLast: true });
+    }
     const anyOf = /^labels in \(((?:"[A-Za-z0-9-]+"(?:, )?)+)\) ORDER BY key ASC$/.exec(String(body.jql));
     if (anyOf) {
       const wanted = new Set([...anyOf[1]!.matchAll(/"([^"]+)"/g)].map((x) => x[1]!));

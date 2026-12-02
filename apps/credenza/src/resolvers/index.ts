@@ -1,15 +1,20 @@
-// The global page's resolver (Apps > Credenza). Its writes are to Credenza's own risk_finding table: saving
-// a finding, with figures the server computes, and the links its Explain step found. Jira and Confluence
-// are only searched, as the viewer; nothing outside the app is changed.
+// The global page's resolver (Apps > Credenza). Its writes to Credenza's own tables: saving a finding,
+// with figures the server computes, the links its Explain step found, and a finding's follow-ups as
+// proposed, approved or rejected. Its one write outside the app: an approved follow-up's Jira issue,
+// created as the person who approved it, after Jira says they may create issues in the follow-up
+// project (src/investigation/follow-ups.ts). Otherwise Jira and Confluence are only searched, as the viewer.
 
 import { makeResolver } from '@forge/resolver';
 import { getCurves, getViewer } from '../investigation/curves';
 import { drillDown } from '../investigation/drilldown';
 import { explainFinding } from '../investigation/explain';
+import { approveFollowUp, createFollowUpIssue, getFollowUps, proposeFollowUps, rejectFollowUp } from '../investigation/follow-ups';
 import { getFinding, listFindings, saveFinding } from '../investigation/findings';
 import { getBook } from '../seed/service';
 import { getSetupStatus } from '../setup/service';
 import type { GlobalPageResolvers } from '../shared/resolvers';
+
+const accountOf = (context: { accountId?: unknown }) => (typeof context.accountId === 'string' ? context.accountId : null);
 
 export const handler = makeResolver<GlobalPageResolvers>({
   // Anyone who can open the page sees where setup stands, but not the error text: that is for the
@@ -29,4 +34,10 @@ export const handler = makeResolver<GlobalPageResolvers>({
   getFinding: ({ payload }) => getFinding(payload),
   // Searches as the viewer; only the page ids and issue keys found are stored on the finding.
   explainFinding: ({ payload }) => explainFinding(payload),
+  // The account is the platform's (the caller's principal), never the page's.
+  getFollowUps: ({ payload }) => getFollowUps(payload),
+  proposeFollowUps: ({ payload, context }) => proposeFollowUps(payload, accountOf(context)),
+  approveFollowUp: ({ payload, context }) => approveFollowUp(payload, accountOf(context)),
+  rejectFollowUp: ({ payload, context }) => rejectFollowUp(payload, accountOf(context)),
+  createFollowUpIssue: ({ payload, context }) => createFollowUpIssue(payload, accountOf(context)),
 });

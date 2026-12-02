@@ -198,10 +198,15 @@ as the viewer. It needs no new scope, and waits for PR #24 to merge.
 
 **Status (Dec 2):** tasks 1 to 5 are merged and checked on the dev site (Explain in PRs #25 and #26,
 version 4.4.0). Task 5's site without Confluence is covered by the tests and gets a real check in
-Phase 5's fresh-install test. Task 6 is in review: Credenza admin's "Follow-up project" step (pick a
-project and issue type, checked with Jira as the admin, kept in Forge KVS). Its "approve button says
-what is missing" part comes with task 7's Follow-ups tab. Who may approve or reject (Pim, Dec 2):
-anyone with Create issues permission in the follow-up project, checked with Jira as that person.
+Phase 5's fresh-install test. Task 6 is in review (PR #29, deployed as 4.5.0 and checked on the dev
+site): Credenza admin's "Follow-up project" step (pick a project and issue type, checked with Jira as
+the admin, kept in Forge KVS). Who may approve or reject (Pim, Dec 2): anyone with Create issues
+permission in the follow-up project, checked with Jira as that person. Task 7 is built after it: a
+finding's fourth tab, Follow-ups, with the drafts written in code, each edited or left out, then
+proposed; Approve (in a dialog with the text as it will be created) and Reject for whoever may; the
+issue created as the approver with the `credenza-action` property, found again on a retry. Until a
+project is saved, the tab and the server both say what is missing (task 6's last part). Migration
+v010 adds the draft's title, kind and who proposed it when to `finding_action`.
 
 1. **Reads.** The queries behind the page and the actions: curves from `cohort_default_agg`, the
    drill-down's inputs, and the policy versions and exception references of a segment's loans. Bound

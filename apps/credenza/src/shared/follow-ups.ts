@@ -47,3 +47,83 @@ export interface SaveFollowUpProjectResult {
   message: string | null;
   saved: FollowUpProject | null;
 }
+
+// A finding's follow-ups (docs/build-plan.md, Phase 3 task 7): drafts written in code, proposed by
+// anyone who can open Credenza, then approved or rejected by someone who can create issues in the
+// follow-up project. Only an approved one becomes a Jira issue, created as that person.
+
+export type FollowUpStatus = 'PROPOSED' | 'APPROVED' | 'REJECTED' | 'CREATED';
+
+/** A follow-up drafted in code, not yet proposed. */
+export interface FollowUpDraftView {
+  /** POLICY_LIMIT, INCOME_CHECKS, EXCEPTIONS or POLICY_REVIEW. */
+  draft: string;
+  title: string;
+  description: string;
+}
+
+/** A proposed follow-up as stored. Its title and description are a person's text: shown as text only. */
+export interface FollowUpView {
+  actionId: string;
+  title: string;
+  description: string;
+  draft: string | null;
+  status: FollowUpStatus;
+  jiraKey: string | null;
+  /** The issue's address on this site, once created. */
+  href: string | null;
+  proposedBy: string | null;
+  /** UTC, `YYYY-MM-DD HH:MM:SS`. */
+  proposedAt: string | null;
+  /** Who approved or rejected it, and when. */
+  decidedBy: string | null;
+  decidedAt: string | null;
+}
+
+/** Whether the viewer can approve and reject here, and if not, why. */
+export type ApproveState =
+  | { state: 'READY' }
+  /** No follow-up project is saved; a Jira admin picks it in Credenza admin. */
+  | { state: 'NO_PROJECT'; isAdmin: boolean }
+  /** The viewer can't create issues in the follow-up project. */
+  | { state: 'NO_PERMISSION' }
+  /** The installed version hasn't been granted write:jira-work yet. */
+  | { state: 'SCOPES_PENDING' }
+  | { state: 'FAILED'; message: string };
+
+export type FollowUpsView =
+  | { outcome: 'NO_SETUP' }
+  | { outcome: 'NOT_FOUND' }
+  | {
+      outcome: 'READY';
+      /** Where approved follow-ups go, or null until a Jira admin picks it. */
+      project: { projectKey: string; projectName: string; issueTypeName: string } | null;
+      approve: ApproveState;
+      /** The drafts not yet proposed. */
+      drafts: FollowUpDraftView[];
+      /** Why no drafts can be written now (no book loaded, say), in plain words; null when they can. */
+      draftsBlocked: string | null;
+      /** The proposed follow-ups, in the order proposed. */
+      actions: FollowUpView[];
+      more: boolean;
+    };
+
+export interface ProposeFollowUpsRequest {
+  findingId: string;
+  /** The drafts kept, as edited. */
+  drafts: Array<{ draft: string; title: string; description: string }>;
+}
+
+export interface ApproveFollowUpRequest {
+  actionId: string;
+  /** The text as approved, which may have been edited in the dialog. */
+  title: string;
+  description: string;
+}
+
+/** What each write answers: whether it did what was asked, why not in plain words, and the tab as it is now. */
+export interface FollowUpsResult {
+  ok: boolean;
+  message: string | null;
+  view: FollowUpsView;
+}

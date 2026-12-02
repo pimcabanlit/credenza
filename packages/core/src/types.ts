@@ -180,10 +180,18 @@ export type FindingActionStatus = 'PROPOSED' | 'APPROVED' | 'REJECTED' | 'CREATE
 export interface FindingAction {
   actionId: string;
   findingId: string;
+  /** The issue's summary and description, as drafted, then as approved. */
+  title: string;
   description: string;
+  /** The code draft it came from (`DRAFT_KINDS`), or null. */
+  draft: string | null;
   ownerAccountId: string | null;
   status: FindingActionStatus;
   jiraKey: string | null;
+  proposedBy: string | null;
+  /** UTC, `YYYY-MM-DD HH:MM:SS`. */
+  proposedAt: string | null;
+  /** Who approved or rejected it, and when (UTC). */
   approvedBy: string | null;
   approvedAt: string | null;
 }

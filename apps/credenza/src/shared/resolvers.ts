@@ -2,12 +2,23 @@
 // mismatch between what a page sends and what its resolver returns fails the type check.
 
 import type { BookStatus, LoadBookResult } from './book';
-import type { FollowUpProjectView, SaveFollowUpProjectRequest, SaveFollowUpProjectResult } from './follow-ups';
+import type {
+  ApproveFollowUpRequest,
+  FollowUpProjectView,
+  FollowUpsResult,
+  FollowUpsView,
+  ProposeFollowUpsRequest,
+  SaveFollowUpProjectRequest,
+  SaveFollowUpProjectResult,
+} from './follow-ups';
 import type { CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, SaveFindingResult, Viewer } from './investigation';
 import type { AddSampleRequest, AddSampleResult, SampleView } from './sample';
 import type { RunSetupAgainResult, SetupStatus } from './setup';
 
-/** The Jira global page (Apps > Credenza). Its one write is saving a finding, to Credenza's own table. */
+/**
+ * The Jira global page (Apps > Credenza). Its writes: saving a finding and its follow-ups, to
+ * Credenza's own tables, and an approved follow-up's Jira issue, created as the person who approved it.
+ */
 export type GlobalPageResolvers = {
   getStatus: () => SetupStatus;
   getBook: () => BookStatus;
@@ -23,6 +34,16 @@ export type GlobalPageResolvers = {
   getFinding: (request: { findingId: string }) => FindingPage;
   /** The policies and exceptions behind a finding: SQL, then Confluence and Jira searched as the viewer. Stores the links found. */
   explainFinding: (request: { findingId: string }) => ExplainView;
+  /** A finding's follow-ups: the drafts not yet proposed, the proposals, and whether the viewer can approve. */
+  getFollowUps: (request: { findingId: string }) => FollowUpsView;
+  /** Saves the drafts kept, as edited, as PROPOSED. A draft proposed before keeps its first row. */
+  proposeFollowUps: (request: ProposeFollowUpsRequest) => FollowUpsResult;
+  /** PROPOSED to APPROVED with the text as approved, then the Jira issue, as the viewer. */
+  approveFollowUp: (request: ApproveFollowUpRequest) => FollowUpsResult;
+  /** PROPOSED to REJECTED. Nothing is created. */
+  rejectFollowUp: (request: { actionId: string }) => FollowUpsResult;
+  /** An approved follow-up whose issue wasn't created: finds the one made before, or creates it. */
+  createFollowUpIssue: (request: { actionId: string }) => FollowUpsResult;
 };
 
 /** The admin page (Jira settings > Apps > Credenza admin). Every write checks Administer Jira. */

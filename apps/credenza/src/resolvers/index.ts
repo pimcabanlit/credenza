@@ -3,8 +3,11 @@
 // proposed, approved or rejected, and an investigation's status and owner with the decision log's event. Its one write outside the app: an approved follow-up's Jira issue,
 // created as the person who approved it, after Jira says they may create issues in the follow-up
 // project (src/investigation/follow-ups.ts). Otherwise Jira and Confluence are only searched, as the viewer.
+// Every resolver but `getAccess` first checks that the viewer may open Credenza (D4, src/access/access.ts).
 
-import { makeResolver } from '@forge/resolver';
+import { makeResolver, type Handlers } from '@forge/resolver';
+import { requireAccess } from '../access/access';
+import { forgeAccess, getAccess } from '../access/service';
 import { getAnalysis } from '../investigation/analysis';
 import { getCurves, getViewer } from '../investigation/curves';
 import { changeInvestigationOwner, changeInvestigationStatus, getActivity } from '../investigation/decisions';
@@ -22,8 +25,28 @@ import type { GlobalPageResolvers } from '../shared/resolvers';
 
 const accountOf = (context: { accountId?: unknown }) => (typeof context.accountId === 'string' ? context.accountId : null);
 
-export const handler = makeResolver<GlobalPageResolvers>({
-  // Anyone who can open the page sees where setup stands, but not the error text: that is for the
+type Handler = (request: never) => unknown;
+
+/**
+ * Every handler but those named in `open`, behind the access check: it runs only when Jira says the viewer
+ * may open Credenza, and otherwise the call fails with the one sentence. Wrapping the whole set here means a
+ * resolver added later is guarded without anyone remembering to.
+ */
+export function guardAll<T extends Record<string, Handler>>(handlers: T, open: readonly (keyof T)[], check = forgeAccess): T {
+  const guard =
+    (h: Handler) =>
+    async (request: never): Promise<unknown> => {
+      await requireAccess(check);
+      return h(request);
+    };
+  return Object.fromEntries(Object.entries(handlers).map(([key, h]) => [key, open.includes(key) ? h : guard(h)])) as T;
+}
+
+/** The global page's resolvers, each behind the access check but `getAccess`. Exported for the test that tries every one. */
+export const globalPageHandlers: Handlers<GlobalPageResolvers> = guardAll<Handlers<GlobalPageResolvers>>({
+  // The one resolver open to everyone: whether they may open Credenza, and if not, why.
+  getAccess,
+  // Anyone who may open the page sees where setup stands, but not the error text: that is for the
   // admin page, whose viewers can act on it.
   getStatus: async () => {
     const { state, tablesReady, tablesTotal } = await getSetupStatus();
@@ -63,4 +86,6 @@ export const handler = makeResolver<GlobalPageResolvers>({
   approveFollowUp: ({ payload, context }) => approveFollowUp(payload, accountOf(context)),
   rejectFollowUp: ({ payload, context }) => rejectFollowUp(payload, accountOf(context)),
   createFollowUpIssue: ({ payload, context }) => createFollowUpIssue(payload, accountOf(context)),
-});
+}, ['getAccess']);
+
+export const handler = makeResolver<GlobalPageResolvers>(globalPageHandlers);

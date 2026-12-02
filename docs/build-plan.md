@@ -55,6 +55,7 @@ its lessons, are in [forge-setup.md](forge-setup.md).
 | Six principles (Pim, Dec 2) | (1) **Evidence-backed AI**: every finding the agent writes links to its analytics, Jira issues, Confluence pages or decisions. (2) **No invented causality**: the app keeps four levels apart (below). (3) **Human approval**: Rovo recommends and prepares; a risk manager approves anything consequential. (4) **Auditability**: who approved what, when, on what evidence, and the resulting status. (5) **Access controls**: the permissions of the underlying data are respected (D4). (6) **Metric consistency**: one synthetic book behind every screen |
 | Evidence levels (principle 2) | **Observed**: a figure the engine or SQL computed (a CDR, a change, a count). **Potential driver**: a segment the drill-down found that passes its share, lift and z-score thresholds: an association, not a cause. **Context**: what Confluence and Jira record (a policy's change, the exception tickets, a past committee decision): linked evidence, not proof. **Confirmed finding**: only once a risk manager confirms it, with a written reason and the evidence they reviewed, recorded with who and when. Neither the page nor the agent says "caused" or "because of" about anything not confirmed |
 | The mockups (Pim, Dec 2) | Inspiration for layout, not a spec. Their figures are illustrative and never used: every number comes from the one synthetic book (2024's CDR at 12 months is 7.88% against 6.21%). Three of their examples can't be built as drawn: "borrowers aged 25–34" is a protected attribute, which never becomes a dimension; "thin-file borrowers" and "single-industry concentration" are not in the data model. The overview's "Rovo context brief" is written by code from the signals, with its sources linked; "Ask Rovo" opens the chat with a question ready to send, never sends it |
+| Who may open Credenza (D4, decided Dec 2; Pim left it to Claude's judgment) | **(b), and Jira admins.** Anyone Jira says has Browse projects in the follow-up project, asked as them, or Administer Jira. Before a follow-up project is picked, only Jira admins. Checked on the server in every global-page resolver but `getAccess` and in every agent action; anyone else gets one sentence, and a failed check refuses. Approving still needs Create issues in that project |
 | Working with Pim | Plan first, then show the exact files or diff. Pushing, opening or merging a pull request, deploying, installing and accepting Forge terms each need Pim's go-ahead. One step at a time when Pim has to do something |
 
 ## Decisions to make
@@ -64,7 +65,6 @@ Each one is Pim's call. The tasks that depend on it say so.
 | # | Question | Options | Recommendation | Blocks |
 | --- | --- | --- | --- | --- |
 | D3 | Which category? Qorren is already in Apps for Specialized Industries | (a) Apps for Specialized Industries ("healthcare, finance, manufacturing ..."), next to Qorren. (b) Apps for Business Teams ("marketing, sales, HR, finance ..."), away from Qorren | (a): credit risk at a lender is the insider knowledge that category asks for. The Sponsor may move either app anyway | Submission |
-| D4 | Who may open the portfolio, investigations, remediation and decision history? Today anyone who can open Credenza in Jira sees the whole book | (a) As today. (b) People who can browse the follow-up project (Jira's Browse projects permission, asked as them), checked on the server in every resolver and action. (c) A Jira group the admin picks | (b): Jira's own project permissions decide, no new scope, and it reuses the follow-up project the admin already picks. Approving stays as it is (Create issues in that project) | Phase 6, task 7 |
 
 ## Phases
 
@@ -413,6 +413,11 @@ investigation's own status and owner, and keeps the four evidence levels apart.
    viewer, and approving still needs Create issues in the follow-up project.
    Done when: a test refuses each resolver and action for someone without access, and the fresh-install
    test (Phase 8) tries it with a second account.
+   **Built (Dec 2, plan in the project's `credenza/plans/phase-6-task-7-plan.md`):** no migration, no new
+   scope and no manifest change. One `mypermissions` call as the viewer (`BROWSE_PROJECTS,ADMINISTER` in the
+   follow-up project). The global page's resolvers are wrapped in one place, so one added later is guarded
+   too; the page asks `getAccess` first and shows its sections only when open. The second account waits for
+   Phase 8.
 
 ### Phase 7: Monitor, the portfolio overview (Thu Dec 10 to Mon Dec 14)
 

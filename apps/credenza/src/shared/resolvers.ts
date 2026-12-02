@@ -1,6 +1,7 @@
 // The resolver functions behind each page, shared by the resolvers and the UI Kit frontend, so a
 // mismatch between what a page sends and what its resolver returns fails the type check.
 
+import type { AccessView } from './access';
 import type { BookStatus, LoadBookResult } from './book';
 import type { ExplanationView } from './explanation';
 import type {
@@ -24,6 +25,8 @@ import type { TestSetResult, TestSetView } from './test-set';
  * Credenza's own tables, and an approved follow-up's Jira issue, created as the person who approved it.
  */
 export type GlobalPageResolvers = {
+  /** Whether the viewer may open Credenza (D4). The only resolver that doesn't need that first. */
+  getAccess: () => AccessView;
   getStatus: () => SetupStatus;
   getBook: () => BookStatus;
   /** The cohort curves, once the latest load is DONE. */

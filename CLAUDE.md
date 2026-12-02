@@ -125,7 +125,7 @@ npm test            # Vitest for every workspace: core's schema (held to data-mo
                     #   saving and reading a finding (an investigation: its status and owner, its analysis run again on the book loaded now, the
                     #   workspace's words and evidence levels), explaining it (the loans by policy, its pages and tickets), the sample content
                     #   on a fake Jira and Confluence, the follow-up project, a finding's follow-ups proposed, approved (with an assignee
-                    #   and a due date) and created, Remediation (Jira's status read as the viewer, Done and Overdue), Decision history (the 2024 story read back as its
+                    #   and a due date) and created, Remediation (Jira's status read as the viewer, Done and Overdue), access (D4: every global-page resolver and agent action refused without it), Decision history (the 2024 story read back as its
                     #   Activity, for it and across investigations, and the agent's get-decision-history), the investigation's status, owner, decision log and activity, the agent's actions (inputs, figures, the finding saved once, its policies and tickets, links,
                     #   the account from the context, its follow-ups read and proposed with nothing created in Jira, each call recorded
                     #   as a step, its explanation saved and checked on the finding's Explanation tab), a finding's related
@@ -207,8 +207,12 @@ container. It uses no secrets and never deploys.
   `nodejs24.x` runtime; Forge compiles the TypeScript when it deploys (default packaging), and
   `@credenza/core` from `packages/core/src` through the workspace link. `src/index.ts` exports the
   four handlers the manifest names (`handler`, `adminHandler`, `lifecycleHandler`, `jobsHandler`).
-  `src/resolvers/index.ts` (the global page) and `src/resolvers/admin.ts` (the admin page) define
-  the resolver functions with `makeResolver`; `src/shared/resolvers.ts`, `src/shared/setup.ts`,
+  `src/resolvers/index.ts` (the global page, every resolver but `getAccess` behind the access check, `guardAll`)
+  and `src/resolvers/admin.ts` (the admin page) define the resolver functions with `makeResolver`; who may open
+  Credenza (D4, Phase 6, task 7): `src/access/access.ts` (`checkAccess`: Browse projects in the follow-up project or
+  Administer Jira, one `mypermissions` call as the viewer; `requireAccess`, `NoAccessError` and the sentences) and
+  `src/access/service.ts` (on Forge, and `getAccess`), shown first by `components/AccessGate.tsx`, and checked before
+  every agent action in `runAction`; `src/shared/resolvers.ts`, `src/shared/setup.ts`,
   `src/shared/book.ts` and `src/shared/investigation.ts` are their contract with the pages (the pages call them through `makeInvoke`, so a mismatch fails
   the type check). Setup: `src/lifecycle.ts` (the install and upgrade trigger queues the migration),
   `src/jobs/queue.ts` and `src/jobs/consumer.ts` (the `credenza-jobs` queue and its consumer, one
@@ -316,9 +320,10 @@ container. It uses no secrets and never deploys.
   next), `standing.ts` (where an investigation stands, as three actions tell the agent: its status and the segment's evidence level, in words and no numbers) and `prompt/credenza-analyst.txt` (the agent's prompt, the manifest's `agent-prompt` resource).
   `test/` holds its tests, `test/manifest.test.ts` among them (every handler exported, every resource
   there, the admin page's key, the consumer's queue, the scopes, and the agent: its actions, forge lint's limits, all
-  `GET` but `propose-follow-ups` and `save-explanation`, and a prompt that names exactly its actions), `test/rovo.test.ts` (the agent's actions on the fake book
+  `GET` but `propose-follow-ups` and `save-explanation`, and a prompt that names exactly its actions), `test/access.test.ts` (who may open Credenza, from Jira's answer, failing closed, and every global-page resolver but
+  `getAccess` refused without it), `test/rovo.test.ts` (the agent's actions on the fake book
   and site: 2024 against 2023 with the page's figures, the finding saved once and linked, its policies, pages and tickets,
-  every decimal in a summary among the figures, each refusal, the account from the context only, the links, and task 2's
+  every decimal in a summary among the figures, each refusal, every action refused without access (D4), the account from the context only, the links, and task 2's
   done-when: the drafts proposed from the agent, word for word, shown PROPOSED on the finding's Follow-ups tab, nothing
   created in Jira until a person approves there; and task 3's: an explanation with only returned numbers shows "Every number
   checked", one with a planted number has it marked, checked against the finding's steps and the saver's own curves only,

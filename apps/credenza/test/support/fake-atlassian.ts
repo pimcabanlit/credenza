@@ -32,6 +32,10 @@ interface FakeIssue {
   properties: Record<string, unknown>;
   /** Visible to JQL: false until the index catches up. */
   indexed: boolean;
+  assignee?: string | null;
+  dueDate?: string | null;
+  /** The status's name and Jira's category for it; To Do (new) when made. */
+  status?: { name: string; category: 'new' | 'indeterminate' | 'done' };
 }
 
 interface FakePage {
@@ -77,6 +81,10 @@ export class FakeAtlassian implements Atlassian {
   loseNextCreateAnswer = false;
   /** Whether new issues and pages are visible to search at once. */
   indexed = true;
+  /** The fields on the create screen, for every project and issue type. */
+  createScreen = new Set(['project', 'issuetype', 'summary', 'description', 'labels', 'assignee', 'duedate']);
+  /** Accounts Jira refuses as an assignee. */
+  unassignable = new Set<string>();
   /** Refuse issues in a bulk call at these positions (0-based), with this message. */
   refuse: { at: number[]; message: string } | null = null;
   /** Answer the next call to a path containing this with an error status. */
@@ -129,14 +137,24 @@ export class FakeAtlassian implements Atlassian {
       return respond(200, { permissions: { CREATE_ISSUES: { key: 'CREATE_ISSUES', havePermission: !this.cannotCreate.has(project.id) } } });
     }
     if (method === 'POST' && p === '/rest/api/3/search/jql') return this.search(body ?? {});
+    const meta = /^\/rest\/api\/3\/issue\/createmeta\/(\d+)\/issuetypes\/(\d+)$/.exec(p);
+    if (method === 'GET' && meta) {
+      const project = this.projects.find((x) => x.id === meta[1]);
+      if (!project || !project.issueTypes.some((t) => t.id === meta[2])) return respond(404, { errorMessages: ['Issue type not found'] });
+      if (this.cannotCreate.has(project.id)) return respond(403, { errorMessages: ['You do not have permission to create issues in this project.'] });
+      const fields = [...this.createScreen].map((fieldId) => ({ fieldId, key: fieldId, name: fieldId, operations: ['set'], required: fieldId === 'summary', schema: {} }));
+      return respond(200, { fields, maxResults: 200, startAt: 0, total: fields.length });
+    }
     if (method === 'POST' && p === '/rest/api/3/issue') {
       const { fields, properties } = body as {
-        fields: { project: { id: string }; issuetype: { id: string }; summary: string; labels: string[]; description: unknown };
+        fields: { project: { id: string }; issuetype: { id: string }; summary: string; labels: string[]; description: unknown; assignee?: { accountId: string }; duedate?: string };
         properties?: Array<{ key: string; value: unknown }>;
       };
       const project = this.projects.find((x) => x.id === fields.project.id);
       if (!project) return respond(400, { errors: { project: 'valid project is required' } });
       if (!project.issueTypes.some((t) => t.id === fields.issuetype.id)) return respond(400, { errors: { issuetype: 'The issue type selected is invalid.' } });
+      for (const f of Object.keys(fields)) if (!this.createScreen.has(f)) return respond(400, { errors: { [f]: `Field '${f}' cannot be set. It is not on the appropriate screen, or unknown.` } });
+      if (fields.assignee && this.unassignable.has(fields.assignee.accountId)) return respond(400, { errors: { assignee: `User '${fields.assignee.accountId}' cannot be assigned issues.` } });
       const key = `${project.key}-${this.issues.filter((i) => i.projectId === project.id).length + 1}`;
       const id = this.id();
       this.issues.push({
@@ -149,6 +167,9 @@ export class FakeAtlassian implements Atlassian {
         issueTypeId: fields.issuetype.id,
         properties: Object.fromEntries((properties ?? []).map((x) => [x.key, x.value])),
         indexed: this.indexed,
+        assignee: fields.assignee?.accountId ?? null,
+        dueDate: fields.duedate ?? null,
+        status: { name: 'To Do', category: 'new' },
       });
       if (this.loseNextCreateAnswer) {
         this.loseNextCreateAnswer = false;
@@ -160,7 +181,14 @@ export class FakeAtlassian implements Atlassian {
       const keys = (body?.issueIdsOrKeys ?? []) as string[];
       const found = this.issues.filter((i) => keys.includes(i.key) && !this.hidden.has(i.key));
       const missing = keys.filter((k) => !found.some((i) => i.key === k));
-      return respond(200, { issues: found.map((i) => ({ id: i.id, key: i.key, fields: { summary: i.summary } })), issueErrors: missing.length ? [{ errorMessages: ['Issue does not exist or you do not have permission to see it.'] }] : [] });
+      const wanted = new Set((body?.fields ?? []) as string[]);
+      const fieldsOf = (i: FakeIssue) => ({
+        ...(wanted.has('summary') ? { summary: i.summary } : {}),
+        ...(wanted.has('status') ? { status: { name: i.status?.name ?? 'To Do', statusCategory: { key: i.status?.category ?? 'new' } } } : {}),
+        ...(wanted.has('assignee') ? { assignee: i.assignee ? { accountId: i.assignee, displayName: 'Someone' } : null } : {}),
+        ...(wanted.has('duedate') ? { duedate: i.dueDate ?? null } : {}),
+      });
+      return respond(200, { issues: found.map((i) => ({ id: i.id, key: i.key, fields: fieldsOf(i) })), issueErrors: missing.length ? [{ errorMessages: ['Issue does not exist or you do not have permission to see it.'] }] : [] });
     }
     if (method === 'POST' && p === '/rest/api/3/issue/bulk') {
       const updates = (body?.issueUpdates ?? []) as Array<{ fields: { project: { id: string }; issuetype: { id: string }; summary: string; labels: string[]; description: unknown } }>;

@@ -391,6 +391,11 @@ investigation's own status and owner, and keeps the four evidence levels apart.
    Done when: approving with an assignee and a due date creates the issue with both; the Remediation
    section shows Jira's live status, Done once the issue is moved to Done in Jira, and Overdue for one
    past its date.
+   **Built (Dec 2, plan in the project's `credenza/plans/phase-6-tasks-5-6-plan.md`):** no migration
+   (`finding_action` already had `owner_account_id` and `due_date`) and no new scope (the create screen
+   and the bulk fetch are `read:jira-work`). A due date may be in the past, so Overdue can be shown at
+   once; if Jira refuses the assignee the issue is made unassigned and the section says why (Pim, Dec 2).
+   The sidebar gains an Act header for Remediation.
 6. **Decision history.** A **Decision history** section reads every decision, newest first: what (an
    investigation confirmed, dismissed or closed; a follow-up proposed, approved, rejected or created),
    who, when, the reason, the evidence it rested on (linked) and the resulting status, filtered by

@@ -8,6 +8,8 @@ import {
   actionQuery,
   actionsForFindingQuery,
   approveActionStatement,
+  checkAssignee,
+  checkDueDate,
   checkFollowUpText,
   claimCreateStatement,
   createdActionStatement,
@@ -17,7 +19,9 @@ import {
   MAX_DESCRIPTION,
   parseAction,
   parseActionList,
+  parseRemediationList,
   POLICIES,
+  remediationQuery,
   rejectActionStatement,
   type ActionRow,
   type DraftInput,
@@ -175,8 +179,14 @@ describe('finding_action statements', () => {
 
   it('changes each status only from the one before it', () => {
     const approve = approveActionStatement(ACTION_ID, 'Title', 'Text', 'acc-1', '2026-12-02 01:20:00');
-    expect(approve.query).toBe("UPDATE finding_action SET status = 'APPROVED', title = ?, description = ?, approved_by = ?, approved_at = ? WHERE action_id = ? AND status = 'PROPOSED'");
-    expect(approve.params).toEqual(['Title', 'Text', 'acc-1', '2026-12-02 01:20:00', ACTION_ID]);
+    expect(approve.query).toBe(
+      "UPDATE finding_action SET status = 'APPROVED', title = ?, description = ?, approved_by = ?, approved_at = ?, owner_account_id = ?, due_date = ? WHERE action_id = ? AND status = 'PROPOSED'",
+    );
+    expect(approve.params).toEqual(['Title', 'Text', 'acc-1', '2026-12-02 01:20:00', null, null, ACTION_ID]);
+    const assigned = approveActionStatement(ACTION_ID, 'Title', 'Text', 'acc-1', '2026-12-02 01:20:00', { ownerAccountId: 'acc-9', dueDate: '2026-12-09' });
+    expect(assigned.params).toEqual(['Title', 'Text', 'acc-1', '2026-12-02 01:20:00', 'acc-9', '2026-12-09', ACTION_ID]);
+    expect(() => approveActionStatement(ACTION_ID, 'T', 'D', 'a', '2026-12-02 01:20:00', { ownerAccountId: 'x y', dueDate: null })).toThrow('Invalid assignee');
+    expect(() => approveActionStatement(ACTION_ID, 'T', 'D', 'a', '2026-12-02 01:20:00', { ownerAccountId: null, dueDate: '2026-02-30' })).toThrow('Invalid due date');
     expect(rejectActionStatement(ACTION_ID, 'acc-1', '2026-12-02 01:21:00').query).toMatch(/SET status = 'REJECTED'.* WHERE action_id = \? AND status = 'PROPOSED'$/);
     const created = createdActionStatement(ACTION_ID, 'LEO-341');
     expect(created.query).toMatch(/SET status = 'CREATED', jira_key = \? WHERE action_id = \? AND status = 'APPROVED'$/);
@@ -236,5 +246,44 @@ describe('finding_action statements', () => {
       at('POLICY_REVIEW', '2026-12-02 01:19:00', '00000000-0000-8000-8000-000000000004'),
     ];
     expect(parseActionList(mixed).actions.map((a) => a.draft)).toEqual(['POLICY_LIMIT', 'INCOME_CHECKS', 'EXCEPTIONS', 'POLICY_REVIEW']);
+  });
+
+  it('takes a due date that is a real day in range, past ones included, and an account id as assignee', () => {
+    for (const none of [undefined, null, '']) {
+      expect(checkDueDate(none)).toEqual({ dueDate: null });
+      expect(checkAssignee(none)).toEqual({ assignee: null });
+    }
+    expect(checkDueDate('2026-12-09')).toEqual({ dueDate: '2026-12-09' });
+    expect(checkDueDate('2026-12-01')).toEqual({ dueDate: '2026-12-01' });
+    expect(checkDueDate('2028-02-29')).toEqual({ dueDate: '2028-02-29' });
+    for (const bad of ['2026-02-29', '2026-13-01', '2026-12-9', '09/12/2026', 20261209, '2026-12-09T00:00:00Z']) expect(checkDueDate(bad)).toHaveProperty('error');
+    expect(checkDueDate('2019-12-31')).toEqual({ error: 'Pick a due date between 2020 and 2100.' });
+    expect(checkDueDate('2101-01-01')).toHaveProperty('error');
+    expect(checkAssignee('557058:0a1b2c3d-4e5f')).toEqual({ assignee: '557058:0a1b2c3d-4e5f' });
+    for (const bad of ['a b', 'x'.repeat(129), 42, '<script>']) expect(checkAssignee(bad)).toHaveProperty('error');
+  });
+
+  it("reads every investigation's follow-ups for Remediation, newest first, capped", () => {
+    expect(remediationQuery()).toEqual({ query: expect.stringMatching(/FROM finding_action ORDER BY proposed_at DESC, action_id LIMIT 101$/), params: [] });
+    const row = (i: number): ActionRow => ({
+      action_id: `00000000-0000-8000-8000-${String(i).padStart(12, '0')}`,
+      finding_id: FINDING_ID,
+      title: 'T',
+      description: 'D',
+      draft: 'POLICY_LIMIT',
+      owner_account_id: i === 0 ? 'acc-9' : null,
+      status: 'APPROVED',
+      jira_key: null,
+      proposed_by: 'acc-1',
+      proposed_at: '2026-12-02 01:00:00',
+      approved_by: 'acc-2',
+      approved_at: '2026-12-02 01:10:00',
+      due_date: i === 0 ? '2026-12-09' : null,
+    });
+    const list = parseRemediationList(Array.from({ length: 101 }, (_, i) => row(i)));
+    expect(list.more).toBe(true);
+    expect(list.actions).toHaveLength(100);
+    expect(list.actions[0]).toMatchObject({ ownerAccountId: 'acc-9', dueDate: '2026-12-09' });
+    expect(parseRemediationList([row(1)]).more).toBe(false);
   });
 });

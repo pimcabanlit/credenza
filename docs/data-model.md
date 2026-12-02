@@ -253,7 +253,7 @@ Primary key `action_id`; index on `finding_id`.
 
 Each status changes only from the one before it, with a conditional `UPDATE ...
 WHERE action_id = ? AND status = ?`, so two clicks at once change it once:
-PROPOSED to APPROVED (with the approved title and text) or to REJECTED, and
+PROPOSED to APPROVED (with the approved title and text, assignee and due date) or to REJECTED, and
 APPROVED to CREATED (with the key). Before the issue is searched for and
 created, `create_started_at` is claimed the same way, `WHERE status =
 'APPROVED' AND (create_started_at IS NULL OR create_started_at < ?)`, a minute
@@ -269,7 +269,7 @@ After each of these changes the app adds one row to `decision_event`.
 | `action_id` | VARCHAR(36) | A UUID made by the app from the finding and the draft |
 | `finding_id` | VARCHAR(36) | The finding (`risk_finding.finding_id`), checked in code |
 | `description` | TEXT | The follow-up as drafted, then as approved: the issue's description (at most 5,000 characters) |
-| `owner_account_id` | VARCHAR(128), null | Atlassian account proposed as owner (not used yet) |
+| `owner_account_id` | VARCHAR(128), null | Atlassian account the work is assigned to, picked when it is approved (Phase 6); the issue's assignee where Jira's create screen takes it |
 | `status` | VARCHAR(10) | PROPOSED, APPROVED, REJECTED or CREATED |
 | `jira_key` | VARCHAR(32), null | The issue created, once CREATED |
 | `approved_by` | VARCHAR(128), null | Account that approved or rejected it |
@@ -279,7 +279,7 @@ After each of these changes the app adds one row to `decision_event`.
 | `proposed_by` | VARCHAR(128), null | Account that proposed it |
 | `proposed_at` | DATETIME, null | When, UTC |
 | `create_started_at` | DATETIME, null | When the issue was last searched for and created, UTC: claimed by one create at a time |
-| `due_date` | DATE, null | When the follow-up is due (not used until Phase 6) |
+| `due_date` | DATE, null | When the follow-up is due, picked when it is approved (Phase 6); the issue's due date where the create screen takes it. Overdue in Remediation once past and not Done in Jira |
 
 ### `seed_run`
 

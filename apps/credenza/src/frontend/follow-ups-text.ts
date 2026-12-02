@@ -2,7 +2,7 @@
 // Titles and descriptions are a person's text: the section shows them as text only.
 
 import type { ApproveState, FollowUpStatus, FollowUpsView, FollowUpView } from '../shared/follow-ups';
-import { whenText } from './book-text';
+import { dayText, whenText } from './book-text';
 
 type Ready = Extract<FollowUpsView, { outcome: 'READY' }>;
 
@@ -54,6 +54,27 @@ export function actionLines(a: FollowUpView, timeZone?: string): Array<{ verb: s
   const lines = [{ verb: 'Proposed by', accountId: a.proposedBy, when: a.proposedAt ? whenText(a.proposedAt, timeZone) : null }];
   if (a.status !== 'PROPOSED') lines.push({ verb: a.status === 'REJECTED' ? 'Rejected by' : 'Approved by', accountId: a.decidedBy, when: a.decidedAt ? whenText(a.decidedAt, timeZone) : null });
   return lines;
+}
+
+/** Who the work goes to and when it is due, as approved: null when neither was picked. */
+export function assignmentLine(a: Pick<FollowUpView, 'assignee' | 'dueDate'>): { assignee: string | null; text: string } | null {
+  if (!a.assignee && !a.dueDate) return null;
+  const due = a.dueDate ? `due ${dayText(a.dueDate)}` : 'no due date';
+  return { assignee: a.assignee, text: a.assignee ? due : `Nobody assigned, ${due}` };
+}
+
+/**
+ * What the approve dialog says about the assignee and due date before anyone approves: whether the follow-up
+ * project's create screen takes each, as Jira answered. Null when it takes both.
+ */
+export function fieldsNote(view: Pick<Ready, 'project' | 'approve'>): string | null {
+  const p = view.project;
+  if (!p || view.approve.state !== 'READY') return null;
+  const fields = view.approve.fields;
+  if (fields === null) return "Credenza couldn't ask Jira which fields the create screen has. Both are sent, and Jira says if it refuses one.";
+  if (!fields || (fields.assignee && fields.dueDate)) return null;
+  const lacks = [fields.assignee ? null : 'an assignee', fields.dueDate ? null : 'a due date'].filter((x): x is string => x !== null);
+  return `Jira doesn't let you set ${lacks.join(' or ')} when creating a ${p.issueTypeName} in ${p.projectName} (the create screen has no field for it, or you lack the permission), so the issue is made without ${lacks.length === 2 ? 'them' : 'it'}. Credenza keeps what you pick, and Remediation shows it.`;
 }
 
 /** A description's paragraphs, as written. */

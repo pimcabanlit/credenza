@@ -225,6 +225,7 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
       proposed_at: proposed_at!,
       approved_by: null,
       approved_at: null,
+      due_date: null,
     });
     return 1;
   }
@@ -276,9 +277,9 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
           return followEvent(id, seq, { owner_account_id: owner, event_seq: next });
         }
         if (/^INSERT INTO finding_action /.test(s.query)) return insertAction(s);
-        if (/^UPDATE finding_action SET status = 'APPROVED', title = \?, description = \?, approved_by = \?, approved_at = \? WHERE action_id = \? AND status = 'PROPOSED'$/.test(s.query)) {
-          const [title, description, approved_by, approved_at, id] = s.params as string[];
-          return updateAction(id!, 'PROPOSED', { status: 'APPROVED', title: title!, description: description!, approved_by: approved_by!, approved_at: approved_at! });
+        if (/^UPDATE finding_action SET status = 'APPROVED', title = \?, description = \?, approved_by = \?, approved_at = \?, owner_account_id = \?, due_date = \? WHERE action_id = \? AND status = 'PROPOSED'$/.test(s.query)) {
+          const [title, description, approved_by, approved_at, owner, due, id] = s.params as Array<string | null>;
+          return updateAction(id!, 'PROPOSED', { status: 'APPROVED', title: title!, description: description!, approved_by: approved_by!, approved_at: approved_at!, owner_account_id: owner ?? null, due_date: due ?? null });
         }
         if (/^UPDATE finding_action SET status = 'REJECTED', approved_by = \?, approved_at = \? WHERE action_id = \? AND status = 'PROPOSED'$/.test(s.query)) {
           const [approved_by, approved_at, id] = s.params as string[];
@@ -309,6 +310,7 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
         if (/^SELECT COUNT\(\*\) AS loans\s+FROM loan_origination o JOIN loan_outcome r/.test(s.query)) return segmentLoans(s) as T[];
         if (/^SELECT o\.policy_version AS policy_version/.test(s.query)) return policyMix(s) as T[];
         if (/^SELECT DISTINCT o\.exception_ref AS exception_ref/.test(s.query)) return exceptionRefs(s) as T[];
+        if (/FROM risk_finding WHERE finding_id IN \(/.test(s.query)) return (s.params as string[]).flatMap((id) => (findings.has(id) ? [{ ...findings.get(id)! }] : [])) as T[];
         if (/FROM risk_finding WHERE finding_id = \?/.test(s.query)) {
           const row = findings.get(s.params[0] as string);
           return (row ? [row] : []) as T[];
@@ -329,6 +331,10 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
         if (/FROM finding_action WHERE finding_id = \? ORDER BY proposed_at, action_id/.test(s.query)) {
           const order = (a: ActionRow, b: ActionRow) => (a.proposed_at === b.proposed_at ? (a.action_id < b.action_id ? -1 : 1) : String(a.proposed_at) < String(b.proposed_at) ? -1 : 1);
           return [...actions.values()].filter((a) => a.finding_id === s.params[0]).sort(order).map((a) => ({ ...a })) as T[];
+        }
+        if (/FROM finding_action ORDER BY proposed_at DESC, action_id LIMIT 101$/.test(s.query)) {
+          const order = (a: ActionRow, b: ActionRow) => (a.proposed_at === b.proposed_at ? (a.action_id < b.action_id ? -1 : 1) : String(a.proposed_at) < String(b.proposed_at) ? 1 : -1);
+          return [...actions.values()].sort(order).slice(0, 101).map((a) => ({ ...a })) as T[];
         }
         throw new Error(`Unexpected read: ${s.query}`);
       },

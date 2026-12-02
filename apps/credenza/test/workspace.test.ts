@@ -68,6 +68,8 @@ const action = (status: FollowUpView['status'], n: number): FollowUpView => ({
   decidedBy: null,
   decidedAt: null,
   asDrafted: true,
+  assignee: null,
+  dueDate: null,
 });
 const followUps = (actions: FollowUpView[], drafts = 0): FollowUpsView => ({
   outcome: 'READY',

@@ -1,5 +1,5 @@
-// The global page's four sections, one per view (docs/design-preferences.md): Overview, Cohort curves, Potential
-// drivers and Investigations, as Jira's sidebar lists them. The cohorts and the month on book picked carry over
+// The global page's sections, one per view (docs/design-preferences.md): Overview, Cohort curves, Potential
+// drivers and Investigations, then Remediation, as Jira's sidebar lists them. The cohorts and the month on book picked carry over
 // from one section to the next, and so does the last drill-down. On Cohort curves and Potential drivers the
 // title, the pickers and "Find potential drivers" stay at the top while the section under them scrolls.
 // Investigations needs no book: an investigation is read back as saved, so it opens once setup is done.
@@ -10,7 +10,7 @@ import { router } from '@forge/bridge';
 import { ADMIN_PAGE_KEY, type CurvesView, type Viewer } from '../../shared/investigation';
 import { groupOptions, initialPair, pickNote } from '../investigation-text';
 import { useNavigation } from '../router';
-import { routeTitle, type Section } from '../routing';
+import { NEEDS_NO_BOOK, routeTitle, type Section } from '../routing';
 import { saveAnswer } from '../findings-text';
 import type { BookStatusView } from '../useBookStatus';
 import { useDrillDown, useSaveFinding, type CurvesState } from '../useInvestigation';
@@ -21,6 +21,7 @@ import { CurvesSection } from './CohortCurves';
 import { DriversSection } from './DrillDown';
 import { InvestigationsSection } from './Investigations';
 import { NotLoadedOverview, Overview } from './Overview';
+import { RemediationSection } from './Remediation';
 import { SectionTitle } from './page';
 import { SetupStatus } from './SetupStatus';
 
@@ -42,13 +43,13 @@ export function Investigation({ setup, book, curves, viewer }: Props) {
   const ready = setup.status?.state === 'READY';
   const state = book.book?.state;
   if (ready && state === 'DONE' && curves.curves?.state === 'READY') return <Loaded view={curves.curves} book={book} />;
-  if (ready && route.section === 'investigations') {
+  if (ready && NEEDS_NO_BOOK.includes(route.section)) {
     // With a book loaded the section is drawn inside Loaded, which keeps the picks and the last drill-down
-    // while it is open. Until the book's reads say which it is, wait, so an investigation and its reads
+    // while it is open. Until the book's reads say which it is, wait, so a section and its reads
     // aren't started, dropped and started again.
     const loading = !book.loadError && (state === undefined || (state === 'DONE' && !curves.curves && !curves.loadError));
-    if (loading) return <Spinner label="Opening Investigations" />;
-    return <InvestigationsSection findingId={route.findingId} part={route.part ?? null} />;
+    if (loading) return <Spinner label={`Opening ${routeTitle(route.section)}`} />;
+    return route.section === 'remediation' ? <RemediationSection /> : <InvestigationsSection findingId={route.findingId} part={route.part ?? null} />;
   }
 
   // Until the book is loaded and its curves read, every section says where things stand.
@@ -98,6 +99,7 @@ function Loaded({ view, book }: { view: Ready; book: BookStatusView }) {
   };
 
   if (route.section === 'investigations') return <InvestigationsSection findingId={route.findingId} part={route.part ?? null} />;
+  if (route.section === 'remediation') return <RemediationSection />;
   if (route.section === 'overview') {
     return (
       <Stack space="space.300">
@@ -153,7 +155,7 @@ interface SectionProps {
   height: number;
 }
 
-function sectionFor(section: Exclude<Section, 'overview' | 'investigations'>, p: SectionProps) {
+function sectionFor(section: Exclude<Section, 'overview' | 'investigations' | 'remediation'>, p: SectionProps) {
   if (section === 'curves') return <CurvesSection view={p.view} target={p.target} baseline={p.baseline} monthsOnBook={p.mob} height={p.height} />;
   const same = (r?: { target: string; baseline: string; monthsOnBook: number }) => !!r && r.target === p.target && r.baseline === p.baseline && r.monthsOnBook === p.mob;
   const current = same(p.drill.request);

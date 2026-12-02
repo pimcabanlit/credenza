@@ -21,6 +21,8 @@ import {
   actionQuery,
   actionsForFindingQuery,
   approveActionStatement,
+  checkAssignee,
+  checkDueDate,
   checkFollowUpText,
   claimCreateStatement,
   createdActionStatement,
@@ -50,12 +52,12 @@ import {
 } from '@credenza/core';
 import { isJiraAdmin } from '../atlassian/admin';
 import { asUserClient, failureText, hasScopes, JIRA_WRITE_SCOPES, rethrowAuth, type Atlassian } from '../atlassian/client';
-import { canCreateIssues, createFollowUpIssue as createIssue, issueForAction, projectByKey } from '../atlassian/jira';
+import { canCreateIssues, createFields, createFollowUpIssue as createIssue, issueForAction, projectByKey, refusedFields, type CreateFields } from '../atlassian/jira';
 import { forgeSql } from '../db/forge-sql';
 import { kvsFollowUpProjectStore } from '../follow-ups/store';
 import { comparisonWords, segmentWords } from '../frontend/findings-text';
 import { isSetupReady } from '../setup/service';
-import type { ApproveState, FollowUpProject, FollowUpsResult, FollowUpsView, FollowUpView } from '../shared/follow-ups';
+import type { ApproveState, CreateFieldsView, FollowUpProject, FollowUpsResult, FollowUpsView, FollowUpView } from '../shared/follow-ups';
 import { issueHref } from './explain';
 import { findingView, groupName, uuidFor } from './findings';
 
@@ -150,7 +152,20 @@ const actionView = (a: FindingAction, drafts: readonly FollowUpDraft[]): FollowU
   decidedBy: a.approvedBy,
   decidedAt: a.approvedAt,
   asDrafted: drafts.some((d) => d.draft === a.draft && d.title === a.title),
+  assignee: a.ownerAccountId,
+  dueDate: a.dueDate,
 });
+
+/** Which fields the follow-up project's create screen takes, asked of Jira as the viewer; null when it couldn't be asked. */
+async function fieldsFor(deps: Pick<FollowUpsDeps, 'atl' | 'log'>, project: FollowUpProject): Promise<CreateFieldsView> {
+  try {
+    return await createFields(deps.atl, project.projectId, project.issueTypeId);
+  } catch (error) {
+    rethrowAuth(error);
+    deps.log(`Could not read the create screen: ${String(error)}`);
+    return null;
+  }
+}
 
 /** Whether the viewer may approve and reject: asked of Jira only when something waits for it. */
 async function approveState(deps: FollowUpsDeps, project: FollowUpProject | null, waiting: boolean): Promise<ApproveState> {
@@ -158,7 +173,7 @@ async function approveState(deps: FollowUpsDeps, project: FollowUpProject | null
   if (!deps.hasScopes(JIRA_WRITE_SCOPES)) return { state: 'SCOPES_PENDING' };
   if (!waiting) return { state: 'READY' };
   try {
-    return (await canCreateIssues(deps.atl, project.projectId)) ? { state: 'READY' } : { state: 'NO_PERMISSION' };
+    return (await canCreateIssues(deps.atl, project.projectId)) ? { state: 'READY', fields: await fieldsFor(deps, project) } : { state: 'NO_PERMISSION' };
   } catch (error) {
     rethrowAuth(error);
     deps.log(`Could not check the Create issues permission: ${String(error)}`);
@@ -247,25 +262,68 @@ export async function approverCheck(deps: Pick<FollowUpsDeps, 'readProject' | 'h
   return { project: saved };
 }
 
-/** The issue for an APPROVED action: the one made before if Jira finds it, otherwise a new one; then CREATED. */
-async function createFor(deps: FollowUpsDeps, a: FindingAction, f: Finding, project: FollowUpProject, accountId: string): Promise<string> {
+/**
+ * What the issue left out of what was approved, in plain words: a field Jira doesn't let the approver set
+ * when creating (not on the create screen, or no permission to set it), or one Jira refused with its words.
+ */
+export function leftOutWords(
+  project: Pick<FollowUpProject, 'projectName' | 'issueTypeName'>,
+  missing: { assignee: boolean; dueDate: boolean },
+  refused: { assignee: string | null; dueDate: string | null } | null,
+): string | null {
+  const lacks = [missing.assignee ? 'an assignee' : null, missing.dueDate ? 'a due date' : null].filter((x): x is string => x !== null);
+  const parts: string[] = [];
+  if (lacks.length > 0) {
+    parts.push(
+      `Jira doesn't let you set ${lacks.join(' or ')} when creating a ${project.issueTypeName} in ${project.projectName} (the create screen has no field for it, or you lack the permission), so the issue was made without ${lacks.length === 2 ? 'them' : 'it'}. Credenza keeps what you picked, and Remediation shows it.`,
+    );
+  }
+  if (refused?.assignee) parts.push(`Jira would not assign the issue (${refused.assignee}), so it was made unassigned. Assign it in Jira.`);
+  if (refused?.dueDate) parts.push(`Jira would not take the due date (${refused.dueDate}), so it was made without one. Credenza keeps the date.`);
+  return parts.length > 0 ? parts.join(' ') : null;
+}
+
+/**
+ * The issue for an APPROVED action: the one made before if Jira finds it, otherwise a new one, with the
+ * assignee and due date approved where the create screen takes them; then CREATED. If Jira refuses the
+ * assignee, nothing was made, so it is made once more without one. Says what the issue left out, or null.
+ */
+async function createFor(deps: FollowUpsDeps, a: FindingAction, f: Finding, project: FollowUpProject, accountId: string): Promise<string | null> {
   const found = await issueForAction(deps.atl, a.actionId, project.projectId);
   const view = findingView(f);
-  const key =
-    found ??
-    (await createIssue(deps.atl, {
+  let note: string | null = null;
+  let key = found;
+  if (!key) {
+    const wanted = a.ownerAccountId !== null || a.dueDate !== null;
+    // When the screen can't be read, both are sent and Jira says what it refuses.
+    const fields: CreateFields = (wanted ? await fieldsFor(deps, project) : null) ?? { assignee: true, dueDate: true };
+    const issue = {
       projectId: project.projectId,
       issueTypeId: project.issueTypeId,
       summary: a.title,
       description: `${a.description}\n\nFrom a Credenza finding: ${segmentWords(view.segment)}; ${comparisonWords(view)}.`,
       actionId: a.actionId,
       findingId: f.findingId,
-    }));
+      assignee: fields.assignee ? a.ownerAccountId : null,
+      dueDate: fields.dueDate ? a.dueDate : null,
+    };
+    let refused: { assignee: string | null; dueDate: string | null } | null = null;
+    try {
+      key = await createIssue(deps.atl, issue);
+    } catch (error) {
+      // A 400 that names the assignee or the due date created nothing: made once more without the field(s) named.
+      refused = refusedFields(error);
+      if (!refused || (!(refused.assignee && issue.assignee) && !(refused.dueDate && issue.dueDate))) throw error;
+      deps.log(`Follow-up ${a.actionId}: Jira refused ${[refused.assignee ? 'the assignee' : '', refused.dueDate ? 'the due date' : ''].filter(Boolean).join(' and ')}, made again without`);
+      key = await createIssue(deps.atl, { ...issue, assignee: refused.assignee ? null : issue.assignee, dueDate: refused.dueDate ? null : issue.dueDate });
+    }
+    note = leftOutWords(project, { assignee: a.ownerAccountId !== null && !fields.assignee, dueDate: a.dueDate !== null && !fields.dueDate }, refused);
+  }
   const changed = await deps.runner.write(createdActionStatement(a.actionId, key));
   // Only the create holding the claim gets here, so the row is still APPROVED; anything else is logged.
   deps.log(changed === 1 ? `Follow-up ${a.actionId}: issue ${key} ${found ? 'found' : 'created'}` : `Follow-up ${a.actionId}: issue ${key} ${found ? 'found' : 'created'}, but another was stored first`);
   if (changed === 1) await logEvent(deps, f, a.actionId, 'CREATED', { actorAccountId: accountId, at: sqlDateTime(deps.now()) });
-  return key;
+  return note;
 }
 
 type Step = 'approve' | 'reject' | 'create';
@@ -290,11 +348,17 @@ async function decide(step: Step, payload: unknown, accountId: string | null, de
   if (action.status !== expected) return answer(deps, f, false, DECIDED[action.status]);
 
   let text: { title: string; description: string } | null = null;
+  let assignment = { ownerAccountId: null as string | null, dueDate: null as string | null };
   if (step === 'approve') {
-    const { title, description } = payload as { title?: unknown; description?: unknown };
+    const { title, description, assignee, dueDate } = payload as { title?: unknown; description?: unknown; assignee?: unknown; dueDate?: unknown };
     const checked = checkFollowUpText(title, description);
     if (typeof checked === 'string') return answer(deps, f, false, checked);
+    const owner = checkAssignee(assignee);
+    if ('error' in owner) return answer(deps, f, false, owner.error);
+    const due = checkDueDate(dueDate);
+    if ('error' in due) return answer(deps, f, false, due.error);
     text = checked;
+    assignment = { ownerAccountId: owner.assignee, dueDate: due.dueDate };
   }
 
   let project: FollowUpProject;
@@ -316,7 +380,7 @@ async function decide(step: Step, payload: unknown, accountId: string | null, de
     return answer(deps, f, changed === 1, changed === 1 ? null : 'Someone else decided this follow-up first.');
   }
   if (step === 'approve' && text) {
-    const changed = await deps.runner.write(approveActionStatement(actionId, text.title, text.description, accountId, at));
+    const changed = await deps.runner.write(approveActionStatement(actionId, text.title, text.description, accountId, at, assignment));
     if (changed !== 1) return answer(deps, f, false, 'Someone else decided this follow-up first.');
     deps.log(`Follow-up ${actionId}: approved`);
     await logEvent(deps, f, actionId, 'APPROVED');
@@ -327,8 +391,7 @@ async function decide(step: Step, payload: unknown, accountId: string | null, de
   const claimed = await deps.runner.write(claimCreateStatement(actionId, sqlDateTime(now), sqlDateTime(new Date(now.getTime() - RETRY_AFTER_MS))));
   if (claimed !== 1) return answer(deps, f, false, TOO_SOON);
   try {
-    await createFor(deps, approved, f, project, accountId);
-    return answer(deps, f, true, null);
+    return answer(deps, f, true, await createFor(deps, approved, f, project, accountId));
   } catch (error) {
     rethrowAuth(error);
     deps.log(`Follow-up ${actionId}: the issue was not created: ${String(error)}`);

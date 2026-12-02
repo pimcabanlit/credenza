@@ -14,6 +14,7 @@ import type {
 } from './follow-ups';
 import type { ActivityView, DecisionResult, InvestigationStatus } from './decisions';
 import type { AnalysisView, CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, RelatedWorkView, SaveFindingResult, Viewer } from './investigation';
+import type { RemediationView } from './remediation';
 import type { AddSampleRequest, AddSampleResult, SampleView } from './sample';
 import type { RunSetupAgainResult, SetupStatus } from './setup';
 import type { TestSetResult, TestSetView } from './test-set';
@@ -39,6 +40,8 @@ export type GlobalPageResolvers = {
   getAnalysis: (request: { findingId: string }) => AnalysisView;
   /** An investigation's activity, oldest first: its decision log, and what its rows say where the log has no event. Reads only, but for finishing a change that stopped half way. */
   getActivity: (request: { findingId: string }) => ActivityView;
+  /** Every follow-up across investigations, with its issue's status, assignee and due date read from Jira as the viewer. Reads only. */
+  getRemediation: () => RemediationView;
   /**
    * Confirms, dismisses, closes or reopens an investigation, with a written reason. Who decides is the platform's
    * account, checked with Jira as an approver is; the evidence the event holds is read by the server.
@@ -56,7 +59,10 @@ export type GlobalPageResolvers = {
   getFollowUps: (request: { findingId: string }) => FollowUpsView;
   /** Saves the drafts kept, as edited, as PROPOSED. A draft proposed before keeps its first row. */
   proposeFollowUps: (request: ProposeFollowUpsRequest) => FollowUpsResult;
-  /** PROPOSED to APPROVED with the text as approved, then the Jira issue, as the viewer. */
+  /**
+   * PROPOSED to APPROVED with the text as approved, the assignee and the due date, then the Jira issue, as the
+   * viewer, with the assignee and due date where the create screen takes them.
+   */
   approveFollowUp: (request: ApproveFollowUpRequest) => FollowUpsResult;
   /** PROPOSED to REJECTED. Nothing is created. */
   rejectFollowUp: (request: { actionId: string }) => FollowUpsResult;

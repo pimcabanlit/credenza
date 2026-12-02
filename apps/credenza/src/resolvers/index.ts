@@ -14,6 +14,7 @@ import { getExplanation } from '../investigation/explanation';
 import { approveFollowUp, createFollowUpIssue, getFollowUps, proposeFollowUps, rejectFollowUp } from '../investigation/follow-ups';
 import { getFinding, listFindings, saveFinding } from '../investigation/findings';
 import { getRelatedWork } from '../investigation/related';
+import { getRemediation } from '../investigation/remediation';
 import { getBook } from '../seed/service';
 import { getSetupStatus } from '../setup/service';
 import type { GlobalPageResolvers } from '../shared/resolvers';
@@ -40,6 +41,8 @@ export const handler = makeResolver<GlobalPageResolvers>({
   // Only the id is taken from the page: the cohorts and the month are the finding's own, as stored.
   getAnalysis: ({ payload }) => getAnalysis(payload),
   getActivity: ({ payload }) => getActivity(payload),
+  // Reads only: every follow-up, and its issue's status, assignee and due date from Jira, as the viewer.
+  getRemediation,
   // A decision on the investigation, logged before the row follows it. Who decides is the platform's
   // account; Jira is asked, as them, whether they may; the reason is checked and the evidence read on the server.
   changeInvestigationStatus: ({ payload, context }) => changeInvestigationStatus(payload, accountOf(context)),

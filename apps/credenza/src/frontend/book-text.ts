@@ -67,3 +67,11 @@ export function bookMessage(book: BookStatus, audience: Audience, timeZone?: str
       };
   }
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** A day, `2026-12-09`, as `Dec 9, 2026`: a date with no time of day, so no time zone to convert. */
+export function dayText(day: string): string {
+  const [y, m, d] = day.split('-').map(Number);
+  return `${MONTHS[(m ?? 1) - 1]} ${d}, ${y}`;
+}

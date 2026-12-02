@@ -37,7 +37,8 @@ egress.
 
 The global page follows `docs/design-preferences.md`: one view at a time, chosen from Jira's
 sidebar (the manifest's `sections`, with `layout: basic`), the way Qorren does it. Under
-Apps > Credenza > Investigate are four sections:
+Apps > Credenza are the steps a risk manager works in (docs/build-plan.md, "Who it is for"):
+Investigate has four sections, and Act has one:
 
 - **Overview**: the book in three figures (loans, data to, the comparison the page opens on),
   where to look first with "Find potential drivers", and each year's CDR at 12 months. Before the
@@ -49,6 +50,15 @@ Apps > Credenza > Investigate are four sections:
 - **Investigations** (Findings until Phase 5): the saved findings, newest first (segment, status,
   owner, cohorts with the month on book, CDR before and after, change, when opened). Investigations
   need no book, only setup: an investigation is read back as saved. Each opens as a workspace, below.
+- **Remediation** (Act, Phase 6, task 5): every follow-up across investigations, newest proposed
+  first, at most 100: the follow-up (its Jira key linking to the issue), its investigation (linking
+  to its Follow-ups), Credenza's status, and for one whose issue was created Jira's status, assignee
+  and due date now, read in one bulk fetch as the viewer (`issueStates`). An issue Jira doesn't
+  return to them shows only what Credenza holds, and so does every row when Jira can't be read,
+  with a line saying why. **Overdue** is a due date before today, in UTC, on an issue not in a Done
+  status (Jira's status category); a rejected follow-up never is. Four tiles count those open in
+  Jira, overdue, done and waiting for a decision. It reads only, needs no book, and the rules are
+  a pure function (`remediationRows` in `src/investigation/remediation.ts`).
 
 The cohorts and the month on book are picked once, at the top of Cohort curves and What drives
 it, and carry over between the sections, as does the last drill-down. That header stays put while
@@ -170,6 +180,21 @@ then. The segment's level is Potential driver until the status is CONFIRMED.
    approval leaves it APPROVED with "Create the issue" to run the last three
    steps again; the minute's claim keeps two from running at once and lets
    Jira's search catch up with an issue whose answer was lost.
+   The approve dialog also takes an assignee (UI Kit's `UserPicker`) and a due
+   date (`DatePicker`), both optional (Phase 6, task 5). They are checked on the
+   server (an account id; a real day from 2020 to 2100, a past one included) and
+   stored in `finding_action.owner_account_id` and `due_date` by the same
+   conditional UPDATE that approves, so of two approvals at once the one kept
+   holds its own. Before anyone approves, the section asks Jira, as the viewer,
+   which fields the follow-up project's create screen has for its issue type
+   (`GET /rest/api/3/issue/createmeta/{project}/issuetypes/{type}`), and the
+   dialog says which one the issue will be made without. The issue gets
+   `assignee` and `duedate` only where the screen has them (both when the screen
+   couldn't be read); Credenza keeps both either way, and Remediation shows them.
+   If Jira refuses the assignee (a 400 naming the field: the approver can't
+   assign, or the person can't be assigned), nothing was made, so it is made once
+   more without one and the section says why in Jira's words. Neither needs a
+   new scope: the create screen and the bulk fetch are `read:jira-work`.
    Until a project is saved the section says so, and offers a Jira admin the way
    to Credenza admin. The agent (Phase 4, task 2) will propose through the
    same functions.

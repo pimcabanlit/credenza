@@ -71,16 +71,20 @@ describe.skipIf(!TIDB_URL)('follow-ups on TiDB', () => {
   it('approves once when two people click at once, and changes no status out of turn', async () => {
     // Two connections, as two resolver calls would have.
     const other = await createConnection({ uri: TIDB_URL!, database: db.connection.config.database, dateStrings: true, timezone: 'Z' });
-    const second = approveActionStatement(A, 'Review the cap', 'Second approver.', 'acc-2', '2026-12-02 01:20:00');
+    // Each with its own assignee and due date: the one kept holds its own, never a mix.
+    const second = approveActionStatement(A, 'Review the cap', 'Second approver.', 'acc-2', '2026-12-02 01:20:00', { ownerAccountId: 'owner-2', dueDate: '2026-12-20' });
     const changed = await Promise.all([
-      write(approveActionStatement(A, 'Review the cap', 'First approver.', 'acc-1', '2026-12-02 01:20:00')),
+      write(approveActionStatement(A, 'Review the cap', 'First approver.', 'acc-1', '2026-12-02 01:20:00', { ownerAccountId: 'owner-1', dueDate: '2026-12-09' })),
       other.execute(second.query, second.params as never[]).then(([r]) => (r as { affectedRows: number }).affectedRows),
     ]);
     await other.end();
     expect(changed.sort()).toEqual([0, 1]);
     const approved = await one(A);
     expect(approved.status).toBe('APPROVED');
-    expect(['First approver.', 'Second approver.']).toContain(approved.description);
+    expect([
+      ['First approver.', 'owner-1', '2026-12-09'],
+      ['Second approver.', 'owner-2', '2026-12-20'],
+    ]).toContainEqual([approved.description, approved.ownerAccountId, approved.dueDate]);
 
     expect(await write(rejectActionStatement(A, 'acc-3', '2026-12-02 01:21:00'))).toBe(0);
 

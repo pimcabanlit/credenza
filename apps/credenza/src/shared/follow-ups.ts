@@ -80,11 +80,19 @@ export interface FollowUpView {
   decidedAt: string | null;
   /** Whether its title is still Credenza's draft for its kind, word for word, from the book loaded now. */
   asDrafted: boolean;
+  /** Who the work goes to and when it is due, as approved (Phase 6, task 5); null when none was picked. */
+  assignee: string | null;
+  /** `YYYY-MM-DD`. */
+  dueDate: string | null;
 }
+
+/** Whether Jira's create screen for the follow-up project's issue type takes each field; null when Jira couldn't be asked. */
+export type CreateFieldsView = { assignee: boolean; dueDate: boolean } | null;
 
 /** Whether the viewer can approve and reject here, and if not, why. */
 export type ApproveState =
-  | { state: 'READY' }
+  /** `fields` is asked of Jira only while something waits for a decision. */
+  | { state: 'READY'; fields?: CreateFieldsView }
   /** No follow-up project is saved; a Jira admin picks it in Credenza admin. */
   | { state: 'NO_PROJECT'; isAdmin: boolean }
   /** The viewer can't create issues in the follow-up project. */
@@ -121,9 +129,16 @@ export interface ApproveFollowUpRequest {
   /** The text as approved, which may have been edited in the dialog. */
   title: string;
   description: string;
+  /** Who the issue is assigned to, an Atlassian account id from the picker; absent or empty for nobody. */
+  assignee?: string | null;
+  /** When it is due, `YYYY-MM-DD`; absent or empty for no date. */
+  dueDate?: string | null;
 }
 
-/** What each write answers: whether it did what was asked, why not in plain words, and the tab as it is now. */
+/**
+ * What each write answers: whether it did what was asked, in plain words why not (or, when it did, what
+ * Jira left out, such as a due date its create screen has no field for), and the tab as it is now.
+ */
 export interface FollowUpsResult {
   ok: boolean;
   message: string | null;

@@ -22,6 +22,10 @@ modules:
               route: drivers
             - title: Investigations
               route: investigations
+        - header: Act
+          pages:
+            - title: Remediation
+              route: remediation
   # Setup and the synthetic book, under Jira settings > Apps. Jira shows it to Jira admins only, and
   # every write its resolver makes checks Administer Jira again (src/atlassian/admin.ts).
   jira:adminPage:

@@ -6,7 +6,9 @@
 
 import React, { useState } from 'react';
 import {
+  Box,
   Button,
+  DatePicker,
   Heading,
   Inline,
   Label,
@@ -25,6 +27,8 @@ import {
   TextArea,
   Textfield,
   User,
+  UserPicker,
+  xcss,
 } from '@forge/react';
 import { router } from '@forge/bridge';
 import { ADMIN_PAGE_KEY } from '../../shared/investigation';
@@ -33,9 +37,11 @@ import {
   actionLines,
   approveLead,
   approveNote,
+  assignmentLine,
   draftsIntro,
   editProblem,
   emptyLine,
+  fieldsNote,
   MAX_DESCRIPTION,
   MAX_TITLE,
   paragraphs,
@@ -94,6 +100,11 @@ function ReadyTab({ view, followUps }: { view: Ready; followUps: FollowUps }) {
           <Text>{followUps.refusal}</Text>
         </SectionMessage>
       ) : null}
+      {followUps.notice ? (
+        <SectionMessage appearance="information">
+          <Text>{followUps.notice}</Text>
+        </SectionMessage>
+      ) : null}
       {view.actions.map((a) => (
         <ActionCard key={a.actionId} action={a} canDecide={canDecide} busy={followUps.busy} onApprove={() => setApproving(a)} onReject={() => followUps.reject(a.actionId)} onCreate={() => followUps.createIssue(a.actionId)} />
       ))}
@@ -112,9 +123,9 @@ function ReadyTab({ view, followUps }: { view: Ready; followUps: FollowUps }) {
             view={view}
             action={approving}
             onClose={() => setApproving(undefined)}
-            onApprove={(title, description) => {
+            onApprove={(title, description, assignee, dueDate) => {
               setApproving(undefined);
-              followUps.approve(approving.actionId, title, description);
+              followUps.approve(approving.actionId, title, description, assignee, dueDate);
             }}
           />
         ) : null}
@@ -127,6 +138,7 @@ function ActionCard(props: { action: FollowUpView; canDecide: boolean; busy?: st
   const { action: a, canDecide, busy } = props;
   const status = STATUS[a.status];
   const open = a.status === 'PROPOSED' || a.status === 'APPROVED';
+  const assignment = assignmentLine(a);
   return (
     <Card>
       <Stack space="space.150">
@@ -163,6 +175,21 @@ function ActionCard(props: { action: FollowUpView; canDecide: boolean; busy?: st
                 </Inline>
               ) : null,
             )}
+            {assignment ? (
+              <Inline space="space.050" alignBlock="center">
+                {assignment.assignee ? (
+                  <>
+                    <Text size="small" color="color.text.subtle">
+                      Assigned to
+                    </Text>
+                    <User accountId={assignment.assignee} />
+                  </>
+                ) : null}
+                <Text size="small" color="color.text.subtle">
+                  {assignment.text}
+                </Text>
+              </Inline>
+            ) : null}
           </Stack>
           {canDecide && a.status === 'PROPOSED' ? (
             <Inline space="space.100">
@@ -237,10 +264,25 @@ function Drafts({ drafts, busy, onPropose }: { drafts: FollowUpDraftView[]; busy
   );
 }
 
-function ApproveDialog({ view, action, onClose, onApprove }: { view: Ready; action: FollowUpView; onClose: () => void; onApprove: (title: string, description: string) => void }) {
+const half = xcss({ flexGrow: 1, width: '0px', minWidth: '220px' });
+
+function ApproveDialog({
+  view,
+  action,
+  onClose,
+  onApprove,
+}: {
+  view: Ready;
+  action: FollowUpView;
+  onClose: () => void;
+  onApprove: (title: string, description: string, assignee: string | null, dueDate: string | null) => void;
+}) {
   const [title, setTitle] = useState(action.title);
   const [description, setDescription] = useState(action.description);
+  const [assignee, setAssignee] = useState<string | null>(null);
+  const [dueDate, setDueDate] = useState<string | null>(null);
   const problem = editProblem(title, description);
+  const fields = fieldsNote(view);
   return (
     <Modal onClose={onClose} width="large">
       <ModalHeader>
@@ -254,16 +296,41 @@ function ApproveDialog({ view, action, onClose, onApprove }: { view: Ready; acti
           <Label labelFor="approve-description">Description</Label>
           <TextArea id="approve-description" value={description} maxLength={MAX_DESCRIPTION} minimumRows={6} onChange={(event) => setDescription(valueOf(event))} />
           {problem ? <Text color="color.text.warning">{problem}</Text> : null}
+          <Inline space="space.200" alignBlock="start" shouldWrap>
+            <Box xcss={half}>
+              <UserPicker
+                label="Assignee"
+                name="assignee"
+                placeholder="Nobody yet"
+                description="Optional. Jira checks they can be assigned."
+                onChange={(user) => setAssignee(pickedAccount(user))}
+              />
+            </Box>
+            <Box xcss={half}>
+              <Stack space="space.050">
+                <Label labelFor="approve-due">Due date</Label>
+                <DatePicker id="approve-due" placeholder="No due date" onChange={(value) => setDueDate(value === '' ? null : value)} />
+              </Stack>
+            </Box>
+          </Inline>
+          {fields ? <Text color="color.text.subtle">{fields}</Text> : null}
         </Stack>
       </ModalBody>
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>
           Cancel
         </Button>
-        <Button appearance="primary" isDisabled={problem !== null} onClick={() => onApprove(title, description)}>
+        <Button appearance="primary" isDisabled={problem !== null} onClick={() => onApprove(title, description, assignee, dueDate)}>
           Create issue
         </Button>
       </ModalFooter>
     </Modal>
   );
+}
+
+/** The account id the picker hands back: an object with `id`, or nothing once cleared. */
+function pickedAccount(user: unknown): string | null {
+  if (!user || typeof user !== 'object') return null;
+  const id = (user as { id?: unknown; accountId?: unknown }).id ?? (user as { accountId?: unknown }).accountId;
+  return typeof id === 'string' && id !== '' ? id : null;
 }

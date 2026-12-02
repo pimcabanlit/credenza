@@ -178,6 +178,16 @@ export function findingQuery(findingId: string): Statement {
   return { query: `SELECT ${COLUMNS.join(', ')} FROM risk_finding WHERE finding_id = ? ${limitClause(1)}`, params: [findingId] };
 }
 
+/** The most findings read by id at once: Remediation's follow-ups, at most 100, name at most 100. */
+export const MAX_FINDINGS_BY_ID = 100;
+
+/** The findings with these ids (each checked, duplicates dropped), in no set order. */
+export function findingsByIdQuery(findingIds: readonly string[]): Statement {
+  const ids = [...new Set(findingIds)];
+  if (ids.length === 0 || ids.length > MAX_FINDINGS_BY_ID || !ids.every(isFindingId)) throw new Error('Invalid list of finding ids');
+  return { query: `SELECT ${COLUMNS.join(', ')} FROM risk_finding WHERE finding_id IN (${ids.map(() => '?').join(', ')}) LIMIT ${ids.length}`, params: ids };
+}
+
 /** The most findings the Findings section lists; it says when there are more. */
 export const MAX_FINDINGS_LISTED = 100;
 

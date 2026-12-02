@@ -20,6 +20,7 @@ import {
   updateFindingLinksStatement,
   type FindingInput,
   type FindingRow,
+  findingsByIdQuery,
 } from '../src/sql/findings';
 
 const ID = '0f3c2a1b-9d8e-4c7b-a6f5-e4d3c2b1a090';
@@ -199,5 +200,13 @@ describe('the reads', () => {
     expect(s.params).toEqual(['["7110683"]', '["LEO-56"]', ID]);
     expect(() => updateFindingLinksStatement('nope', { confluencePageIds: [], jiraIssueKeys: [] })).toThrow('Invalid finding id');
     expect(() => updateFindingLinksStatement(ID, { confluencePageIds: ['x'], jiraIssueKeys: [] })).toThrow('Invalid page ids');
+  });
+
+  it('reads findings by id, each checked, duplicates dropped, at most 100', () => {
+    const other = '00000000-0000-8000-8000-000000000001';
+    expect(findingsByIdQuery([ID, other, ID])).toEqual({ query: expect.stringMatching(/FROM risk_finding WHERE finding_id IN \(\?, \?\) LIMIT 2$/), params: [ID, other] });
+    expect(() => findingsByIdQuery([])).toThrow('Invalid list of finding ids');
+    expect(() => findingsByIdQuery([ID, "x' OR 1=1"])).toThrow('Invalid list of finding ids');
+    expect(() => findingsByIdQuery(Array.from({ length: 101 }, (_, i) => `00000000-0000-8000-8000-${String(i).padStart(12, '0')}`))).toThrow('Invalid list of finding ids');
   });
 });

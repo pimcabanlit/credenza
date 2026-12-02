@@ -467,14 +467,17 @@ describe('Decision history', () => {
 
   it("gives the agent the story in counts, people as you or a person, reasons quoted, a link to the page, and writes nothing", async () => {
     const { db, deps, findingId } = await story();
+    // manager-1 takes it: an owner change, whose from and to are people too.
+    expect((await runChangeOwner({ findingId, take: true }, 'manager-1', deps)).ok).toBe(true);
     const writes = db.writes.length;
     const agentDeps = { runner: deps.runner, log: () => undefined, linkBase: async () => ({ site: 'https://example.atlassian.net', page: '/jira/apps/app/env' }) } as unknown as Parameters<typeof agentHistory>[0];
 
     const mine = await agentHistory(agentDeps, { findingId }, 'approver-1');
     expect(mine.outcome).toBe('READY');
-    expect(mine.response.summary).toMatch(/^For Channel: Web, Risk band: C, Income: Not verified: 1 status change, 0 owner changes, 8 follow-up changes, 1 investigation opened, newest first\./);
+    expect(mine.response.summary).toMatch(/^For Channel: Web, Risk band: C, Income: Not verified: 1 status change, 1 owner change, 8 follow-up changes, 1 investigation opened, newest first\./);
     const items = mine.response.items as Array<{ by: string; kind: string; to: string | null }>;
     expect(items.map((i) => [i.kind, i.to, i.by])).toEqual([
+      ['OWNER', 'a person', 'a person'],
       ['STATUS', 'CONFIRMED', 'a person'],
       ['FOLLOW_UP', 'REJECTED', 'a person'],
       ['FOLLOW_UP', 'CREATED', 'you'],

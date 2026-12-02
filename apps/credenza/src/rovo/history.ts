@@ -38,8 +38,9 @@ function change(line: HistoryLine): string {
   }
 }
 
-/** Who, without a name: the person asking is "you". */
-const who = (line: HistoryLine, accountId: string) => (line.actorAccountId === null ? 'unknown' : line.actorAccountId === accountId ? 'you' : 'a person');
+/** A person without a name or an account id: the person asking is "you". */
+const person = (id: string | null, accountId: string, none: string) => (id === null ? none : id === accountId ? 'you' : 'a person');
+const who = (line: HistoryLine, accountId: string) => person(line.actorAccountId, accountId, 'unknown');
 
 /** One investigation's decisions, or every one's, newest first. Decides nothing. */
 export async function getDecisionHistory(deps: AgentDeps, inputs: Inputs, accountId: string): Promise<Outcome> {
@@ -77,8 +78,9 @@ export async function getDecisionHistory(deps: AgentDeps, inputs: Inputs, accoun
       by: who(l, accountId),
       what: change(l),
       kind: l.kind,
-      from: l.from,
-      to: l.to,
+      // An owner change's from and to are people: said as "you" or "a person", never as account ids.
+      from: l.kind === 'OWNER' ? person(l.from, accountId, 'nobody') : l.from,
+      to: l.kind === 'OWNER' ? person(l.to, accountId, 'nobody') : l.to,
       ...(l.followUp ? { followUp: { actionId: l.followUp.actionId, jiraKey: l.followUp.jiraKey } } : {}),
       hasReason: l.reason !== null,
     };

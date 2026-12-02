@@ -31,6 +31,21 @@ modules:
       resolver:
         function: admin-resolver
       title: Credenza admin
+  # Each follow-up issue Credenza creates carries the issue property `credenza-action` ({actionId,
+  # findingId}). Indexing it lets a retry find the issue made before instead of creating a second
+  # (JQL `issue.property['credenza-action'].actionId = "<id>"`, src/atlassian/jira.ts). Needs
+  # read:jira-work and write:jira-work, which Credenza already has.
+  jira:entityProperty:
+    - key: credenza-action-property
+      entityType: issue
+      propertyKey: credenza-action
+      values:
+        - path: actionId
+          type: string
+          searchAlias: credenzaActionId
+        - path: findingId
+          type: string
+          searchAlias: credenzaFindingId
   # One Forge SQL database per installation, shared by Jira and Confluence. Its tables are created by
   # @credenza/core's migrations (packages/core/src/sql/schema.ts), run by the jobs consumer.
   sql:
@@ -70,10 +85,13 @@ permissions:
     - storage:app
     # Reads as the signed-in user: GET /rest/api/3/mypermissions?permissions=ADMINISTER, so the admin
     # page's writes refuse anyone who is not a Jira admin (src/atlassian/admin.ts); and for the sample
-    # content, the projects the admin can create issues in and the sample tickets already there (JQL).
+    # content, the projects the admin can create issues in and the sample tickets already there (JQL);
+    # and for follow-ups, the viewer's Create issues permission in the follow-up project and the issue
+    # made before for an action (JQL on the credenza-action property).
     - read:jira-work
     # The sample exception tickets, created as the Jira admin who confirmed, 50 a call
-    # (POST /rest/api/3/issue/bulk, src/sample/). Phase 3, task 7's approved follow-up issues need it too.
+    # (POST /rest/api/3/issue/bulk, src/sample/), and each approved follow-up's issue, created as the
+    # person who approved it (POST /rest/api/3/issue, with the credenza-action property).
     - write:jira-work
     # Confluence, when it is connected: the spaces the admin can pick (GET /wiki/api/v2/spaces), a
     # sample policy page found by its title (CQL, GET /wiki/rest/api/search) and created

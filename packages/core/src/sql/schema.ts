@@ -5,7 +5,8 @@
  * relationships below are enforced in code. JSON is stored as TEXT and parsed
  * in code, because Forge warns that the JSON type may not be supported later.
  * Each migration runs once; add new ones at the end and never edit one that has
- * shipped. In the Forge app these are enqueued with
+ * shipped. A later column is added by an `ALTER TABLE ... ADD COLUMN IF NOT
+ * EXISTS` migration of its own. In the Forge app these are enqueued with
  * `migrationRunner.enqueue(name, sql)` from `@forge/sql`.
  *
  * The app stores what the investigation reads, not the monthly tape: one
@@ -170,6 +171,18 @@ export const MIGRATIONS: readonly Migration[] = [
   finished_at DATETIME NOT NULL,
   PRIMARY KEY (run_id, cohort)
 )`,
+  },
+  {
+    // Phase 3, task 7: an issue needs a summary as well as a description, a draft proposed twice must
+    // stay one row (its id comes from the finding and the draft), and the card says who proposed it
+    // and when. `IF NOT EXISTS` makes a rerun after a partial failure safe.
+    name: 'v010_finding_action_drafts',
+    sql: `ALTER TABLE finding_action
+  ADD COLUMN IF NOT EXISTS title VARCHAR(255) NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS draft VARCHAR(24) NULL,
+  ADD COLUMN IF NOT EXISTS proposed_by VARCHAR(128) NULL,
+  ADD COLUMN IF NOT EXISTS proposed_at DATETIME NULL,
+  ADD COLUMN IF NOT EXISTS create_started_at DATETIME NULL`,
   },
 ];
 

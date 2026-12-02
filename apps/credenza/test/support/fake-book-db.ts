@@ -3,7 +3,9 @@
 // grouped counts, worked out with core's bucketLoans from the statement's own columns and bound
 // values, and the findings: risk_finding's insert (a duplicate key keeps the first row, as
 // ON DUPLICATE KEY UPDATE does), its reads, a segment's loan count, its policy mix and exception
-// numbers, and the update of its links; and the exceptions under a policy version, for the sample tickets. Core's integration tests hold
+// numbers, and the update of its links; finding_action's insert (the first row kept), its reads and
+// its conditional status updates (a row changes only from the status the statement names); and the
+// exceptions under a policy version, for the sample tickets. Core's integration tests hold
 // the real queries on TiDB to the same in-memory figures, so this tests the app's side without a
 // database. `reload` swaps the book under it, as loading it again does. Anything else throws.
 
@@ -16,6 +18,7 @@ import {
   type BucketRow,
   type CurveRow,
   type ExceptionLoanRow,
+  type ActionRow,
   type FindingRow,
   type GeneratorConfig,
   type LoanSummary,
@@ -37,6 +40,8 @@ export interface FakeBookDb {
   writes: Statement[];
   /** risk_finding's rows, by id. */
   findings: Map<string, FindingRow>;
+  /** finding_action's rows, by id. */
+  actions: Map<string, ActionRow>;
   /** Loads another book (or the same one) after the findings were saved: a new run, finished at `finishedAt`. */
   reload: (book: { config: GeneratorConfig; loans: readonly LoanSummary[] }, finishedAt: string, status?: string) => void;
 }
@@ -175,6 +180,36 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
         exception_ref: o.exceptionRef,
       }));
 
+  const actions = new Map<string, ActionRow>();
+  function insertAction(s: Statement): number {
+    const [action_id, finding_id, title, description, draft, proposed_by, proposed_at] = s.params as string[];
+    if (actions.has(action_id!)) return 1;
+    actions.set(action_id!, {
+      action_id: action_id!,
+      finding_id: finding_id!,
+      title: title!,
+      description: description!,
+      draft: draft!,
+      owner_account_id: null,
+      status: 'PROPOSED',
+      jira_key: null,
+      proposed_by: proposed_by!,
+      proposed_at: proposed_at!,
+      approved_by: null,
+      approved_at: null,
+    });
+    return 1;
+  }
+  /** `create_started_at` by action id: not among the columns read back. */
+  const createStarted = new Map<string, string>();
+  /** One conditional UPDATE: the row changes only when it is in the status the statement names. */
+  function updateAction(id: string, from: string, change: Partial<ActionRow>): number {
+    const row = actions.get(id);
+    if (!row || row.status !== from) return 0;
+    actions.set(id, { ...row, ...change });
+    return 1;
+  }
+
   let runs = 1;
   const reads: Statement[] = [];
   const writes: Statement[] = [];
@@ -182,6 +217,7 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
     reads,
     writes,
     findings,
+    actions,
     reload: (book, finishedAt, nextStatus = 'DONE') => {
       config = book.config;
       loans = book.loans;
@@ -197,6 +233,26 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
           if (!row) return 0;
           findings.set(row.finding_id, { ...row, confluence_page_ids: s.params[0] as string, jira_issue_keys: s.params[1] as string });
           return 1;
+        }
+        if (/^INSERT INTO finding_action /.test(s.query)) return insertAction(s);
+        if (/^UPDATE finding_action SET status = 'APPROVED', title = \?, description = \?, approved_by = \?, approved_at = \? WHERE action_id = \? AND status = 'PROPOSED'$/.test(s.query)) {
+          const [title, description, approved_by, approved_at, id] = s.params as string[];
+          return updateAction(id!, 'PROPOSED', { status: 'APPROVED', title: title!, description: description!, approved_by: approved_by!, approved_at: approved_at! });
+        }
+        if (/^UPDATE finding_action SET status = 'REJECTED', approved_by = \?, approved_at = \? WHERE action_id = \? AND status = 'PROPOSED'$/.test(s.query)) {
+          const [approved_by, approved_at, id] = s.params as string[];
+          return updateAction(id!, 'PROPOSED', { status: 'REJECTED', approved_by: approved_by!, approved_at: approved_at! });
+        }
+        if (/^UPDATE finding_action SET create_started_at = \? WHERE action_id = \? AND status = 'APPROVED' AND \(create_started_at IS NULL OR create_started_at < \?\)$/.test(s.query)) {
+          const [at, id, staleBefore] = s.params as string[];
+          const started = createStarted.get(id!);
+          if (actions.get(id!)?.status !== 'APPROVED' || (started !== undefined && started >= staleBefore!)) return 0;
+          createStarted.set(id!, at!);
+          return 1;
+        }
+        if (/^UPDATE finding_action SET status = 'CREATED', jira_key = \? WHERE action_id = \? AND status = 'APPROVED'$/.test(s.query)) {
+          const [jira_key, id] = s.params as string[];
+          return updateAction(id!, 'APPROVED', { status: 'CREATED', jira_key: jira_key! });
         }
         throw new Error(`Unexpected write: ${s.query}`);
       },
@@ -215,6 +271,14 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
           return (row ? [row] : []) as T[];
         }
         if (/FROM risk_finding ORDER BY created_at DESC/.test(s.query)) return [...findings.values()].sort(newestFirst) as T[];
+        if (/FROM finding_action WHERE action_id = \?/.test(s.query)) {
+          const row = actions.get(s.params[0] as string);
+          return (row ? [{ ...row }] : []) as T[];
+        }
+        if (/FROM finding_action WHERE finding_id = \? ORDER BY proposed_at, action_id/.test(s.query)) {
+          const order = (a: ActionRow, b: ActionRow) => (a.proposed_at === b.proposed_at ? (a.action_id < b.action_id ? -1 : 1) : String(a.proposed_at) < String(b.proposed_at) ? -1 : 1);
+          return [...actions.values()].filter((a) => a.finding_id === s.params[0]).sort(order).map((a) => ({ ...a })) as T[];
+        }
         throw new Error(`Unexpected read: ${s.query}`);
       },
     },

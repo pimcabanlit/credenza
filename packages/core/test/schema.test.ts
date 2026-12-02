@@ -27,7 +27,16 @@ interface TableShape {
 
 const list = (cols: string): string[] => cols.split(',').map((c) => c.trim());
 
-/** A CREATE TABLE's columns in order (lines that start with a name and a type), primary key and indexes. */
+/** The ALTER TABLE migrations that add columns to a table, in order. */
+const alterSql = (name: string): string[] => MIGRATIONS.filter((m) => m.sql.startsWith(`ALTER TABLE ${name}\n`)).map((m) => m.sql);
+
+/** An added column's line: `  ADD COLUMN IF NOT EXISTS name TYPE [NOT] NULL [DEFAULT x],`. */
+const ADDED = /^ {2}ADD COLUMN IF NOT EXISTS ([a-z0-9_]+) ([A-Z].*?) (NOT NULL|NULL)(?: DEFAULT [^,]+)?,?$/;
+
+/**
+ * A table's columns in order (the CREATE TABLE's lines that start with a name and a type, then each
+ * column a later ALTER TABLE adds), primary key and indexes.
+ */
 function migrationTable(name: string): TableShape {
   const lines = tableSql(name).split('\n').slice(1);
   const columns: Column[] = [];
@@ -44,6 +53,13 @@ function migrationTable(name: string): TableShape {
     if (pk) primaryKey = list(pk[1]!);
     const key = /^ {2}KEY [a-z0-9_]+ \(([^)]+)\),?$/.exec(line);
     if (key) indexes.push(list(key[1]!));
+  }
+  for (const sql of alterSql(name)) {
+    for (const line of sql.split('\n').slice(1)) {
+      const added = ADDED.exec(line);
+      if (!added) throw new Error(`Unread line in an ALTER TABLE of ${name}: ${line}`);
+      columns.push({ name: added[1]!, type: added[2]!, nullable: added[3] === 'NULL' });
+    }
   }
   return { columns, primaryKey, indexes };
 }
@@ -88,12 +104,21 @@ describe('Forge SQL migrations', () => {
     expect([...names].sort()).toEqual(names);
   });
 
-  it('create every table once, idempotently, and use no foreign keys or JSON columns', () => {
+  it('create every table once, add columns only, idempotently, and use no foreign keys or JSON columns', () => {
     for (const t of TABLES) expect(MIGRATIONS.filter((m) => m.sql.includes(`EXISTS ${t} (`))).toHaveLength(1);
-    expect(MIGRATIONS).toHaveLength(TABLES.length);
+    const alters = MIGRATIONS.filter((m) => m.sql.startsWith('ALTER TABLE '));
+    expect(MIGRATIONS).toHaveLength(TABLES.length + alters.length);
     for (const m of MIGRATIONS) {
-      expect(m.sql).toMatch(/^CREATE TABLE IF NOT EXISTS /);
-      expect(m.sql).not.toMatch(/FOREIGN KEY|REFERENCES/i);
+      expect(m.sql).toMatch(/^(CREATE TABLE IF NOT EXISTS |ALTER TABLE [a-z_]+\n {2}ADD COLUMN IF NOT EXISTS )/);
+      expect(m.sql).not.toMatch(/FOREIGN KEY|REFERENCES|DROP|RENAME|MODIFY|CHANGE/i);
+    }
+    // Every ALTER is of a table an earlier migration created, and every line of it is read.
+    for (const m of alters) {
+      const table = /^ALTER TABLE ([a-z_]+)\n/.exec(m.sql)![1]!;
+      const created = MIGRATIONS.findIndex((c) => c.sql.includes(`EXISTS ${table} (`));
+      expect(created, m.name).toBeGreaterThan(-1);
+      expect(created, m.name).toBeLessThan(MIGRATIONS.indexOf(m));
+      expect(() => migrationTable(table)).not.toThrow();
     }
     for (const t of TABLES) for (const c of migrationTable(t).columns) expect(c.type).not.toMatch(/JSON/i);
   });
@@ -103,7 +128,8 @@ describe('Forge SQL migrations', () => {
       const shape = migrationTable(t);
       expect(shape.primaryKey.length, t).toBeGreaterThan(0);
       // One line for the header and one for the closing parenthesis; every other line was read.
-      const parsed = shape.columns.length + shape.indexes.length + (shape.primaryKey.length > 1 ? 1 : 0);
+      const added = alterSql(t).reduce((n, sql) => n + sql.split('\n').length - 1, 0);
+      const parsed = shape.columns.length - added + shape.indexes.length + (shape.primaryKey.length > 1 ? 1 : 0);
       expect(parsed, t).toBe(tableSql(t).split('\n').length - 2);
     }
   });

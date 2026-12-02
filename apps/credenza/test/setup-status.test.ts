@@ -19,7 +19,7 @@ describe('setup status', () => {
     expect(EXPECTED_TABLES).toEqual(TABLES);
     expect(EXPECTED_TABLES).toHaveLength(9);
     expect(LATEST_MIGRATION).toBe(MIGRATIONS.at(-1)!.name);
-    expect(LATEST_MIGRATION).toBe('v009_create_seed_chunk');
+    expect(LATEST_MIGRATION).toBe('v010_finding_action_drafts');
   });
 
   it('is READY only when a run finished at the last migration, whatever tables exist', () => {

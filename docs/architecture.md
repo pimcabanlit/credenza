@@ -51,7 +51,7 @@ Apps > Credenza > Investigate are four sections:
   figures as saved, the path, when it was saved and the data's cut-off, and what the book loaded
   now says about it (loaded again since, and the segment's loans in each cohort; a warning when a
   cohort has none). Findings need no book, only setup: a finding is read back as saved. The page
-  has three tabs: Finding (all of that), Policies and Exception tickets (Explain, below).
+  has four tabs: Finding (all of that), Policies and Exception tickets (Explain, below), and Follow-ups (Act, below).
 
 The cohorts and the month on book are picked once, at the top of Cohort curves and What drives
 it, and carry over between the sections, as does the last drill-down. That header stays put while
@@ -98,11 +98,33 @@ on the figure, and dates are written for people, in the viewer's time zone.
    added to the finding's `confluence_page_ids` and `jira_issue_keys`, with one
    UPDATE only when they change and never dropping one, because each viewer
    sees only what they may.
-4. **Act.** The agent drafts follow-ups (for example, "Re-tighten the band C
-   web DTI cap to 40%", "Require income verification for band C web"), each
-   saved as a PROPOSED `finding_action`. Nothing is created until a person
-   approves it; then the app creates the Jira issue as that user and stores
-   the key.
+4. **Act.** A finding's fourth tab, **Follow-ups**, offers drafts written in
+   code from the finding, the loans by policy and the generator's `POLICIES`
+   (core's `followUpDrafts`): the debt-to-income cap a policy changed for the
+   segment, its income checks, the exceptions booked under it (naming the
+   tickets Explain found), or a general review of the policy when it changed
+   neither. Each states the figures and ends "Decide whether…", because
+   Credenza advises nothing. Anyone who can open Credenza edits them or leaves
+   any out, then proposes them: one PROPOSED `finding_action` each, its id the
+   SHA-256 of the finding and the draft's kind, so a draft is proposed once.
+   Someone who can create issues in the follow-up project (Jira's
+   `CREATE_ISSUES` in it, asked as them) approves, in a dialog showing the text
+   as it will be created and letting them edit it, or rejects. Forge SQL has
+   no transactions, so approving runs in steps, each safe on its own: PROPOSED
+   to APPROVED with one conditional UPDATE (of two clicks at once, one changes
+   the row and the other is told someone decided first); then one
+   conditional UPDATE claims it for a search-and-create, which no other can
+   claim for a minute; then the issue is found by its `credenza-action`
+   property (a `jira:entityProperty`, searched with JQL in the follow-up
+   project and with Credenza's label, since anyone who can edit an issue can
+   set a property on it) or created as the approver with that property set in
+   the same call; then APPROVED to CREATED with its key. A failure after
+   approval leaves it APPROVED with "Create the issue" to run the last three
+   steps again; the minute's claim keeps two from running at once and lets
+   Jira's search catch up with an issue whose answer was lost.
+   Until a project is saved the tab says so, and offers a Jira admin the way
+   to Credenza admin. The agent (Phase 4) will propose through the same
+   functions.
 
 The numbers come only from the risk engine. The agent's language model writes
 the explanation and the drafts, but every figure it quotes is returned by an
@@ -169,7 +191,11 @@ action, and the finding stores the inputs that produced it.
   called without the page. Confluence is an optional product of the same
   installation, so it shares the database.
 - **Human approval before writes.** A follow-up Jira issue always goes
-  through an approved `finding_action`. The only other write outside the
+  through an approved `finding_action`, and only the project, issue type,
+  title and description reach Jira: the project and issue type from the saved
+  follow-up project, read again from Jira on each approval; the text as the
+  approver sent it, tidied and capped (255 and 5,000 characters), as ADF text.
+  The account comes from the platform, never the request. The only other write outside the
   app's own tables is the sample content below, which a Jira admin confirms.
 - **Sample policy pages and tickets (D2).** On a demo site the Explain step
   needs something to find, so Credenza admin has "Sample policy pages and
@@ -202,8 +228,9 @@ action, and the finding stores the inputs that produced it.
   (`mypermissions`, `CREATE_ISSUES`). Only the project key and issue type id
   are read from the request; the ids and names stored come from Jira, in one
   Forge KVS entry (`credenza:follow-ups`) with who saved it and when. Saving
-  again replaces it. A site with no such project gets "There is no Jira
-  project you can create issues in. Create one in Jira, then come back here."
+  again replaces it; issues already created stay where they are. A site with
+  no such project gets "There is no Jira project you can create issues in.
+  Create one in Jira, then come back here."
 
 ## Open questions
 

@@ -1,15 +1,16 @@
 // The Findings section: the findings saved from What drives it, newest first, and one finding on its own
-// page (`findings/<id>`) in three tabs: the finding, its policies and its exception tickets. A finding
+// page (`findings/<id>`) in four tabs: the finding, its policies, its exception tickets and its follow-ups. A finding
 // shows its figures as saved, never recomputed; the book loaded now only says whether it was loaded again
-// since and whether the segment still has loans (docs/architecture.md, "The global page" and "Explain").
+// since and whether the segment still has loans (docs/architecture.md, "The global page", "Explain" and "Act").
 
 import React from 'react';
 import { Box, DynamicTable, Heading, Icon, Inline, SectionMessage, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Tag, Text, xcss } from '@forge/react';
 import { bookNote, comparisonWords, findingChips, findingRows, findingTiles, savedFacts, segmentWords } from '../findings-text';
 import { useNavigation } from '../router';
-import { useExplain, useFinding, useFindings } from '../useInvestigation';
+import { useExplain, useFinding, useFindings, useFollowUps } from '../useInvestigation';
 import { useSectionHeight } from '../useSectionHeight';
 import { PoliciesTab, TicketsTab } from './Explain';
+import { FollowUpsTab } from './FollowUps';
 import { Card, CardHeading, Hinted, LinkText, SectionTitle, StatTile, Tiles } from './page';
 import { End, tableHead } from './table-head';
 import type { FindingBookCheck, FindingView } from '../../shared/investigation';
@@ -117,10 +118,13 @@ function FindingPageView({ findingId }: { findingId: string }) {
   return <FoundFinding finding={value.finding} book={value.book} parent={parent} />;
 }
 
-/** A finding that was read: its title, then the finding, its policies and its exception tickets in tabs. */
+/** A finding that was read: its title, then the finding, its policies, its exception tickets and its follow-ups in tabs. */
 function FoundFinding({ finding: f, book, parent }: { finding: FindingView; book: FindingBookCheck; parent: { title: string; open: () => void } }) {
   // Read once the finding is shown, so its figures don't wait for the searches.
   const explain = useExplain(f.findingId);
+  // After Explain settles, so the drafts can name the exception tickets it found and stored.
+  const explained = explain.value !== undefined || explain.error !== undefined;
+  const followUps = useFollowUps(f.findingId, explained);
   const note = bookNote(f, book);
   const chips = findingChips(f);
   return (
@@ -131,6 +135,7 @@ function FoundFinding({ finding: f, book, parent }: { finding: FindingView; book
           <Tab>Finding</Tab>
           <Tab>Policies</Tab>
           <Tab>Exception tickets</Tab>
+          <Tab>Follow-ups</Tab>
         </TabList>
         <TabPanel>
           <Box xcss={panel}>
@@ -145,6 +150,11 @@ function FoundFinding({ finding: f, book, parent }: { finding: FindingView; book
         <TabPanel>
           <Box xcss={panel}>
             <TicketsTab finding={f} explain={explain} />
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box xcss={panel}>
+            <FollowUpsTab followUps={followUps} waiting={!explained} />
           </Box>
         </TabPanel>
       </Tabs>

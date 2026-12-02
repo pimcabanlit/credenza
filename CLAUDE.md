@@ -112,16 +112,19 @@ npm run lint        # ESLint for every workspace: core's purity rules (no clock,
 npm run typecheck   # tsc, strict, for every workspace
 npm test            # Vitest for every workspace: core's schema (held to data-model.md's "Stored tables"), stored rows,
                     #   seed chunks and log, the page's reads, findings' statements, the sample pages and tickets' content and read,
-                    #   metrics, events, generator, drill-down and planted-story checks; the app's
+                    #   follow-up drafts and their statements, metrics, events, generator, drill-down and planted-story checks; the app's
                     #   resolvers, setup rules, migration job, install trigger, admin check, the book's load, the cohort curves, the drill-down,
                     #   saving and reading a finding, explaining it (the loans by policy, its pages and tickets), the sample content
-                    #   on a fake Jira and Confluence, the follow-up project, the sidebar's routes and manifest
+                    #   on a fake Jira and Confluence, the follow-up project, a finding's follow-ups proposed, approved and
+                    #   created, the sidebar's routes and manifest
 npm run check       # lint, typecheck and test
 npm run summary     # generate the book and print the investigation for 2024 vs 2023
 CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration: the schema run
                     #   twice, the full book's drill-down and metrics from the database, the book loaded chunk by
                     #   chunk as the seed job will, the page's reads on two seeds, a finding saved twice and read back with
-                    #   its links, the segment's exception numbers, and the newest policy's exceptions for the sample tickets),
+                    #   its links, the segment's exception numbers, the newest policy's exceptions for the sample tickets,
+                    #   and follow-ups: v010 run again, a draft proposed twice, two approvals and two creates at once,
+                    #   one winner each),
                     #   on a local TiDB:
                     #   docker run -d --name tidb -p 4000:4000 pingcap/tidb:v8.5.0
 
@@ -155,6 +158,11 @@ container. It uses no secrets and never deploys.
   `findingKey`, the insert that keeps a finding saved before, the reads by id and newest first, a segment's loan count,
   and its links: `mergedLinks`, only added, and `updateFindingLinksStatement`),
   `src/sql/sample.ts` (`exceptionLoansQuery`: the loans with an exception under one policy version, capped at 1,000),
+  `src/actions/drafts.ts` (`followUpDrafts`: a finding's follow-ups written from its loans by policy and `POLICIES`, pure: the
+  cap, the income checks, the exceptions with the tickets Explain found, or a general review),
+  `src/sql/actions.ts` (`finding_action`: `actionKey`, `checkFollowUpText`, the insert that keeps a draft proposed before,
+  the reads, the three conditional status changes, each changing no row unless the status is the one before it, and
+  `claimCreateStatement`, one search-and-create at a time),
   `src/rng.ts` (the seeded random
   generator; the only randomness allowed), `scripts/portfolio-summary.ts`, `test/` (unit tests;
   `schema.test.ts` reads `docs/data-model.md` and fails if its tables differ from the migrations),
@@ -182,14 +190,21 @@ container. It uses no secrets and never deploys.
   whether Confluence is connected), `confluence.ts` (spaces, a page by exact title through CQL, page
   create, and `policyPagesFor`: a policy version's pages site-wide) and `jira.ts` (projects with their standard issue
   types, `canCreateIssues`: Jira's Create issues permission in a project, the labels already there through JQL, bulk create, at most 50 a call, and `ticketsLabelled`: the tickets with any of a list of
-  exception numbers).
+  exception numbers; `createFollowUpIssue`: one issue with its `credenza-action` property, and `issueForAction`: the issue
+  in the follow-up project, with Credenza's label, that carries an action's property, through JQL).
   The sample content (D2): `src/sample/run.ts` (what a run makes, and one step as the admin: the pages,
   then 25 tickets, nothing made twice), `src/sample/record.ts` (its record in Forge KVS, with the
   exception numbers made) and `src/sample/service.ts`, shown by `components/SampleContent.tsx` on the
   admin page (the pickers, the confirmation dialog, the steps and progress) with the words in
   `sample-text.ts`. The follow-up project (Phase 3, task 6): `src/follow-ups/settings.ts` (the projects an admin can
   pick, and the save, checked with Jira as the admin), `store.ts` (one Forge KVS entry, `credenza:follow-ups`) and
-  `service.ts`, shown by `components/FollowUpProject.tsx` on the admin page with the words in `follow-up-text.ts`. The UI Kit pages are
+  `service.ts`, shown by `components/FollowUpProject.tsx` on the admin page with the words in `follow-up-text.ts`.
+  A finding's follow-ups (Phase 3, task 7): `src/investigation/follow-ups.ts` (`readFollowUps`, `runPropose`, `runApprove`,
+  `runReject`, `runCreateIssue`: the drafts proposed as edited, the approver checked with Jira as them, the issue found by its
+  `credenza-action` property in the follow-up project or created as them, each search-and-create claiming the action for a
+  minute first), shown by
+  `components/FollowUps.tsx` (the drafts, the follow-ups proposed, the approve dialog) with the words in `follow-ups-text.ts`;
+  the manifest's `jira:entityProperty` indexes the property for JQL. The UI Kit pages are
   `src/frontend/global-page.tsx` and `src/frontend/admin-page.tsx`, with `components/SetupStatus.tsx`,
   `useSetupStatus.ts` (polls every 5 seconds while setup runs) and `setup-text.ts` (the words, pure),
   and for the book `components/BookStatus.tsx`, `useBookStatus.ts` and `book-text.ts`. The synthetic
@@ -220,8 +235,8 @@ container. It uses no secrets and never deploys.
   `src/investigation/findings.ts` (`saveFinding`: the picks checked and the drill-down run again on the server,
   the segment it ends on stored with the engine's figures, its id the SHA-256 of `findingKey` as a version 8 UUID,
   saved once; `listFindings`; `getFinding`: the finding as saved, and the book loaded now against it), shown by
-  `components/Findings.tsx` (the list, and a finding's page in three tabs: Finding, with its tiles, path, when saved,
-  and the book loaded now; Policies and Exception tickets from `components/Explain.tsx`)
+  `components/Findings.tsx` (the list, and a finding's page in four tabs: Finding, with its tiles, path, when saved,
+  and the book loaded now; Policies and Exception tickets from `components/Explain.tsx`; Follow-ups from `components/FollowUps.tsx`)
   with the words in `findings-text.ts` and `explain-text.ts` and the reads in `useInvestigation.ts`.
   `src/investigation/explain.ts` (`explainFinding`: the loans by policy from SQL, the policy pages from Confluence and
   the exception tickets from Jira, both searched as the viewer, each part saying why when it can't run, and the ids
@@ -235,7 +250,10 @@ container. It uses no secrets and never deploys.
   once, forged figures ignored, read back after the book is loaded again, a segment the book no longer has, and
   the page's words), `test/follow-up-project.test.ts` (the projects and their standard issue types, saved as Jira has them, refused
   for anyone but an admin, for a request it can't read, a project Jira can't find, an issue type from elsewhere and a
-  project the admin can't create issues in, a site with no project, and the words), `test/sample.test.ts` (the sample
+  project the admin can't create issues in, a site with no project, and the words), `test/follow-ups.test.ts` (task 7's done-when:
+  two of three approved make exactly two issues with the approved text, a rejection none, a rerun nothing; each refusal, two
+  decisions or creates at once, a property planted outside the follow-up project, a failed create and a lost answer
+  retried once, and the words), `test/sample.test.ts` (the sample
   content on `test/support/fake-atlassian.ts`, an in-memory Jira and Confluence: 2 pages and 339 tickets in batches of 25, nothing made twice even before
   the search catches up, refused for anyone but an admin, a stopped run picked up, and the words),
   `test/explain.test.ts` (the 2024 finding's loans by policy, the UL-v2 and UL-v3 pages and its 11 exception tickets

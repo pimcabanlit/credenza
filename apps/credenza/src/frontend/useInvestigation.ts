@@ -1,11 +1,12 @@
 // Reads the investigation from the global page's resolver: the curves once the book is DONE,
 // whether the viewer is a Jira admin while no book is loaded, the drill-down on a click, and the
-// findings: the list, one finding, and "Save as finding". The curves are read once; changing a pick
-// redraws from what was read, with no new call.
+// findings: the list, one finding, "Save as finding", and a finding's follow-ups. The curves are read
+// once; changing a pick redraws from what was read, with no new call.
 
 import { useCallback, useEffect, useState } from 'react';
 import { makeInvoke } from '@forge/bridge';
 import type { GlobalPageResolvers } from '../shared/resolvers';
+import type { FollowUpsResult, FollowUpsView, ProposeFollowUpsRequest } from '../shared/follow-ups';
 import type { CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, SaveFindingResult, Viewer } from '../shared/investigation';
 
 const invoke = makeInvoke<GlobalPageResolvers>();
@@ -166,4 +167,60 @@ export function useSaveFinding(open: (findingId: string) => void, answerFor: (re
   );
 
   return { ...state, save };
+}
+
+export interface FollowUpsState {
+  view?: FollowUpsView;
+  error?: string;
+  /** What is being sent: 'propose', or the action id being approved, rejected or created. */
+  busy?: string;
+  /** The last write's answer when it did not do what was asked, in plain words. */
+  refusal?: string;
+}
+
+/**
+ * A finding's follow-ups, read once `enabled` (after Explain settles, so the drafts can name the
+ * exception tickets it stored), and each write's answer, which carries the tab as it is now.
+ */
+export function useFollowUps(findingId: string, enabled: boolean) {
+  const [state, setState] = useState<FollowUpsState & { findingId?: string }>({});
+
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    invoke('getFollowUps', { findingId })
+      .then((view) => {
+        if (!cancelled) setState({ findingId, view });
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        console.error('Could not read the follow-ups', error);
+        setState({ findingId, error: 'Credenza could not read the follow-ups. Reload the page to try again.' });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [findingId, enabled]);
+
+  const send = useCallback(
+    (busy: string, write: () => Promise<FollowUpsResult>) => {
+      setState((s) => ({ ...s, busy, refusal: undefined }));
+      write()
+        .then((result) => setState({ findingId, view: result.view, refusal: result.ok ? undefined : (result.message ?? 'Credenza could not do that. Reload the page to see the follow-ups as they are.') }))
+        .catch((error: unknown) => {
+          console.error('Could not change the follow-ups', error);
+          setState((s) => ({ ...s, busy: undefined, refusal: 'Credenza could not reach the server. Reload the page to see the follow-ups as they are.' }));
+        });
+    },
+    [findingId],
+  );
+
+  const shown: FollowUpsState = state.findingId === findingId ? state : {};
+  return {
+    ...shown,
+    propose: (drafts: ProposeFollowUpsRequest['drafts']) => send('propose', () => invoke('proposeFollowUps', { findingId, drafts })),
+    approve: (actionId: string, title: string, description: string) => send(actionId, () => invoke('approveFollowUp', { actionId, title, description })),
+    reject: (actionId: string) => send(actionId, () => invoke('rejectFollowUp', { actionId })),
+    createIssue: (actionId: string) => send(actionId, () => invoke('createFollowUpIssue', { actionId })),
+  };
 }

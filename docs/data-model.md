@@ -233,16 +233,33 @@ A proposed follow-up. Status goes PROPOSED, then APPROVED or REJECTED by a
 person; only an APPROVED action becomes a Jira issue (CREATED, with its key).
 Primary key `action_id`; index on `finding_id`.
 
+Each status changes only from the one before it, with a conditional `UPDATE ...
+WHERE action_id = ? AND status = ?`, so two clicks at once change it once:
+PROPOSED to APPROVED (with the approved title and text) or to REJECTED, and
+APPROVED to CREATED (with the key). Before the issue is searched for and
+created, `create_started_at` is claimed the same way, `WHERE status =
+'APPROVED' AND (create_started_at IS NULL OR create_started_at < ?)`, a minute
+back: one of two creates at once goes ahead, and a retry waits until Jira's
+search has caught up with an issue whose answer was lost. The `action_id` is
+the SHA-256 of the finding id and the draft, written as a version 8 UUID, so a
+draft proposed again keeps its first row. The last five columns were added by
+`v010_finding_action_drafts`.
+
 | Column | Type | Meaning |
 |---|---|---|
-| `action_id` | VARCHAR(36) | A UUID made by the app |
+| `action_id` | VARCHAR(36) | A UUID made by the app from the finding and the draft |
 | `finding_id` | VARCHAR(36) | The finding (`risk_finding.finding_id`), checked in code |
-| `description` | TEXT | The follow-up as drafted, then as approved |
-| `owner_account_id` | VARCHAR(128), null | Atlassian account proposed as owner |
+| `description` | TEXT | The follow-up as drafted, then as approved: the issue's description (at most 5,000 characters) |
+| `owner_account_id` | VARCHAR(128), null | Atlassian account proposed as owner (not used yet) |
 | `status` | VARCHAR(10) | PROPOSED, APPROVED, REJECTED or CREATED |
 | `jira_key` | VARCHAR(32), null | The issue created, once CREATED |
 | `approved_by` | VARCHAR(128), null | Account that approved or rejected it |
 | `approved_at` | DATETIME, null | When, UTC |
+| `title` | VARCHAR(255) | The follow-up's title as drafted, then as approved: the issue's summary |
+| `draft` | VARCHAR(24), null | The code draft it came from: POLICY_LIMIT, INCOME_CHECKS, EXCEPTIONS or POLICY_REVIEW |
+| `proposed_by` | VARCHAR(128), null | Account that proposed it |
+| `proposed_at` | DATETIME, null | When, UTC |
+| `create_started_at` | DATETIME, null | When the issue was last searched for and created, UTC: claimed by one create at a time |
 
 ### `seed_run`
 

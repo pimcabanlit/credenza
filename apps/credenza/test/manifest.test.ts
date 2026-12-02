@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { CONFLUENCE_SCOPES, JIRA_WRITE_SCOPES } from '../src/atlassian/client';
+import { ACTION_PROPERTY } from '../src/atlassian/jira';
 import * as entry from '../src/index';
 import { JOBS_QUEUE_KEY } from '../src/jobs/queue';
 import { ADMIN_PAGE_KEY } from '../src/shared/investigation';
@@ -62,5 +63,21 @@ describe('manifest.yml', () => {
     expect(manifest.app.compatibility).toEqual({ jira: { required: true }, confluence: { required: false } });
     expect(manifest.app.runtime.name).toBe('nodejs24.x');
     expect(manifest.modules.sql).toEqual([{ key: 'main', engine: 'mysql' }]);
+  });
+
+  it("indexes the follow-up issues' property, as the code searches for it", () => {
+    expect(manifest.modules['jira:entityProperty']).toEqual([
+      {
+        key: 'credenza-action-property',
+        entityType: 'issue',
+        propertyKey: ACTION_PROPERTY,
+        values: [
+          { path: 'actionId', type: 'string', searchAlias: 'credenzaActionId' },
+          { path: 'findingId', type: 'string', searchAlias: 'credenzaFindingId' },
+        ],
+      },
+    ]);
+    // The module needs both Jira scopes, which the manifest already asks for.
+    for (const scope of ['read:jira-work', 'write:jira-work']) expect(manifest.permissions.scopes).toContain(scope);
   });
 });

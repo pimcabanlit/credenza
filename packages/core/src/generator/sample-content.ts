@@ -25,7 +25,7 @@ export function monthWords(period: string): string {
 }
 
 /** 0.45 as `45%`, 0.125 as `12.5%`. */
-const pct = (x: number): string => `${Math.round(x * 1000) / 10}%`;
+export const policyPercent = (x: number): string => `${Math.round(x * 1000) / 10}%`;
 
 /** Text for Confluence's storage format (XHTML). Every value goes through this, even the config's own. */
 function escapeXml(text: string): string {
@@ -47,12 +47,14 @@ export function newestPolicy(policies: readonly UnderwritingPolicy[] = POLICIES)
   return newest;
 }
 
-const mixWords = (mix: Record<IncomeVerification, number>): string =>
+/** An income verification mix in words: `Verified 88%, Not verified 7%, Self-certified 5%`. */
+export const mixWords = (mix: Record<IncomeVerification, number>): string =>
   INCOME_VERIFICATIONS.filter((v) => mix[v] > 0)
-    .map((v) => `${INCOME_NAMES[v]} ${pct(mix[v])}`)
+    .map((v) => `${INCOME_NAMES[v]} ${policyPercent(mix[v])}`)
     .join(', ');
 
-const cellName = (band: RiskBand, channel: Channel) => `Risk band ${band}, ${CHANNEL_NAMES[channel]}`;
+/** A risk band and channel as the pages name them: `Risk band C, Web`. */
+export const cellName = (band: RiskBand, channel: Channel) => `Risk band ${band}, ${CHANNEL_NAMES[channel]}`;
 
 interface Cell {
   band: RiskBand;
@@ -67,7 +69,7 @@ export function policyChanges(previous: UnderwritingPolicy, policy: Underwriting
   for (const { band, channel } of CELLS) {
     const before = previous.dtiCap(band, channel);
     const after = policy.dtiCap(band, channel);
-    if (before !== after) lines.push(`${cellName(band, channel)}: debt-to-income cap ${after > before ? 'raised' : 'lowered'} from ${pct(before)} to ${pct(after)}.`);
+    if (before !== after) lines.push(`${cellName(band, channel)}: debt-to-income cap ${after > before ? 'raised' : 'lowered'} from ${policyPercent(before)} to ${policyPercent(after)}.`);
     const mixBefore = mixWords(previous.incomeVerification(band, channel));
     const mixAfter = mixWords(policy.incomeVerification(band, channel));
     if (mixBefore !== mixAfter) lines.push(`${cellName(band, channel)}: income verification expected as ${mixAfter}, where it was ${mixBefore}.`);
@@ -88,7 +90,7 @@ const ul = (lines: readonly string[]) => `<ul>${lines.map((l) => `<li>${escapeXm
 
 function capTable(policy: UnderwritingPolicy): string {
   const head = `<tr><th>${escapeXml('Risk band')}</th>${CHANNELS.map((c) => `<th>${escapeXml(CHANNEL_NAMES[c])}</th>`).join('')}</tr>`;
-  const rows = RISK_BANDS.map((band) => `<tr><td>${escapeXml(band)}</td>${CHANNELS.map((c) => `<td>${escapeXml(pct(policy.dtiCap(band, c)))}</td>`).join('')}</tr>`);
+  const rows = RISK_BANDS.map((band) => `<tr><td>${escapeXml(band)}</td>${CHANNELS.map((c) => `<td>${escapeXml(policyPercent(policy.dtiCap(band, c)))}</td>`).join('')}</tr>`);
   return `<table><tbody>${head}${rows.join('')}</tbody></table>`;
 }
 
@@ -163,13 +165,13 @@ const amount = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits:
 export function exceptionTicket(loan: ExceptionLoan, policies: readonly UnderwritingPolicy[] = POLICIES): SampleTicket {
   const policy = policies.find((x) => x.version === loan.policyVersion);
   const where = `risk band ${loan.riskBand} through ${CHANNEL_NAMES[loan.channel]}`;
-  const cap = policy ? ` against ${policy.version}’s cap of ${pct(policy.dtiCap(loan.riskBand, loan.channel))} for ${where}` : ` for ${where}`;
+  const cap = policy ? ` against ${policy.version}’s cap of ${policyPercent(policy.dtiCap(loan.riskBand, loan.channel))} for ${where}` : ` for ${where}`;
   return {
     exceptionRef: loan.exceptionRef,
     summary: `${loan.exceptionRef}: debt-to-income exception for loan ${loan.loanId}`,
     description: [
       `Approved underwriting exception ${loan.exceptionRef} for loan ${loan.loanId}, booked on ${loan.originationDate} under ${loan.policyVersion}.`,
-      `Debt-to-income ${pct(loan.dti)}${cap}. Income: ${INCOME_NAMES[loan.incomeVerified]}. Original principal: ${amount(loan.originalPrincipal)}.`,
+      `Debt-to-income ${policyPercent(loan.dti)}${cap}. Income: ${INCOME_NAMES[loan.incomeVerified]}. Original principal: ${amount(loan.originalPrincipal)}.`,
       `Sample content written by Credenza from its synthetic book. The policy is on the Confluence page "${policyPageTitle(loan.policyVersion)}".`,
     ].join('\n\n'),
     labels: [loan.exceptionRef, SAMPLE_LABEL],

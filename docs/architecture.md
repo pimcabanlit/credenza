@@ -24,7 +24,7 @@ egress.
    +---------------------------------------------------------------------------+
    | Forge SQL: loan_origination, loan_outcome, cohort_default_agg,            |
    | portfolio_month_agg, roll_rate_agg, risk_finding, finding_action,         |
-   | seed_run, seed_chunk                                                      |
+   | seed_run, seed_chunk, agent_step, decision_event                          |
    +---------------------------------------------------------------------------+
              ^
              |  async event queue, one cohort quarter per event
@@ -127,6 +127,30 @@ on the figure, and dates are written for people, in the viewer's time zone.
    Until a project is saved the tab says so, and offers a Jira admin the way
    to Credenza admin. The agent (Phase 4, task 2) will propose through the
    same functions.
+5. **Decide.** A finding is an investigation with a status (Phase 5, task 1):
+   OPEN when saved, then CONFIRMED or DISMISSED by a risk manager, a CONFIRMED
+   one CLOSED, and any of those reopened; it also has an owner, and records who
+   opened it. Each change needs a written reason and is made by someone who can
+   create issues in the follow-up project, the same check as approving a
+   follow-up, asked of Jira as them. Every change is one row of the
+   append-only `decision_event` log, with who, when, from and to, the reason
+   and what the investigation held at that moment (its policy pages, tickets,
+   follow-ups and newest saved explanation, read by the server). Forge SQL has
+   no transactions, so the order is chosen for what a stop in between leaves:
+   a status or owner change writes its event first, under an id made from the
+   investigation and the change's number, and `risk_finding` then follows it
+   with one conditional UPDATE. Of two changes at once one event is stored and
+   the other person is told someone else changed it first; a change that
+   stopped after its event is finished from the event the next time the
+   investigation's activity is read or it is changed (`settle`), so a status
+   never changes without its reason on record. A follow-up's event is written
+   right after the conditional UPDATE that proposed, approved, rejected or
+   created it, built from its row, with an id made from the follow-up and the
+   status reached, so a second click adds none; if that write fails the
+   follow-up's change stands and the activity reads it from the row, as it
+   does for follow-ups decided before the log existed. The functions are in
+   `src/investigation/decisions.ts` over core's `sql/decisions.ts`; the page
+   shows and changes the status from tasks 2 and 3 on.
 
 The numbers come only from the risk engine. The agent's language model writes
 the explanation, but every figure it quotes is returned by an action, the

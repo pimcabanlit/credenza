@@ -54,7 +54,7 @@ const row = (over: Partial<FindingRow> = {}): FindingRow => ({
 describe('a finding as stored', () => {
   it('is inserted once with every input, the figures at the table scale, the cohorts sorted and no links yet', () => {
     const s = insertFindingStatement(ID, input, '2026-11-30 07:50:12');
-    expect(s.query).toMatch(/^INSERT INTO risk_finding \(finding_id, .*jira_issue_keys\) VALUES \((\?, ){12}\?\)/);
+    expect(s.query).toMatch(/^INSERT INTO risk_finding \(finding_id, .*created_by\) VALUES \((\?, ){13}\?\)/);
     expect(s.query).toContain('ON DUPLICATE KEY UPDATE finding_id = finding_id');
     expect(s.query).not.toMatch(/IGNORE/);
     expect(s.params).toEqual([
@@ -71,7 +71,12 @@ describe('a finding as stored', () => {
       '2026-11-30 07:50:12',
       '[]',
       '[]',
+      null,
     ]);
+    // Who opened it is the last column; the status, owner and event number take their defaults.
+    expect(insertFindingStatement(ID, input, '2026-11-30 07:50:12', 'acc-1').params.at(-1)).toBe('acc-1');
+    expect(s.query).not.toMatch(/status|owner_account_id|event_seq/);
+    expect(() => insertFindingStatement(ID, input, '2026-11-30 07:50:12', 'not an account')).toThrow(/account/);
   });
 
   it('is read back as it was saved, the segment in the order the drill-down narrowed it', () => {
@@ -90,6 +95,21 @@ describe('a finding as stored', () => {
       createdAt: '2026-11-30 07:50:12',
       confluencePageIds: [],
       jiraIssueKeys: [],
+      // A row read before v012 has none of its columns: OPEN, no owner, no change yet.
+      status: 'OPEN',
+      ownerAccountId: null,
+      statusChangedBy: null,
+      statusChangedAt: null,
+      createdBy: null,
+      eventSeq: 0,
+    });
+    expect(parseFinding(row({ status: 'CONFIRMED', owner_account_id: 'acc-2', status_changed_by: 'acc-2', status_changed_at: '2026-12-03T02:00:00.000Z', created_by: 'acc-1', event_seq: '2' }))).toMatchObject({
+      status: 'CONFIRMED',
+      ownerAccountId: 'acc-2',
+      statusChangedBy: 'acc-2',
+      statusChangedAt: '2026-12-03 02:00:00',
+      createdBy: 'acc-1',
+      eventSeq: 2,
     });
     expect(Object.keys(f.segment)).toEqual(['channel', 'riskBand', 'incomeVerified']);
     expect(parseFinding(row({ created_at: '2026-11-30T07:50:12.000Z', months_on_book: null })).createdAt).toBe('2026-11-30 07:50:12');
@@ -102,6 +122,8 @@ describe('a finding as stored', () => {
     expect(() => parseFinding(row({ target_cohorts: '["2024"]' }))).toThrow(/cohort/);
     expect(() => parseFinding(row({ baseline: '' }))).toThrow(/baseline/);
     expect(() => parseFinding(row({ jira_issue_keys: '[1]' }))).toThrow(/jira_issue_keys/);
+    expect(() => parseFinding(row({ status: 'DONE' }))).toThrow(/status/);
+    expect(() => parseFinding(row({ event_seq: -1 }))).toThrow(/event_seq/);
   });
 
   it('refuses inputs the table should never hold', () => {

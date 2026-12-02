@@ -202,6 +202,46 @@ export const MIGRATIONS: readonly Migration[] = [
   KEY idx_step_account (account_id, created_at)
 )`,
   },
+  {
+    // Phase 5, task 1: a finding is an investigation with a status, an owner and who opened it.
+    // Findings saved before read as OPEN from the default. `event_seq` counts its status and owner
+    // changes: the number of its next event in decision_event.
+    name: 'v012_investigation_status',
+    sql: `ALTER TABLE risk_finding
+  ADD COLUMN IF NOT EXISTS status VARCHAR(10) NOT NULL DEFAULT 'OPEN',
+  ADD COLUMN IF NOT EXISTS owner_account_id VARCHAR(128) NULL,
+  ADD COLUMN IF NOT EXISTS status_changed_by VARCHAR(128) NULL,
+  ADD COLUMN IF NOT EXISTS status_changed_at DATETIME NULL,
+  ADD COLUMN IF NOT EXISTS created_by VARCHAR(128) NULL,
+  ADD COLUMN IF NOT EXISTS event_seq INT NOT NULL DEFAULT 0`,
+  },
+  {
+    // Phase 5, task 1: a follow-up's due date, for Phase 6's remediation. Forge SQL takes one statement
+    // per migration, so each table's change is a migration of its own.
+    name: 'v013_finding_action_due_date',
+    sql: `ALTER TABLE finding_action
+  ADD COLUMN IF NOT EXISTS due_date DATE NULL`,
+  },
+  {
+    // Phase 5, task 1: the audit log, one row per change to an investigation or one of its follow-ups.
+    // Append-only: the code has one INSERT for it and no UPDATE or DELETE (test/decisions.test.ts).
+    name: 'v014_create_decision_event',
+    sql: `CREATE TABLE IF NOT EXISTS decision_event (
+  event_id VARCHAR(36) NOT NULL PRIMARY KEY,
+  finding_id VARCHAR(36) NOT NULL,
+  action_id VARCHAR(36) NULL,
+  kind VARCHAR(16) NOT NULL,
+  seq INT NULL,
+  from_value VARCHAR(128) NULL,
+  to_value VARCHAR(128) NULL,
+  actor_account_id VARCHAR(128) NOT NULL,
+  reason TEXT NULL,
+  evidence_json TEXT NOT NULL,
+  created_at DATETIME NOT NULL,
+  KEY idx_event_finding (finding_id, created_at),
+  KEY idx_event_created (created_at)
+)`,
+  },
 ];
 
 /** Tables a reseed empties: the book and everything built from it. Findings and actions are kept. */
@@ -213,5 +253,5 @@ export const DATA_TABLES = [
   'roll_rate_agg',
 ] as const;
 
-/** Every table the migrations create. The seed run log and the agent's steps are kept across reseeds, like the findings. */
-export const TABLES = [...DATA_TABLES, 'risk_finding', 'finding_action', 'seed_run', 'seed_chunk', 'agent_step'] as const;
+/** Every table the migrations create. The seed run log, the agent's steps and the decision log are kept across reseeds, like the findings. */
+export const TABLES = [...DATA_TABLES, 'risk_finding', 'finding_action', 'seed_run', 'seed_chunk', 'agent_step', 'decision_event'] as const;

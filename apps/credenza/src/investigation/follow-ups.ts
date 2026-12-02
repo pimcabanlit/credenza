@@ -26,6 +26,8 @@ import {
   createdActionStatement,
   findingQuery,
   followUpDrafts,
+  followUpEvent,
+  insertEventStatement,
   insertActionStatement,
   isActionId,
   isDraftKind,
@@ -96,6 +98,23 @@ async function readFinding(runner: SqlRunner, findingId: string): Promise<Findin
 async function readAction(runner: SqlRunner, actionId: string): Promise<FindingAction | null> {
   const [row] = await runner.read<ActionRow>(actionQuery(actionId));
   return row ? parseAction(row) : null;
+}
+
+/**
+ * Adds a follow-up's change to the decision log (docs/data-model.md, `decision_event`), right after the
+ * statement that made it: the event is built from the row as it is now, and its id from the follow-up and
+ * the status reached, so a second click or a retry adds nothing. A failure is logged and never undoes the
+ * change: the Activity list then reads it from the row.
+ */
+async function logEvent(deps: FollowUpsDeps, f: Finding, actionId: string, to: FindingAction['status'], created?: { actorAccountId: string; at: string }): Promise<void> {
+  try {
+    const action = await readAction(deps.runner, actionId);
+    const event = action ? followUpEvent(action, to, f, uuidFor, created) : null;
+    if (event) await deps.runner.write(insertEventStatement(event));
+    else deps.log(`Follow-up ${actionId}: no ${to} event, the row does not say who or when`);
+  } catch (error) {
+    deps.log(`Follow-up ${actionId}: its ${to} event was not written: ${String(error)}`);
+  }
 }
 
 /** The drafts for a finding from the book loaded now, or why there are none. */
@@ -205,26 +224,31 @@ export async function runPropose(payload: unknown, accountId: string | null, dep
   }
   const proposedAt = sqlDateTime(deps.now());
   for (const c of checked) {
-    await deps.runner.write(insertActionStatement({ actionId: actionIdFor(f.findingId, c.draft), findingId: f.findingId, ...c, proposedBy: accountId, proposedAt }));
+    const actionId = actionIdFor(f.findingId, c.draft);
+    await deps.runner.write(insertActionStatement({ actionId, findingId: f.findingId, ...c, proposedBy: accountId, proposedAt }));
+    await logEvent(deps, f, actionId, 'PROPOSED');
   }
   deps.log(`Finding ${f.findingId}: proposed ${checked.map((c) => c.draft).join(', ')}`);
   return answer(deps, f, true, null);
 }
 
-/** The follow-up project, read again from Jira as the viewer, when they may approve and reject; otherwise why not. */
-async function approverCheck(deps: FollowUpsDeps): Promise<{ project: FollowUpProject } | string> {
+/**
+ * The follow-up project, read again from Jira as the viewer, when they may approve and reject; otherwise why not.
+ * The same check says who may change an investigation's status or owner (src/investigation/decisions.ts).
+ */
+export async function approverCheck(deps: Pick<FollowUpsDeps, 'readProject' | 'hasScopes' | 'atl'>, what = 'approve or reject follow-ups'): Promise<{ project: FollowUpProject } | string> {
   const saved = await deps.readProject();
   if (!saved) return NO_PROJECT;
   if (!deps.hasScopes(JIRA_WRITE_SCOPES)) return SCOPES_PENDING;
   const project = await projectByKey(deps.atl, saved.projectKey);
   if (!project || project.id !== saved.projectId) return `Jira could not find the follow-up project ${saved.projectName} (${saved.projectKey}), or you can't see it. A Jira admin can pick it again in Credenza admin.`;
   if (!project.issueTypes.some((t) => t.id === saved.issueTypeId)) return `${project.name} no longer has the issue type ${saved.issueTypeName}. A Jira admin can pick another in Credenza admin.`;
-  if (!(await canCreateIssues(deps.atl, project.id))) return `You can't create issues in ${project.name}, so you can't approve or reject follow-ups. A Jira admin can give you the Create issues permission there.`;
+  if (!(await canCreateIssues(deps.atl, project.id))) return `You can't create issues in ${project.name}, so you can't ${what}. A Jira admin can give you the Create issues permission there.`;
   return { project: saved };
 }
 
 /** The issue for an APPROVED action: the one made before if Jira finds it, otherwise a new one; then CREATED. */
-async function createFor(deps: FollowUpsDeps, a: FindingAction, f: Finding, project: FollowUpProject): Promise<string> {
+async function createFor(deps: FollowUpsDeps, a: FindingAction, f: Finding, project: FollowUpProject, accountId: string): Promise<string> {
   const found = await issueForAction(deps.atl, a.actionId, project.projectId);
   const view = findingView(f);
   const key =
@@ -240,6 +264,7 @@ async function createFor(deps: FollowUpsDeps, a: FindingAction, f: Finding, proj
   const changed = await deps.runner.write(createdActionStatement(a.actionId, key));
   // Only the create holding the claim gets here, so the row is still APPROVED; anything else is logged.
   deps.log(changed === 1 ? `Follow-up ${a.actionId}: issue ${key} ${found ? 'found' : 'created'}` : `Follow-up ${a.actionId}: issue ${key} ${found ? 'found' : 'created'}, but another was stored first`);
+  if (changed === 1) await logEvent(deps, f, a.actionId, 'CREATED', { actorAccountId: accountId, at: sqlDateTime(deps.now()) });
   return key;
 }
 
@@ -287,12 +312,14 @@ async function decide(step: Step, payload: unknown, accountId: string | null, de
   if (step === 'reject') {
     const changed = await deps.runner.write(rejectActionStatement(actionId, accountId, at));
     deps.log(`Follow-up ${actionId}: ${changed === 1 ? 'rejected' : 'already decided'}`);
+    if (changed === 1) await logEvent(deps, f, actionId, 'REJECTED');
     return answer(deps, f, changed === 1, changed === 1 ? null : 'Someone else decided this follow-up first.');
   }
   if (step === 'approve' && text) {
     const changed = await deps.runner.write(approveActionStatement(actionId, text.title, text.description, accountId, at));
     if (changed !== 1) return answer(deps, f, false, 'Someone else decided this follow-up first.');
     deps.log(`Follow-up ${actionId}: approved`);
+    await logEvent(deps, f, actionId, 'APPROVED');
   }
   const approved = await readAction(deps.runner, actionId);
   if (!approved || approved.status !== 'APPROVED') return answer(deps, f, approved?.status === 'CREATED', null);
@@ -300,7 +327,7 @@ async function decide(step: Step, payload: unknown, accountId: string | null, de
   const claimed = await deps.runner.write(claimCreateStatement(actionId, sqlDateTime(now), sqlDateTime(new Date(now.getTime() - RETRY_AFTER_MS))));
   if (claimed !== 1) return answer(deps, f, false, TOO_SOON);
   try {
-    await createFor(deps, approved, f, project);
+    await createFor(deps, approved, f, project, accountId);
     return answer(deps, f, true, null);
   } catch (error) {
     rethrowAuth(error);

@@ -89,15 +89,17 @@ export interface FindingDeps extends DrillDownDeps {
   clock: () => Date;
 }
 
-export async function runSaveFinding(payload: unknown, deps: FindingDeps): Promise<SaveFindingResult> {
-  return (await saveFindingFrom(payload, deps)).result;
+export async function runSaveFinding(payload: unknown, deps: FindingDeps, accountId: string | null = null): Promise<SaveFindingResult> {
+  return (await saveFindingFrom(payload, deps, accountId)).result;
 }
 
 /**
  * Saves the finding the drill-down ends on, and hands back that drill-down too, so the agent's
- * explain-cdr-change (src/rovo/) can show the figures it saved without running it twice.
+ * explain-cdr-change (src/rovo/) can show the figures it saved without running it twice. `accountId` is
+ * who opened the investigation, from the platform's context, never the payload; a finding saved again keeps
+ * who saved it first.
  */
-export async function saveFindingFrom(payload: unknown, deps: FindingDeps): Promise<{ result: SaveFindingResult; view: DrillDownView }> {
+export async function saveFindingFrom(payload: unknown, deps: FindingDeps, accountId: string | null = null): Promise<{ result: SaveFindingResult; view: DrillDownView }> {
   const run = await readLatestSeedRun(deps.runner);
   if (!run || run.status !== 'DONE') return { result: { outcome: 'NO_BOOK' }, view: { outcome: 'NO_BOOK' } };
   const view = await drillDownOn(payload, deps);
@@ -117,7 +119,7 @@ export async function saveFindingFrom(payload: unknown, deps: FindingDeps): Prom
   };
   const findingId = findingIdFor(input);
   const createdAt = sqlDateTime(deps.clock());
-  await deps.runner.write(insertFindingStatement(findingId, input, createdAt));
+  await deps.runner.write(insertFindingStatement(findingId, input, createdAt, accountId));
   // The row says whether this save made it: a finding saved before keeps its first time.
   const [row] = await deps.runner.read<FindingRow>(findingQuery(findingId));
   if (!row) throw new Error(`Finding ${findingId} was not stored`);
@@ -160,9 +162,9 @@ export async function readFinding(payload: unknown, runner: SqlRunner): Promise<
 const log = (line: string) => console.log(`[credenza-findings] ${line}`);
 
 /** What the resolvers call. Before setup is complete there is no table to read or write. */
-export async function saveFinding(payload: unknown): Promise<SaveFindingResult> {
+export async function saveFinding(payload: unknown, accountId: string | null = null): Promise<SaveFindingResult> {
   if (!(await isSetupReady())) return { outcome: 'NO_BOOK' };
-  return runSaveFinding(payload, { runner: forgeSql, log, now: () => performance.now(), clock: () => new Date() });
+  return runSaveFinding(payload, { runner: forgeSql, log, now: () => performance.now(), clock: () => new Date() }, accountId);
 }
 
 export async function listFindings(): Promise<FindingsList> {

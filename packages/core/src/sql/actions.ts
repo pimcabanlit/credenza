@@ -70,6 +70,7 @@ const COLUMNS = [
   'proposed_at',
   'approved_by',
   'approved_at',
+  'due_date',
 ] as const;
 
 function account(id: string): string {
@@ -186,6 +187,8 @@ export interface ActionRow {
   proposed_at: string | null;
   approved_by: string | null;
   approved_at: string | null;
+  /** Absent on a row read before v013. */
+  due_date?: string | null;
 }
 
 const time = (v: string | null) => (v === null ? null : String(v).replace('T', ' ').slice(0, 19));
@@ -210,6 +213,7 @@ export function parseAction(row: ActionRow): FindingAction {
     proposedAt: time(row.proposed_at),
     approvedBy: orNull(row.approved_by),
     approvedAt: time(row.approved_at),
+    dueDate: row.due_date === null || row.due_date === undefined ? null : String(row.due_date).slice(0, 10),
   };
 }
 

@@ -42,7 +42,8 @@ describe.skipIf(!TIDB_URL)('follow-ups on TiDB', () => {
   it('adds the five columns once, and running v010 again changes nothing', async () => {
     const columns = async () => (await db.rows<{ Field: string; Type: string; Null: string; Default: string | null }>('SHOW COLUMNS FROM finding_action')).map((c) => [c.Field, c.Type, c.Null, c.Default]);
     const before = await columns();
-    expect(before.slice(-5)).toEqual([
+    // The five v010 added, before v013's due_date.
+    expect(before.slice(-6, -1)).toEqual([
       ['title', 'varchar(255)', 'NO', ''],
       ['draft', 'varchar(24)', 'YES', null],
       ['proposed_by', 'varchar(128)', 'YES', null],

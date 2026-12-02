@@ -63,6 +63,11 @@ raise it, and update the doc in the same change once agreed.
   then APPROVED or REJECTED; only APPROVED becomes an issue, created as that user). The only other
   write outside the app's own tables is the sample content (D2): the policy pages and exception
   tickets a Jira admin confirms on the admin page, created as that admin.
+- A finding is an investigation with a status (OPEN, CONFIRMED, DISMISSED, CLOSED) and an owner. Every
+  change to it or to one of its follow-ups is one row of `decision_event`, which is append-only: one
+  INSERT in `packages/core/src/sql/decisions.ts`, and no statement anywhere updates or deletes a row
+  (`packages/core/test/decisions.test.ts` reads the sources and fails if one does). A status changes
+  only with a written reason, by someone who can create issues in the follow-up project.
 - Everything runs on Atlassian (Forge functions and Forge SQL): no external server, no egress.
 - The repo is all rights reserved (see `LICENSE`).
 
@@ -112,13 +117,14 @@ npm run lint        # ESLint for every workspace: core's purity rules (no clock,
 npm run typecheck   # tsc, strict, for every workspace
 npm test            # Vitest for every workspace: core's schema (held to data-model.md's "Stored tables"), stored rows,
                     #   seed chunks and log, the page's reads, findings' statements, the sample pages and tickets' content and read,
-                    #   follow-up drafts and their statements, the number check and the agent's steps' statements, the agent test
+                    #   follow-up drafts and their statements, the decision log's statements and rules (and that no source updates or deletes a
+                    #   decision_event row), the number check and the agent's steps' statements, the agent test
                     #   set's cases (held to the engine) and scoring, metrics, events,
                     #   generator, drill-down and planted-story checks; the app's
                     #   resolvers, setup rules, migration job, install trigger, admin check, the book's load, the cohort curves, the drill-down,
                     #   saving and reading a finding, explaining it (the loans by policy, its pages and tickets), the sample content
                     #   on a fake Jira and Confluence, the follow-up project, a finding's follow-ups proposed, approved and
-                    #   created, the agent's actions (inputs, figures, the finding saved once, its policies and tickets, links,
+                    #   created, the investigation's status, owner, decision log and activity, the agent's actions (inputs, figures, the finding saved once, its policies and tickets, links,
                     #   the account from the context, its follow-ups read and proposed with nothing created in Jira, each call recorded
                     #   as a step, its explanation saved and checked on the finding's Explanation tab), a finding's related
                     #   work from Teamwork Graph (on a fake graph), the agent test set (asked, then scored against the asker's
@@ -131,7 +137,9 @@ CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integratio
                     #   its links, the segment's exception numbers, the newest policy's exceptions for the sample tickets,
                     #   follow-ups: v010 run again, a draft proposed twice, two approvals and two creates at once,
                     #   one winner each, and the agent's steps: v011 run again, the newest explanation and the steps it
-                    #   is checked against, and one person's steps from a question's ask until the next),
+                    #   is checked against, and one person's steps from a question's ask until the next, and the
+                    #   investigation's status and decision log: v012 to v014 run again, a finding from before read as OPEN, two
+                    #   status changes at once changing it once, exactly one event for every change),
                     #   on a local TiDB:
                     #   docker run -d --name tidb -p 4000:4000 pingcap/tidb:v8.5.0
 
@@ -170,6 +178,11 @@ container. It uses no secrets and never deploys.
   `src/sql/actions.ts` (`finding_action`: `actionKey`, `checkFollowUpText`, the insert that keeps a draft proposed before,
   the reads, the three conditional status changes, each changing no row unless the status is the one before it, and
   `claimCreateStatement`, one search-and-create at a time),
+  `src/sql/decisions.ts` (the investigation's status and the append-only `decision_event` log: `STATUS_CHANGES`, `checkReason`,
+  the evidence an event holds, `eventKey` and `followUpEventKey`, the one insert, `followEventStatement` (the row follows its
+  event only while it is at the event's number), `settle`, `changeStatus` and `changeOwner` behind the app's `SqlRunner` (the
+  event first, then the row), `followUpEvent`, built from a follow-up's row, and `activityOf`, the log merged with what the
+  rows say for changes it has no event for),
   `src/agent/numbers.ts` (the number check, after Qorren's: `numbersIn`, what counts as a figure and what is a name,
   `canonical`, and `checkNumbers`, each figure matched exactly or as a rounding to fewer decimals in the same unit), `src/sql/agent.ts`
   (`agent_step`: `stepNumbers`, every number in an action's answer; the insert; `checkExplanationText`; the newest
@@ -224,7 +237,9 @@ container. It uses no secrets and never deploys.
   A finding's follow-ups (Phase 3, task 7): `src/investigation/follow-ups.ts` (`readFollowUps`, `runPropose`, `runApprove`,
   `runReject`, `runCreateIssue`: the drafts proposed as edited, the approver checked with Jira as them, the issue found by its
   `credenza-action` property in the follow-up project or created as them, each search-and-create claiming the action for a
-  minute first), shown by
+  minute first, and each change added to the decision log, `logEvent`), `src/investigation/decisions.ts` (Phase 5, task 1:
+  `runChangeStatus`, `runChangeOwner` and `readActivity` over core's `sql/decisions.ts`, the changer checked with Jira as an
+  approver is, with the contract in `src/shared/decisions.ts`; no resolver calls the changes until task 3), shown by
   `components/FollowUps.tsx` (the drafts, the follow-ups proposed, the approve dialog) with the words in `follow-ups-text.ts`;
   the manifest's `jira:entityProperty` indexes the property for JQL. The UI Kit pages are
   `src/frontend/global-page.tsx` and `src/frontend/admin-page.tsx`, with `components/SetupStatus.tsx`,
@@ -303,7 +318,10 @@ container. It uses no secrets and never deploys.
   project the admin can't create issues in, a site with no project, and the words), `test/follow-ups.test.ts` (task 7's done-when:
   two of three approved make exactly two issues with the approved text, a rejection none, a rerun nothing; each refusal, two
   decisions or creates at once, a property planted outside the follow-up project, a failed create and a lost answer
-  retried once, and the words), `test/sample.test.ts` (the sample
+  retried once, and the words), `test/decisions.test.ts` (who opened a finding, from the context only; one event for each
+  follow-up proposed, approved, rejected and created and none on a rerun, a failed event never undoing the change; a status
+  changed once with its reason and evidence, each refusal, two at once, a change that stopped after its event finished on the
+  next read; the owner; and the activity, with follow-ups from before the log read from their rows), `test/sample.test.ts` (the sample
   content on `test/support/fake-atlassian.ts`, an in-memory Jira and Confluence: 2 pages and 339 tickets in batches of 25, nothing made twice even before
   the search catches up, refused for anyone but an admin, a stopped run picked up, and the words),
   `test/explain.test.ts` (the 2024 finding's loans by policy, the UL-v2 and UL-v3 pages and its 11 exception tickets

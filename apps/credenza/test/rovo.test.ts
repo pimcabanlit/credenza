@@ -226,13 +226,20 @@ describe('explain-cdr-change', () => {
     expect(r.summary).toMatch(/: find it in Jira > Apps > Credenza > Findings\.$/);
   });
 
-  it('saves nothing when there is no rise, and gives both figures', async () => {
+  it('saves nothing when there is no rise, and gives both figures and the other months both cohorts have reached', { timeout: 30_000 }, async () => {
     const { deps, db } = await setup({ sample: false });
     const { outcome, response: r } = await explainCdrChange(deps, { target: '2023', baseline: '2022' });
     expect(outcome).toBe('NO_RISE');
-    expect(r.summary).toBe("2023's CDR at 12 months (6.21%) is not above 2022's (6.58%), so there is no rise to explain. No finding was saved.");
+    expect(r.summary).toBe(
+      "2023's CDR at 12 months (6.21%) is not above 2022's (6.58%), so there is no rise to explain. No finding was saved. " +
+        'Other months on book both cohorts have reached: 3, 6, 9, 18 and 24.',
+    );
     expectSummaryFromFigures(r);
     expect(db.findings.size).toBe(0);
+    // Run 3 of the test set, Q08: an offer of those months is now a number an action returned.
+    const offered = checkNumbers('Would you like to look at another month on book, such as 3, 6 or 18 months?', stepNumbers(r).map((n) => ({ value: n.value, rounding: true, unit: n.unit ?? '', ref: null })));
+    expect(offered.unchecked).toEqual([]);
+    expect(offered.checked.map((n) => n.raw)).toEqual(['3', '6', '18']);
   });
 
   it('saves nothing for a cohort not observed that long', async () => {

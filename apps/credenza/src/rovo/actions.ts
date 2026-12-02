@@ -134,11 +134,20 @@ function drillFigures(view: Extract<DrillDownView, { headline: unknown }>): Figu
   return out;
 }
 
-/** Saves nothing when the drill-down has no segment to save; says why in the page's words. */
-function noFinding(view: DrillDownView): Outcome {
+/**
+ * Saves nothing when the drill-down has no segment to save; says why in the page's words. With no rise or
+ * no segment, it also says which other months on book both cohorts have reached, so an offer of one comes from here.
+ */
+async function noFinding(deps: AgentDeps, view: DrillDownView, pair: { target: string; baseline: string }, monthsOnBook: number): Promise<Outcome> {
   const text = drillAnswer(view) ?? 'Nothing to explain.';
   if (view.outcome === 'NO_RISE' || view.outcome === 'SPREAD') {
-    return { outcome: view.outcome, response: { summary: `${text} No finding was saved.`, figures: drillFigures(view), items: [], links: [], quoted: [], next: [] } };
+    const curves = await readCurves(deps.runner);
+    const reached = (group: string) =>
+      curves.state === 'READY' ? (curves.curves.find((c) => c.group === group)?.points ?? []).map((p) => p.monthsOnBook) : [];
+    const baselineMonths = reached(pair.baseline);
+    const others = reached(pair.target).filter((m) => m !== monthsOnBook && baselineMonths.includes(m));
+    const months = others.length > 0 ? ` Other months on book both cohorts have reached: ${listWords(others.map(String))}.` : '';
+    return { outcome: view.outcome, response: { summary: `${text} No finding was saved.${months}`, figures: drillFigures(view), items: [], links: [], quoted: [], next: [] } };
   }
   return { outcome: view.outcome, response: plain(`${text} No finding was saved.`) };
 }
@@ -172,7 +181,7 @@ export async function explainCdrChange(deps: AgentDeps, inputs: Inputs): Promise
     const curves = await readCurves(deps.runner);
     return refusal(curves.state === 'READY' ? `${view.reason} ${cohortsText(curves)}` : view.reason);
   }
-  if (view.outcome !== 'FOUND' || result.outcome !== 'SAVED') return noFinding(view);
+  if (view.outcome !== 'FOUND' || result.outcome !== 'SAVED') return noFinding(deps, view, pair, monthsOnBook);
 
   const h = view.headline;
   const path = view.steps.map((s) => segmentText(s.dimension, s.segment)).join(' > ');

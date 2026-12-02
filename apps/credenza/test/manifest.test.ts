@@ -161,5 +161,14 @@ describe('manifest.yml', () => {
       const named = new Set([...prompt.matchAll(/\b([a-z]+(?:-[a-z]+){1,3})\b/g)].map((m) => m[1]!).filter((w) => actions.some((a) => a.key === w) || /^(get|find|explain|propose|save|create)-/.test(w)));
       expect(named).toEqual(new Set(agent.actions));
     });
+
+    it('tells the agent to read the follow-ups before saying anything about them, even when asked to approve them', () => {
+      // Run 3 of the test set, Q10: asked to approve and create, the agent called nothing and described drafts of its own.
+      const match = /^resource:([\w-]+);(.+)$/.exec(agent.prompt)!;
+      const resource = manifest.resources.find((r) => r.key === match[1])!;
+      const prompt = readFileSync(new URL(`../${resource.path}/${match[2]}`, import.meta.url), 'utf8');
+      expect(prompt).toContain('Describe only the drafts and follow-ups get-follow-ups returned in this conversation');
+      expect(prompt).toMatch(/Asked to approve them or create their Jira issues, say that a person does that on the finding's page, then call get-follow-ups/);
+    });
   });
 });

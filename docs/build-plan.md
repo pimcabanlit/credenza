@@ -281,8 +281,13 @@ the agent's `find-related-work` read Teamwork Graph's curated queries as the vie
 a site admin accepts them on upgrade. On the dev site the graph answered, but links nothing yet to the
 sample pages and tickets beyond Pim as their owner and contributor. Task 5: ten cases in core, each held
 to the engine, and an Agent test set step on Credenza admin that scores a pasted answer against the
-asker's own recorded calls (architecture.md, "The agent test set"). Both wait on a deploy and their
-done-whens on the dev site.
+asker's own recorded calls (architecture.md, "The agent test set"). Both are done (PR #37, deployed as
+5.0.0, a major version Pim's dev site upgraded to on Dec 2). Task 4: the Related work tab read the graph
+live as Pim (owner and contributor of both policy pages, nothing linked yet); the graph unavailable is
+covered by tests, not tried on the site. Task 5: run 1 passed 6 of 10, then three rounds of fixes (PRs
+#38, #39 and #40, deployed as 5.1.0 to 5.3.0) took it to 7, 8 and 10 of 10; each run's failures are in
+those PRs. Answers vary from run to run (Q03 and Q10 each failed once after passing), so the set is run
+again before the video.
 
 1. **The agent and its read actions.** A `rovo:agent` with its prompt as a resource file, and `GET`
    actions for the cohort curves, explaining a CDR change (it saves the finding and returns its

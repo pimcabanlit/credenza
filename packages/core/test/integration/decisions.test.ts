@@ -5,7 +5,7 @@
 
 import { createConnection, type Connection } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { insertActionStatement, parseAction, actionQuery, approveActionStatement, type ActionRow } from '../../src/sql/actions';
+import { insertActionStatement, parseAction, actionQuery, actionsForFindingsQuery, approveActionStatement, type ActionRow } from '../../src/sql/actions';
 import {
   activityOf,
   changeOwner,
@@ -14,8 +14,11 @@ import {
   eventsForFindingQuery,
   followEventStatement,
   followUpEvent,
+  historyOf,
   insertEventStatement,
   parseEventList,
+  parseRecentEvents,
+  recentEventsQuery,
   settle,
   type DecisionEvent,
   type EventRow,
@@ -252,5 +255,24 @@ VALUES (?, '["2024Q1","2024Q2","2024Q3","2024Q4"]', '["2023Q1","2023Q2","2023Q3"
     const s = eventsForFindingQuery(LIFE);
     const plan = await db.rows<Record<string, unknown>>(`EXPLAIN ${s.query}`, s.params as never[]);
     expect(JSON.stringify(plan)).toContain('idx_event_finding');
+  });
+
+  it("reads the newest events across the log on created_at's index, and merges each investigation's activity", async () => {
+    const s = recentEventsQuery();
+    const plan = await db.rows<Record<string, unknown>>(`EXPLAIN ${s.query}`, s.params as never[]);
+    expect(JSON.stringify(plan)).toContain('idx_event_created');
+    // In the index's order, so no sort over the whole log.
+    expect(JSON.stringify(plan)).not.toContain('TopN');
+    const { events: recent, more } = parseRecentEvents(await runner.read<EventRow>(s));
+    expect(more).toBe(false);
+    expect(recent.every((e, i) => i === 0 || e.createdAt <= recent[i - 1]!.createdAt)).toBe(true);
+    const ids = [...new Set(recent.map((e) => e.findingId))];
+    const actions = (await runner.read<ActionRow>(actionsForFindingsQuery(ids))).map(parseAction);
+    expect(actions.map((a) => a.actionId)).toContain(ACTION);
+    const findings = await Promise.all(ids.map(finding));
+    const history = historyOf(findings, actions, recent);
+    // LIFE's lines are its Activity, newest first.
+    const life = history.filter((h) => h.findingId === LIFE);
+    expect(life).toEqual(activityOf(await finding(LIFE), actions, await events(LIFE)).reverse().map((line) => ({ ...line, findingId: LIFE })));
   });
 });

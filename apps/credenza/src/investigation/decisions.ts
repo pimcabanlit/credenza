@@ -23,16 +23,18 @@ import {
   sqlDateTime,
   STATUS_CHANGES,
   type ActionRow,
+  type ActivityEntry,
   type ChangeResult,
   type EventRow,
   type Finding,
+  type FindingAction,
   type SqlRunner,
 } from '@credenza/core';
 import { asUserClient, failureText, hasScopes, rethrowAuth, type Atlassian } from '../atlassian/client';
 import { forgeSql } from '../db/forge-sql';
 import { kvsFollowUpProjectStore } from '../follow-ups/store';
 import { isSetupReady } from '../setup/service';
-import type { ActivityView, DecisionResult, InvestigationState } from '../shared/decisions';
+import type { ActivityLine, ActivityView, DecisionResult, InvestigationState } from '../shared/decisions';
 import type { FollowUpProject } from '../shared/follow-ups';
 import { uuidFor } from './findings';
 import { approverCheck } from './follow-ups';
@@ -136,20 +138,23 @@ export async function readActivity(payload: unknown, deps: Pick<DecisionDeps, 'r
     outcome: 'READY',
     investigation: investigationState(finding),
     more,
-    lines: activityOf(finding, actions, events, more).map((e) => {
-      const a = e.actionId === null ? undefined : byId.get(e.actionId);
-      return {
-        at: e.at,
-        kind: e.kind,
-        actorAccountId: e.actorAccountId,
-        from: e.from,
-        to: e.to,
-        reason: e.reason,
-        followUp: e.actionId === null ? null : { actionId: e.actionId, title: a?.title ?? '', jiraKey: a?.jiraKey ?? null },
-        evidence: e.evidence,
-        logged: e.logged,
-      };
-    }),
+    lines: activityOf(finding, actions, events, more).map((e) => activityLine(e, byId)),
+  };
+}
+
+/** A line as the pages show it, with its follow-up's title and issue as they are now. */
+export function activityLine(e: ActivityEntry, actionsById: ReadonlyMap<string, FindingAction>): ActivityLine {
+  const a = e.actionId === null ? undefined : actionsById.get(e.actionId);
+  return {
+    at: e.at,
+    kind: e.kind,
+    actorAccountId: e.actorAccountId,
+    from: e.from,
+    to: e.to,
+    reason: e.reason,
+    followUp: e.actionId === null ? null : { actionId: e.actionId, title: a?.title ?? '', jiraKey: a?.jiraKey ?? null },
+    evidence: e.evidence,
+    logged: e.logged,
   };
 }
 

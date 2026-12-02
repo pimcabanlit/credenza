@@ -12,7 +12,7 @@ import type {
   SaveFollowUpProjectRequest,
   SaveFollowUpProjectResult,
 } from './follow-ups';
-import type { ActivityView, DecisionResult, InvestigationStatus } from './decisions';
+import type { ActivityView, DecisionHistoryView, DecisionResult, InvestigationStatus } from './decisions';
 import type { AnalysisView, CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, RelatedWorkView, SaveFindingResult, Viewer } from './investigation';
 import type { RemediationView } from './remediation';
 import type { AddSampleRequest, AddSampleResult, SampleView } from './sample';
@@ -42,6 +42,7 @@ export type GlobalPageResolvers = {
   getActivity: (request: { findingId: string }) => ActivityView;
   /** Every follow-up across investigations, with its issue's status, assignee and due date read from Jira as the viewer. Reads only. */
   getRemediation: () => RemediationView;
+  getDecisionHistory: (request: { findingId?: string }) => DecisionHistoryView;
   /**
    * Confirms, dismisses, closes or reopens an investigation, with a written reason. Who decides is the platform's
    * account, checked with Jira as an approver is; the evidence the event holds is read by the server.

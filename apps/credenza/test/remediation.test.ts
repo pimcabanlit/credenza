@@ -65,9 +65,15 @@ describe('Remediation', () => {
     expect(counts).toEqual({ openInJira: 3, overdue: 1, done: 1, waiting: 1 });
   });
 
-  it("keeps the assignee approved when Jira's issue has none", () => {
-    const states = new Map([['LEO-401', state('LEO-401', 'new')]]);
-    expect(remediationRows([action(1, { ownerAccountId: 'acc-9' })], [], states, today).rows[0]!.assignee).toBe('acc-9');
+  it("shows the assignee and date approved when Jira's issue has none, says they are not on the issue, and is never overdue on that date", () => {
+    // Made without them (the create screen had no field), or cleared in Jira since: Jira answered, and the issue carries neither.
+    const states = new Map([['LEO-401', state('LEO-401', 'indeterminate')], ['LEO-402', state('LEO-402', 'new', { assignee: 'acc-jira', dueDate: '2026-11-01' })]]);
+    const { rows, counts } = remediationRows([action(1, { ownerAccountId: 'acc-9', dueDate: '2026-11-01' }), action(2, { ownerAccountId: 'acc-9', dueDate: '2026-11-01' })], [], states, today);
+    expect(rows[0]).toMatchObject({ assignee: 'acc-9', dueDate: '2026-11-01', notOnIssue: { assignee: true, dueDate: true }, overdue: false });
+    // On the issue: Jira's own values, and overdue on Jira's date.
+    expect(rows[1]).toMatchObject({ assignee: 'acc-jira', notOnIssue: { assignee: false, dueDate: false }, overdue: true });
+    expect(counts.overdue).toBe(1);
+    expect(remediationNotes({ outcome: 'READY', rows, counts, today, more: false, jiraNote: null }).some((n) => n.startsWith('"Not on the issue"'))).toBe(true);
   });
 
   it("shows Credenza's side when Jira couldn't be read", () => {

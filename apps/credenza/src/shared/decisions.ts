@@ -48,3 +48,33 @@ export interface ActivityLine {
 export type ActivityView =
   | { outcome: 'NO_SETUP' | 'NOT_FOUND' }
   | { outcome: 'READY'; investigation: InvestigationState; lines: ActivityLine[]; /** True when the log holds more events than are read. */ more: boolean };
+
+/** One line of Decision history: an activity line, and the investigation it belongs to. */
+export interface HistoryLine extends ActivityLine {
+  findingId: string;
+  /** The investigation's name: its segment, in words. */
+  investigation: string;
+}
+
+/** An investigation the picker offers. */
+export interface HistoryInvestigation {
+  findingId: string;
+  name: string;
+  cohorts: string;
+}
+
+export type DecisionHistoryView =
+  | { outcome: 'NO_SETUP' | 'NOT_FOUND' }
+  | {
+      outcome: 'READY';
+      /** The investigation it is filtered to, or null for every one. */
+      findingId: string | null;
+      /** Newest first. */
+      lines: HistoryLine[];
+      /** The newest investigations, for the picker, and whether there are more. */
+      investigations: HistoryInvestigation[];
+      /** Lines older than this (UTC, `YYYY-MM-DD HH:MM:SS`) are not shown, because not everything before it was read; null when all was. */
+      cutoff: string | null;
+      /** True when the log holds more than is shown (for one investigation: more events than are read). */
+      more: boolean;
+    };

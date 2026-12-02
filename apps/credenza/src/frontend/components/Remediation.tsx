@@ -6,7 +6,7 @@
 import React from 'react';
 import { Box, DynamicTable, Link, Lozenge, SectionMessage, Spinner, Stack, Text, User, xcss } from '@forge/react';
 import { useNavigation } from '../router';
-import { credenzaStatus, dueWords, EMPTY, jiraWords, REMEDIATION_LEAD, remediationNotes, TILES } from '../remediation-text';
+import { credenzaStatus, dueWords, EMPTY, jiraWords, NOT_ON_ISSUE, REMEDIATION_LEAD, remediationNotes, TILES } from '../remediation-text';
 import { useRemediation } from '../useInvestigation';
 import { useSectionHeight } from '../useSectionHeight';
 import { Card, LinkText, SectionTitle, StatTile, Tiles } from './page';
@@ -78,8 +78,8 @@ export function RemediationSection() {
                         { key: 'investigation', content: <LinkText onClick={() => navigate({ section: 'investigations', findingId: r.findingId, part: 'follow-ups' })}>{r.investigation}</LinkText> },
                         { key: 'credenza', content: <Lozenge appearance={status.appearance}>{status.text}</Lozenge> },
                         { key: 'jira', content: 'lozenge' in jira ? <Lozenge appearance={jira.lozenge.appearance}>{jira.lozenge.text}</Lozenge> : <Text color="color.text.subtle">{jira.text}</Text> },
-                        { key: 'assignee', content: r.assignee ? <User accountId={r.assignee} /> : <Text color="color.text.subtle">None</Text> },
-                        { key: 'due', content: r.dueDate ? <Text>{dueWords(r)}</Text> : <Text color="color.text.subtle">None</Text> },
+                        { key: 'assignee', content: r.assignee ? <Stack space="space.025"><User accountId={r.assignee} />{r.notOnIssue.assignee ? <Text size="small" color="color.text.subtle">{NOT_ON_ISSUE}</Text> : null}</Stack> : <Text color="color.text.subtle">None</Text> },
+                        { key: 'due', content: r.dueDate ? <Stack space="space.025"><Text>{dueWords(r)}</Text>{r.notOnIssue.dueDate ? <Text size="small" color="color.text.subtle">{NOT_ON_ISSUE}</Text> : null}</Stack> : <Text color="color.text.subtle">None</Text> },
                         { key: 'overdue', content: r.overdue ? <Lozenge appearance="removed">Overdue</Lozenge> : '' },
                       ],
                     };

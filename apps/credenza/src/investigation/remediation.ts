@@ -47,8 +47,10 @@ export function remediationRows(
     const jira: JiraState = !a.jiraKey ? { state: 'NO_ISSUE' } : !states ? { state: 'UNREAD' } : issue ? { state: 'READ', status: issue.status, category: issue.category } : { state: 'HIDDEN' };
     const done = issue?.category === 'done';
     const dueDate = issue?.dueDate ?? a.dueDate;
-    // Overdue only where Credenza knows the work isn't done: no issue yet, or Jira answered and it isn't Done.
-    const known = jira.state === 'NO_ISSUE' || jira.state === 'READ';
+    const notOnIssue = { assignee: !!issue && issue.assignee === null && a.ownerAccountId !== null, dueDate: !!issue && issue.dueDate === null && a.dueDate !== null };
+    // Overdue only where Credenza knows the work isn't done, against the date the work carries: no issue yet,
+    // or Jira answered with its own date and it isn't Done.
+    const known = jira.state === 'NO_ISSUE' || (jira.state === 'READ' && !notOnIssue.dueDate);
     return {
       actionId: a.actionId,
       findingId: a.findingId,
@@ -62,6 +64,7 @@ export function remediationRows(
       // Jira's when it has one; the one approved when the issue was made without (or Jira can't be read).
       assignee: issue?.assignee ?? a.ownerAccountId,
       dueDate,
+      notOnIssue,
       overdue: known && a.status !== 'REJECTED' && dueDate !== null && dueDate < today && !done,
       done,
     };

@@ -30,7 +30,15 @@ export interface RemediationRow {
   assignee: string | null;
   /** `YYYY-MM-DD`: Jira's once the issue is read and has one; otherwise Credenza's. */
   dueDate: string | null;
-  /** Past its due date and known not to be done: no issue yet, or Jira answered and it isn't Done. Never for a rejected follow-up. */
+  /**
+   * Jira answered and the issue has no assignee or no due date, but one was approved in Credenza: the
+   * approved one is shown, said to be not on the issue (it was left out, or since cleared in Jira).
+   */
+  notOnIssue: { assignee: boolean; dueDate: boolean };
+  /**
+   * Past the due date the work carries and known not to be done: no issue yet and Credenza's date, or Jira
+   * answered with its own date and the issue isn't Done. Never for a rejected follow-up.
+   */
   overdue: boolean;
   /** Done in Jira. */
   done: boolean;

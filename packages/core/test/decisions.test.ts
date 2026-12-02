@@ -21,17 +21,23 @@ import {
   followEventStatement,
   followUpEvent,
   followUpEventKey,
+  historyCutoff,
+  historyOf,
   insertEventStatement,
   MAX_EVENTS,
   MAX_REASON,
+  MAX_RECENT_EVENTS,
   NO_EVIDENCE,
   parseEvent,
   parseEventList,
+  parseRecentEvents,
+  recentEventsQuery,
   settle,
   STATUS_CHANGES,
   type DecisionEvent,
   type EventRow,
 } from '../src/sql/decisions';
+import { actionsForFindingsQuery, MAX_ACTIONS } from '../src/sql/actions';
 import { INVESTIGATION_STATUSES, parseFinding, type Finding, type FindingRow } from '../src/sql/findings';
 import type { Statement } from '../src/sql/queries';
 import { DATA_TABLES } from '../src/sql/schema';
@@ -449,6 +455,73 @@ describe('an investigation\'s activity', () => {
     expect(mixed.map((a) => [a.to, a.logged])).toEqual([['OPEN', false], ['PROPOSED', false], ['APPROVED', true], ['CREATED', false]]);
     // A follow-up of another finding is not this one's activity.
     expect(activityOf(f, [action({ findingId: idFor('other') })], [])).toHaveLength(1);
+  });
+});
+
+describe('Decision history', () => {
+  const finding = (over: Partial<FindingRow> = {}): Finding => parseFinding({ ...findingRowOf(saveFinding()), ...over });
+  const OTHER = idFor('other finding');
+
+  it('reads the newest events across the log on the created_at index, one past the cap', () => {
+    const q = recentEventsQuery();
+    expect(q.query).toMatch(/FROM decision_event USE INDEX \(idx_event_created\) ORDER BY created_at DESC LIMIT 301$/);
+    expect(q.params).toEqual([]);
+    expect(q.query).not.toMatch(/WHERE/);
+    const row = eventRowOf(insertEventStatement(statusEvent()));
+    expect(parseRecentEvents(Array.from({ length: MAX_RECENT_EVENTS + 1 }, () => row))).toMatchObject({ more: true });
+    expect(parseRecentEvents([row]).events).toEqual([statusEvent()]);
+  });
+
+  it('reads the follow-ups of many investigations with bound ids, and refuses a bad list', () => {
+    const q = actionsForFindingsQuery([FINDING_ID, OTHER, FINDING_ID]);
+    expect(q.params).toEqual([FINDING_ID, OTHER]);
+    expect(q.query).toMatch(/WHERE finding_id IN \(\?, \?\) ORDER BY finding_id, proposed_at, action_id LIMIT 41$/);
+    expect(2 * MAX_ACTIONS).toBe(40);
+    expect(() => actionsForFindingsQuery([])).toThrow();
+    expect(() => actionsForFindingsQuery(["x' OR 1=1"])).toThrow();
+    expect(() => actionsForFindingsQuery(Array.from({ length: 101 }, (_, i) => idFor(`f${i}`)))).toThrow();
+  });
+
+  it('is each investigation\'s activity, newest first, interleaved by time without reordering any one', () => {
+    const a = finding();
+    const b = finding({ finding_id: OTHER, created_at: '2026-12-02 03:00:00' });
+    const e = (seq: number, from: string, to: string, at: string) => statusEvent({ seq, eventId: idFor(eventKey(FINDING_ID, seq)), from, to, createdAt: at });
+    // The reopening (2) was stamped a second before the closing (1) it followed: Activity keeps 1 before 2.
+    const events = [e(0, 'OPEN', 'CONFIRMED', '2026-12-03 02:00:00'), e(1, 'CONFIRMED', 'CLOSED', '2026-12-03 02:05:01'), e(2, 'CLOSED', 'OPEN', '2026-12-03 02:05:00')];
+    const bOwner = statusEvent({ findingId: OTHER, eventId: idFor(eventKey(OTHER, 0)), kind: 'OWNER', reason: null, from: null, to: 'acc-3', evidence: NO_EVIDENCE, createdAt: '2026-12-03 02:04:00' });
+    const history = historyOf([b, a], [action()], [bOwner, ...events]);
+    expect(history.map((h) => [h.findingId === FINDING_ID ? 'a' : 'b', h.kind, h.to])).toEqual([
+      ['a', 'STATUS', 'OPEN'],
+      ['a', 'STATUS', 'CLOSED'],
+      ['b', 'OWNER', 'acc-3'],
+      ['a', 'STATUS', 'CONFIRMED'],
+      ['b', 'OPENED', 'OPEN'],
+      ['a', 'FOLLOW_UP', 'PROPOSED'],
+      ['a', 'OPENED', 'OPEN'],
+    ]);
+    // One investigation's lines are exactly its Activity, reversed.
+    const own = history.filter((h) => h.findingId === FINDING_ID);
+    expect(own).toEqual(activityOf(a, [action()], events).reverse().map((line) => ({ ...line, findingId: FINDING_ID })));
+  });
+
+  it('shows nothing before the cutoff, and no line read from a row at it', () => {
+    const f = finding();
+    const old = action({ status: 'REJECTED', approvedBy: 'acc-2', approvedAt: '2026-12-03 02:00:00' });
+    const confirmed = statusEvent({ createdAt: '2026-12-03 02:00:00' });
+    expect(historyOf([f], [old], [confirmed]).map((h) => h.to)).toEqual(['CONFIRMED', 'REJECTED', 'PROPOSED', 'OPEN']);
+    expect(historyOf([f], [old], [confirmed], '2026-12-03 02:00:00').map((h) => h.to)).toEqual(['CONFIRMED']);
+    expect(historyOf([finding({ created_at: '2026-12-03 02:00:00' })], [], [], '2026-12-03 02:00:00').map((h) => h.kind)).toEqual(['OPENED']);
+  });
+
+  it('cuts at the oldest event read when the log holds more, and at the oldest investigation read when there are more', () => {
+    const f = finding();
+    const events = [statusEvent({ createdAt: '2026-12-03 02:00:00' }), statusEvent({ createdAt: '2026-12-02 05:00:00' })];
+    expect(historyCutoff(events, false, [f], false)).toBeNull();
+    expect(historyCutoff(events, true, [f], false)).toBe('2026-12-02 05:00:00');
+    expect(historyCutoff(events, false, [f], true)).toBe('2026-12-01 02:00:00');
+    // Both: the later of the two, so neither leaves a gap.
+    expect(historyCutoff(events, true, [f], true)).toBe('2026-12-02 05:00:00');
+    expect(historyCutoff([], true, [], true)).toBeNull();
   });
 });
 

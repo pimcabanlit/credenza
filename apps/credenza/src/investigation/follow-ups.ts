@@ -312,8 +312,10 @@ async function createFor(deps: FollowUpsDeps, a: FindingAction, f: Finding, proj
       key = await createIssue(deps.atl, issue);
     } catch (error) {
       // A 400 that names the assignee or the due date created nothing: made once more without the field(s) named.
-      refused = refusedFields(error);
-      if (!refused || (!(refused.assignee && issue.assignee) && !(refused.dueDate && issue.dueDate))) throw error;
+      const named = refusedFields(error);
+      // Only a field that was sent counts as refused: Jira can name one it was never given.
+      refused = named && { assignee: issue.assignee ? named.assignee : null, dueDate: issue.dueDate ? named.dueDate : null };
+      if (!refused || (!refused.assignee && !refused.dueDate)) throw error;
       deps.log(`Follow-up ${a.actionId}: Jira refused ${[refused.assignee ? 'the assignee' : '', refused.dueDate ? 'the due date' : ''].filter(Boolean).join(' and ')}, made again without`);
       key = await createIssue(deps.atl, { ...issue, assignee: refused.assignee ? null : issue.assignee, dueDate: refused.dueDate ? null : issue.dueDate });
     }

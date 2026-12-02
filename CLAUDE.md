@@ -125,7 +125,8 @@ npm test            # Vitest for every workspace: core's schema (held to data-mo
                     #   saving and reading a finding (an investigation: its status and owner, its analysis run again on the book loaded now, the
                     #   workspace's words and evidence levels), explaining it (the loans by policy, its pages and tickets), the sample content
                     #   on a fake Jira and Confluence, the follow-up project, a finding's follow-ups proposed, approved (with an assignee
-                    #   and a due date) and created, Remediation (Jira's status read as the viewer, Done and Overdue), the investigation's status, owner, decision log and activity, the agent's actions (inputs, figures, the finding saved once, its policies and tickets, links,
+                    #   and a due date) and created, Remediation (Jira's status read as the viewer, Done and Overdue), Decision history (the 2024 story read back as its
+                    #   Activity, for it and across investigations, and the agent's get-decision-history), the investigation's status, owner, decision log and activity, the agent's actions (inputs, figures, the finding saved once, its policies and tickets, links,
                     #   the account from the context, its follow-ups read and proposed with nothing created in Jira, each call recorded
                     #   as a step, its explanation saved and checked on the finding's Explanation tab), a finding's related
                     #   work from Teamwork Graph (on a fake graph), the agent test set (asked, then scored against the asker's
@@ -177,14 +178,15 @@ container. It uses no secrets and never deploys.
   `src/actions/drafts.ts` (`followUpDrafts`: a finding's follow-ups written from its loans by policy and `POLICIES`, pure: the
   cap, the income checks, the exceptions with the tickets Explain found, or a general review),
   `src/sql/actions.ts` (`finding_action`: `actionKey`, `checkFollowUpText`, `checkDueDate` and `checkAssignee`, the insert that keeps a draft proposed before,
-  the approval with its assignee and due date, `remediationQuery` (every investigation's follow-ups, newest first, capped at 100),
+  the approval with its assignee and due date, `remediationQuery` (every investigation's follow-ups, newest first, capped at 100), `actionsForFindingsQuery` (many investigations' follow-ups),
   the reads, the three conditional status changes, each changing no row unless the status is the one before it, and
   `claimCreateStatement`, one search-and-create at a time),
   `src/sql/decisions.ts` (the investigation's status and the append-only `decision_event` log: `STATUS_CHANGES`, `checkReason`,
   the evidence an event holds, `eventKey` and `followUpEventKey`, the one insert, `followEventStatement` (the row follows its
   event only while it is at the event's number), `settle`, `changeStatus` and `changeOwner` behind the app's `SqlRunner` (the
   event first, then the row), `followUpEvent`, built from a follow-up's row, and `activityOf`, the log merged with what the
-  rows say for changes it has no event for),
+  rows say for changes it has no event for; Phase 6, task 6: `recentEventsQuery`, the newest 300 across the log on `idx_event_created`,
+  `historyCutoff` and `historyOf`, every investigation's activity merged newest first),
   `src/agent/numbers.ts` (the number check, after Qorren's: `numbersIn`, what counts as a figure and what is a name,
   `canonical`, and `checkNumbers`, each figure matched exactly or as a rounding to fewer decimals in the same unit), `src/sql/agent.ts`
   (`agent_step`: `stepNumbers`, every number in an action's answer; the insert; `checkExplanationText`; the newest
@@ -243,7 +245,9 @@ container. It uses no secrets and never deploys.
   minute first, and each change added to the decision log, `logEvent`; Phase 6, task 5: the assignee and due date approved, sent where
   the create screen takes them, the issue made unassigned when Jira refuses the assignee), `src/investigation/remediation.ts` (Phase 6,
   task 5: `remediationRows`, pure, and `readRemediation` behind the `getRemediation` resolver, with its contract in `src/shared/remediation.ts`,
-  shown by `components/Remediation.tsx`, the sidebar's Act > Remediation, with the words in `remediation-text.ts`), `src/investigation/decisions.ts` (Phase 5, task 1:
+  shown by `components/Remediation.tsx`, the sidebar's Act > Remediation, with the words in `remediation-text.ts`), `src/investigation/history.ts` (Phase 6, task 6: `readDecisionHistory` behind the
+  `getDecisionHistory` resolver, one investigation's Activity newest first or every one's merged, shown by `components/DecisionHistory.tsx`,
+  the sidebar's Govern > Decision history, with the words in `history-text.ts`), `src/investigation/decisions.ts` (Phase 5, task 1:
   `runChangeStatus`, `runChangeOwner` and `readActivity` over core's `sql/decisions.ts`, the changer checked with Jira as an
   approver is, with the contract in `src/shared/decisions.ts`; the global page's `changeInvestigationStatus` and `changeInvestigationOwner` resolvers call them from the Summary's buttons and `components/Decide.tsx`, the dialog that takes the reason and lists the evidence read, Phase 5, task 3), shown by
   `components/FollowUps.tsx` (the drafts, the follow-ups proposed, the approve dialog) with the words in `follow-ups-text.ts`;
@@ -257,8 +261,8 @@ container. It uses no secrets and never deploys.
   failure in plain words) and `src/seed/service.ts` (what the resolvers call). The investigation:
   `src/investigation/curves.ts` (`getCurves`: the cohort curves once the latest load is DONE, one read
   of `cohort_default_agg` added up by core; `getViewer`: whether the viewer is a Jira admin). The global
-  page has five sections in Jira's sidebar, four under Investigate and Remediation under Act (manifest `sections`, `layout: basic`; docs/architecture.md,
-  "The global page"): `routing.ts` (the routes, `investigations/<id>/<part>` and the older `findings/<id>`, pure), `router.tsx` (`view.createHistory()`, the tab
+  page has six sections in Jira's sidebar, four under Investigate, Remediation under Act and Decision history under Govern (manifest `sections`, `layout: basic`; docs/architecture.md,
+  "The global page"): `routing.ts` (the routes, `investigations/<id>/<part>`, `history/<id>` and the older `findings/<id>`, pure), `router.tsx` (`view.createHistory()`, the tab
   title) and `pinned-height.ts` (from Qorren: how tall a section may be under its pinned header, followed by `useSectionHeight.ts`).
   `components/Investigation.tsx` picks the section, holds the picks and the last drill-down, and pins the
   pickers and "Find potential drivers" above the section; before the book is loaded it says where things
@@ -303,7 +307,8 @@ container. It uses no secrets and never deploys.
   `related.ts` (`find-related-work` from `runRelated`: counts in the summary, titles and names only in quoted text; the
   site's cloud id from the function's install context, `cloudIdFrom` in `handlers.ts`),
   `follow-ups.ts` (`get-follow-ups` from `readFollowUps`, and `propose-follow-ups`, the one `CREATE`: kinds only, code's drafts
-  saved as PROPOSED through `runPropose`, the proposer from the context), `explanation.ts` (`save-explanation`, `CREATE`: the
+  saved as PROPOSED through `runPropose`, the proposer from the context), `history.ts` (`get-decision-history`, `GET`: the Decision history read, people as "you" or "a
+  person", reasons and titles quoted), `explanation.ts` (`save-explanation`, `CREATE`: the
   agent's text saved as a new `agent_step` row and the check's verdict; the tab's read, checked each time it opens, is
   `src/investigation/explanation.ts`, behind the `getExplanation` resolver, with its contract in `src/shared/explanation.ts`),
   `inputs.ts` (each input's form), `links.ts` (full links: the site's base URL from Jira's server info and the global

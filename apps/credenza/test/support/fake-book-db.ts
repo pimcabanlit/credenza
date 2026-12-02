@@ -324,6 +324,14 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
           const order = (a: EventRow, b: EventRow) => (a.created_at === b.created_at ? (a.event_id < b.event_id ? -1 : 1) : a.created_at < b.created_at ? 1 : -1);
           return [...events.values()].filter((e) => e.finding_id === s.params[0]).sort(order).slice(0, 201).map((e) => ({ ...e })) as T[];
         }
+        if (/FROM decision_event USE INDEX \(idx_event_created\) ORDER BY created_at DESC LIMIT 301$/.test(s.query)) {
+          const order = (a: EventRow, b: EventRow) => (a.created_at === b.created_at ? (a.event_id < b.event_id ? -1 : 1) : a.created_at < b.created_at ? 1 : -1);
+          return [...events.values()].sort(order).slice(0, 301).map((e) => ({ ...e })) as T[];
+        }
+        if (/FROM finding_action WHERE finding_id IN \((\?, )*\?\) ORDER BY finding_id, proposed_at, action_id LIMIT \d+$/.test(s.query)) {
+          const ids = new Set(s.params as string[]);
+          return [...actions.values()].filter((a) => ids.has(String(a.finding_id))).map((a) => ({ ...a })) as T[];
+        }
         if (/FROM finding_action WHERE action_id = \?/.test(s.query)) {
           const row = actions.get(s.params[0] as string);
           return (row ? [{ ...row }] : []) as T[];

@@ -403,6 +403,11 @@ investigation's own status and owner, and keeps the four evidence levels apart.
    gives the agent the same.
    Done when: the 2024 investigation's whole story (saved, three follow-ups proposed, two approved and
    created, one rejected, confirmed) reads back in order with who and when, the same as its Activity.
+   **Built (Dec 2, same plan):** no migration and no new scope. For one investigation it is the same read
+   as Activity, newest first; across investigations it merges each one's activity from the newest 300
+   events of the log (on `idx_event_created`) and the newest 100 investigations, and says how far back it
+   goes when there is more. The sidebar gains a Govern header. The agent's people are "you" or "a person"
+   (names would need `read:jira-user`); the page shows names.
 7. **Access controls** (after D4). Every resolver and agent action checks D4's rule on the server;
    anyone else gets one plain sentence. Jira, Confluence and Teamwork Graph are still read as the
    viewer, and approving still needs Create issues in the follow-up project.

@@ -535,6 +535,24 @@ describe('an assignee and a due date', () => {
     expect(followUps()).toEqual([expect.objectContaining({ assignee: 'assignee-8', dueDate: null })]);
   });
 
+  it('counts as refused only a field it sent, whatever else Jira names', async () => {
+    const { deps, atl, action, followUps } = await proposedOne();
+    atl.createScreen.delete('assignee');
+    // Jira names the due date it was sent, and the assignee it wasn't.
+    const original = atl.jira;
+    let creates = 0;
+    atl.jira = async (path, init) => {
+      if (init?.method === 'POST' && path.value === '/rest/api/3/issue' && creates++ === 0) return { ok: false, status: 400, text: async () => '{"errors":{"duedate":"Due date is not allowed.","assignee":"Field cannot be set."}}' };
+      return original(path, init);
+    };
+    const result = await approveWith(deps, action, { assignee: 'assignee-7', dueDate: '2026-12-09' });
+    expect(result.ok).toBe(true);
+    expect(result.message).not.toContain('Jira would not assign');
+    expect(result.message).toContain('Jira would not take the due date (Due date is not allowed)');
+    expect(result.message).toContain("Jira doesn't let you set an assignee");
+    expect(followUps()).toEqual([expect.objectContaining({ assignee: null, dueDate: null })]);
+  });
+
   it('a retry after a failed create uses the assignee and date stored at approval', async () => {
     const { deps, atl, action, followUps } = await proposedOne();
     // The create itself fails once (the create screen is read first, on a path that starts the same).

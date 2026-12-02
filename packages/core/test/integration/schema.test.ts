@@ -111,7 +111,9 @@ describe.skipIf(!TIDB_URL)('Forge SQL schema on TiDB', () => {
     };
     await db.insert('risk_finding', [finding]);
     const [row] = await db.rows<Record<string, unknown>>('SELECT * FROM risk_finding WHERE finding_id = ?', [finding.findingId]);
-    expect(row).toEqual(Object.fromEntries(Object.entries(finding).map(([k, v]) => [k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`), v])));
+    // The columns v012 added take their defaults: OPEN, no owner, no change, nobody recorded as opening it.
+    const defaults = { status: 'OPEN', owner_account_id: null, status_changed_by: null, status_changed_at: null, created_by: null, event_seq: 0 };
+    expect(row).toEqual({ ...Object.fromEntries(Object.entries(finding).map(([k, v]) => [k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`), v])), ...defaults });
     expect(JSON.parse(String(row!.segment_json))).toEqual({ channel: 'WEBI', riskBand: 'C', incomeVerified: 'NVRF' });
   });
 

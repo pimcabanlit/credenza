@@ -24,3 +24,4 @@ export * from './sql/actions';
 export * from './agent/numbers';
 export * from './sql/agent';
 export * from './agent/test-set';
+export * from './sql/decisions';

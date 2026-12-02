@@ -78,7 +78,8 @@ empty.
 
 Forge SQL has no foreign keys. Every book table keys its rows to a loan or a
 cohort, and the seed writes them from the same generated loans, so they stay in
-step; `finding_action.finding_id`, `agent_step.finding_id` and `seed_chunk.run_id`
+step; `finding_action.finding_id`, `agent_step.finding_id`, `decision_event.finding_id`,
+`decision_event.action_id` and `seed_chunk.run_id`
 are checked in code before a row is written. JSON is stored as `TEXT` and parsed in code, because
 Forge warns that the `JSON` type may not be supported later.
 
@@ -88,7 +89,7 @@ its cohort's rows and any cohort outside the book being loaded, then inserts
 its own in batches of at most 400 rows with bound parameters. So a chunk run
 twice, or again after it stopped between its deletes and its inserts, leaves
 the same rows, and a reseed with other settings replaces the book quarter by
-quarter. A reseed keeps the findings, actions, the seed log and the agent's steps.
+quarter. A reseed keeps the findings, actions, the seed log, the agent's steps and the decision log.
 
 ### `loan_origination`
 
@@ -211,6 +212,17 @@ written as a version 8 UUID, and the insert keeps the row already there
 (`ON DUPLICATE KEY UPDATE finding_id = finding_id`), with its first
 `created_at`. Primary key `finding_id`; index on `created_at`.
 
+A finding is also an investigation (Phase 5): the last six columns, added by
+`v012_investigation_status`, hold where it stands. Its status is OPEN (the
+default, so a finding saved before v012 reads as OPEN), then CONFIRMED or
+DISMISSED by a risk manager; a CONFIRMED one can be CLOSED, and a CONFIRMED,
+DISMISSED or CLOSED one reopened (OPEN). Every status or owner change is first
+written to `decision_event` as the investigation's event number `event_seq`,
+and the row then follows that event with one conditional `UPDATE ... WHERE
+finding_id = ? AND event_seq = ?`, which also moves `event_seq` on by one: two
+changes at once change it once, and a status never changes without its reason
+on record (see `decision_event`).
+
 | Column | Type | Meaning |
 |---|---|---|
 | `finding_id` | VARCHAR(36) | A UUID made by the app from the finding (above), lower case |
@@ -226,6 +238,12 @@ written as a version 8 UUID, and the insert keeps the row already there
 | `created_at` | DATETIME | When it was saved, UTC |
 | `confluence_page_ids` | TEXT | JSON list of the policy pages linked to it |
 | `jira_issue_keys` | TEXT | JSON list of the related Jira issues |
+| `status` | VARCHAR(10) | OPEN, CONFIRMED, DISMISSED or CLOSED; OPEN by default |
+| `owner_account_id` | VARCHAR(128), null | Atlassian account of the risk manager who owns it; empty until someone takes it |
+| `status_changed_by` | VARCHAR(128), null | Account that last changed the status; empty while it has never changed |
+| `status_changed_at` | DATETIME, null | When, UTC |
+| `created_by` | VARCHAR(128), null | Account that opened it, from the platform's context; empty for a finding saved before v012 |
+| `event_seq` | INT | How many status and owner changes it has had: the `seq` of its next event in `decision_event`; 0 by default |
 
 ### `finding_action`
 
@@ -242,8 +260,9 @@ created, `create_started_at` is claimed the same way, `WHERE status =
 back: one of two creates at once goes ahead, and a retry waits until Jira's
 search has caught up with an issue whose answer was lost. The `action_id` is
 the SHA-256 of the finding id and the draft, written as a version 8 UUID, so a
-draft proposed again keeps its first row. The last five columns were added by
-`v010_finding_action_drafts`.
+draft proposed again keeps its first row. `title` to `create_started_at` were added by
+`v010_finding_action_drafts`, and `due_date` by `v013_finding_action_due_date`.
+After each of these changes the app adds one row to `decision_event`.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -260,6 +279,7 @@ draft proposed again keeps its first row. The last five columns were added by
 | `proposed_by` | VARCHAR(128), null | Account that proposed it |
 | `proposed_at` | DATETIME, null | When, UTC |
 | `create_started_at` | DATETIME, null | When the issue was last searched for and created, UTC: claimed by one create at a time |
+| `due_date` | DATE, null | When the follow-up is due (not used until Phase 6) |
 
 ### `seed_run`
 
@@ -325,6 +345,59 @@ logged and never changes the action's answer.
 | `numbers_json` | MEDIUMTEXT | Each number in the figures, the summary and the details, written canonically (`1234`, `9.58`), with where it was and the unit it was written in when it had one (`%`, `pp`, `bps`, `x`; at most 5,000). Fields of ids or keys (`pageIds`, `findingId`) are left out |
 | `explanation` | TEXT, null | The agent's explanation, on a `save-explanation` row only (at most 4,000 characters) |
 | `created_at` | DATETIME | When the action answered, UTC |
+
+### `decision_event`
+
+The decision log (Phase 5, task 1): one row for every change to an
+investigation (its status, its owner) or to one of its follow-ups (proposed,
+approved, rejected, created), with who, when, from what to what, the reason and
+what the investigation held at that moment. Primary key `event_id`; index on
+`(finding_id, created_at)`; index on `created_at`.
+
+The table is append-only. The code has one statement that writes it, an INSERT
+(`insertEventStatement` in `packages/core/src/sql/decisions.ts`), and none that
+updates or deletes a row; `packages/core/test/decisions.test.ts` reads every
+source file of core and the app and fails if one appears. A reseed keeps it.
+
+Forge SQL has no transactions, so each event's id is made from what it records,
+and the same change written twice is one row (`ON DUPLICATE KEY UPDATE event_id
+= event_id`):
+
+- A status or owner change (`kind` STATUS or OWNER) has the id SHA-256 of the
+  finding id and `seq`, the investigation's `event_seq` when the change was
+  asked for, written as a version 8 UUID. The event is written first, then
+  `risk_finding` follows it (`WHERE event_seq = ?`). Of two changes at once,
+  one event is stored; the other caller reads back an event that is not theirs
+  and is told someone else changed the investigation first. If the app stops
+  between the event and the row, the next read or change of the investigation
+  finishes the row from the event (`settle`).
+- A follow-up's event (`kind` FOLLOW_UP) is written right after the conditional
+  UPDATE of `finding_action` changed a row (or the insert made one), and is
+  built from that row. Its id is the SHA-256 of the action id and the status
+  reached, so a second click or a retry adds nothing. A failure to write it is
+  logged and never undoes the follow-up's change; the Activity list then reads
+  that change from `finding_action`'s own columns, as it does for follow-ups
+  decided before this table existed (`activityOf`). A CREATED event names who
+  ran the step that stored the issue's key, and when: usually the approver, or
+  whoever used "Create the issue" after a failure.
+
+The Activity list reads an investigation's newest 200 events and shows status
+and owner changes in the order of their `seq`, whatever second each was
+stamped with.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `event_id` | VARCHAR(36) | A UUID made by the app from what the event records (above), lower case |
+| `finding_id` | VARCHAR(36) | The investigation (`risk_finding.finding_id`), checked in code |
+| `action_id` | VARCHAR(36), null | The follow-up (`finding_action.action_id`) for a FOLLOW_UP event, checked in code; empty otherwise |
+| `kind` | VARCHAR(16) | STATUS, OWNER or FOLLOW_UP |
+| `seq` | INT, null | The number of a STATUS or OWNER event among its investigation's, from 0; empty for a FOLLOW_UP event |
+| `from_value` | VARCHAR(128), null | What it was before: a status, an owner's account, a follow-up's status; empty when there was none |
+| `to_value` | VARCHAR(128), null | What it became; empty when an owner was removed |
+| `actor_account_id` | VARCHAR(128) | Atlassian account that made the change, from the platform's context |
+| `reason` | TEXT, null | The reason the person wrote, for a STATUS event (required, at most 2,000 characters); empty otherwise |
+| `evidence_json` | TEXT | JSON object of what the event rests on, read by the server, never sent by the page: `pages` (Confluence page ids), `issues` (Jira issue keys), `followUps` (each with its action id, status and issue key) and `explanationStepId` (the newest saved explanation's `agent_step.step_id`). A STATUS event holds all four as the investigation had them then; a FOLLOW_UP event holds the finding's pages and issues and that one follow-up; an OWNER event holds none |
+| `created_at` | DATETIME | When the change was made, UTC |
 
 ## Metrics
 

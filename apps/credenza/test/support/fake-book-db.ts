@@ -6,7 +6,8 @@
 // numbers, and the update of its links; finding_action's insert (the first row kept), its reads and
 // its conditional status updates (a row changes only from the status the statement names); and the
 // exceptions under a policy version, for the sample tickets; and agent_step's insert, a finding's newest
-// explanation and the steps it may draw on. Core's integration tests hold
+// explanation and the steps it may draw on; and decision_event's one insert (the first row kept), its reads,
+// and risk_finding following an event (changed only while it is at the event's number). Core's integration tests hold
 // the real queries on TiDB to the same in-memory figures, so this tests the app's side without a
 // database. `reload` swaps the book under it, as loading it again does. Anything else throws.
 
@@ -20,6 +21,7 @@ import {
   type CurveRow,
   type ExceptionLoanRow,
   type ActionRow,
+  type EventRow,
   type FindingRow,
   type GeneratorConfig,
   type LoanSummary,
@@ -43,6 +45,8 @@ export interface FakeBookDb {
   findings: Map<string, FindingRow>;
   /** finding_action's rows, by id. */
   actions: Map<string, ActionRow>;
+  /** decision_event's rows, by id. */
+  events: Map<string, EventRow>;
   /** agent_step's rows, in the order written. */
   steps: AgentStepRow[];
   /** Loads another book (or the same one) after the findings were saved: a new run, finished at `finishedAt`. */
@@ -140,11 +144,30 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
     'created_at',
     'confluence_page_ids',
     'jira_issue_keys',
+    'created_by',
   ] as const;
   function insertFinding(s: Statement): number {
+    if (s.params.length !== FINDING_COLUMNS.length) throw new Error(`Unexpected finding insert: ${s.params.length} values`);
     const row = Object.fromEntries(FINDING_COLUMNS.map((c, i) => [c, s.params[i]])) as unknown as FindingRow;
     if (findings.has(row.finding_id)) return 1;
-    findings.set(row.finding_id, row);
+    // The columns the insert leaves to their defaults (v012).
+    findings.set(row.finding_id, { ...row, status: 'OPEN', owner_account_id: null, status_changed_by: null, status_changed_at: null, event_seq: 0 });
+    return 1;
+  }
+
+  /** decision_event's rows, by id: only ever added to. */
+  const events = new Map<string, EventRow>();
+  function insertEvent(s: Statement): number {
+    const [event_id, finding_id, action_id, kind, seq, from_value, to_value, actor_account_id, reason, evidence_json, created_at] = s.params as [string, string, string | null, string, number | null, string | null, string | null, string, string | null, string, string];
+    if (events.has(event_id)) return 1;
+    events.set(event_id, { event_id, finding_id, action_id, kind, seq, from_value, to_value, actor_account_id, reason, evidence_json, created_at });
+    return 1;
+  }
+  /** The row follows its event: changed only while it is at the event's number. */
+  function followEvent(id: string, seq: number, change: Partial<FindingRow>): number {
+    const row = findings.get(id);
+    if (!row || Number(row.event_seq ?? 0) !== seq) return 0;
+    findings.set(id, { ...row, ...change });
     return 1;
   }
   const newestFirst = (a: FindingRow, b: FindingRow) => (a.created_at === b.created_at ? (a.finding_id < b.finding_id ? -1 : 1) : a.created_at < b.created_at ? 1 : -1);
@@ -223,6 +246,7 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
     writes,
     findings,
     actions,
+    events,
     steps,
     reload: (book, finishedAt, nextStatus = 'DONE') => {
       config = book.config;
@@ -241,6 +265,15 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
           if (!row) return 0;
           findings.set(row.finding_id, { ...row, confluence_page_ids: s.params[0] as string, jira_issue_keys: s.params[1] as string });
           return 1;
+        }
+        if (/^INSERT INTO decision_event \(.*\) VALUES \((\?, ){10}\?\)\nON DUPLICATE KEY UPDATE event_id = event_id$/.test(s.query)) return insertEvent(s);
+        if (/^UPDATE risk_finding SET status = \?, status_changed_by = \?, status_changed_at = \?, event_seq = \? WHERE finding_id = \? AND event_seq = \?$/.test(s.query)) {
+          const [status, by, at, next, id, seq] = s.params as [string, string, string, number, string, number];
+          return followEvent(id, seq, { status, status_changed_by: by, status_changed_at: at, event_seq: next });
+        }
+        if (/^UPDATE risk_finding SET owner_account_id = \?, event_seq = \? WHERE finding_id = \? AND event_seq = \?$/.test(s.query)) {
+          const [owner, next, id, seq] = s.params as [string | null, number, string, number];
+          return followEvent(id, seq, { owner_account_id: owner, event_seq: next });
         }
         if (/^INSERT INTO finding_action /.test(s.query)) return insertAction(s);
         if (/^UPDATE finding_action SET status = 'APPROVED', title = \?, description = \?, approved_by = \?, approved_at = \? WHERE action_id = \? AND status = 'PROPOSED'$/.test(s.query)) {
@@ -281,6 +314,14 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
           return (row ? [row] : []) as T[];
         }
         if (/FROM risk_finding ORDER BY created_at DESC/.test(s.query)) return [...findings.values()].sort(newestFirst) as T[];
+        if (/FROM decision_event WHERE event_id = \? LIMIT 2$/.test(s.query)) {
+          const row = events.get(s.params[0] as string);
+          return (row ? [{ ...row }] : []) as T[];
+        }
+        if (/FROM decision_event WHERE finding_id = \? ORDER BY created_at DESC, event_id LIMIT 201$/.test(s.query)) {
+          const order = (a: EventRow, b: EventRow) => (a.created_at === b.created_at ? (a.event_id < b.event_id ? -1 : 1) : a.created_at < b.created_at ? 1 : -1);
+          return [...events.values()].filter((e) => e.finding_id === s.params[0]).sort(order).slice(0, 201).map((e) => ({ ...e })) as T[];
+        }
         if (/FROM finding_action WHERE action_id = \?/.test(s.query)) {
           const row = actions.get(s.params[0] as string);
           return (row ? [{ ...row }] : []) as T[];

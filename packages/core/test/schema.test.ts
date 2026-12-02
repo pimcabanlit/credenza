@@ -110,7 +110,7 @@ describe('Forge SQL migrations', () => {
     expect(MIGRATIONS).toHaveLength(TABLES.length + alters.length);
     for (const m of MIGRATIONS) {
       expect(m.sql).toMatch(/^(CREATE TABLE IF NOT EXISTS |ALTER TABLE [a-z_]+\n {2}ADD COLUMN IF NOT EXISTS )/);
-      expect(m.sql).not.toMatch(/FOREIGN KEY|REFERENCES|DROP|RENAME|MODIFY|CHANGE/i);
+      expect(m.sql).not.toMatch(/\b(FOREIGN KEY|REFERENCES|DROP|RENAME|MODIFY|CHANGE)\b/i);
     }
     // Every ALTER is of a table an earlier migration created, and every line of it is read.
     for (const m of alters) {
@@ -135,7 +135,7 @@ describe('Forge SQL migrations', () => {
   });
 
   it("keep findings, actions, the seed log and the agent's steps out of what a reseed empties", () => {
-    for (const t of ['risk_finding', 'finding_action', 'seed_run', 'seed_chunk', 'agent_step']) {
+    for (const t of ['risk_finding', 'finding_action', 'seed_run', 'seed_chunk', 'agent_step', 'decision_event']) {
       expect(DATA_TABLES).not.toContain(t as never);
       expect(TABLES).toContain(t as never);
     }

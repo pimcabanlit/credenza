@@ -7,7 +7,7 @@
  * is made by the caller (the app hashes `findingKey` with SHA-256), because core has no crypto.
  */
 import type { SegmentFilter } from '../analysis/segments';
-import { SEGMENT_DIMENSIONS, type Period, type SegmentDimension } from '../types';
+import { SEGMENT_DIMENSIONS, type InvestigationStatus, type Period, type SegmentDimension } from '../types';
 import { DIMENSION_COLUMNS, limitClause, sqlNumber, validCohorts, type Statement } from './queries';
 import type { SqlValue } from './rows';
 
@@ -46,7 +46,21 @@ export interface Finding extends FindingInput {
   createdAt: string;
   confluencePageIds: string[];
   jiraIssueKeys: string[];
+  /** Where the investigation stands; a finding saved before v012 is OPEN. */
+  status: InvestigationStatus;
+  /** The risk manager who owns it; null until someone takes it. */
+  ownerAccountId: string | null;
+  /** Who last changed the status, and when (UTC); null while it has never changed. */
+  statusChangedBy: string | null;
+  statusChangedAt: string | null;
+  /** Who opened it; null for a finding saved before v012. */
+  createdBy: string | null;
+  /** How many status and owner changes it has had: the number of its next event (`decisions.ts`). */
+  eventSeq: number;
 }
+
+/** The statuses an investigation may have (docs/data-model.md, `risk_finding.status`). */
+export const INVESTIGATION_STATUSES: readonly InvestigationStatus[] = ['OPEN', 'CONFIRMED', 'DISMISSED', 'CLOSED'];
 
 const PERIOD = /^\d{4}(0[1-9]|1[0-2])$/;
 const FINDING_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -101,7 +115,8 @@ export function findingKey(input: FindingInput): string {
   ]);
 }
 
-const COLUMNS = [
+/** The columns a save writes; the rest take their defaults (OPEN, no owner, no change yet). */
+const INSERT_COLUMNS = [
   'finding_id',
   'target_cohorts',
   'baseline_cohorts',
@@ -115,17 +130,24 @@ const COLUMNS = [
   'created_at',
   'confluence_page_ids',
   'jira_issue_keys',
+  'created_by',
 ] as const;
+
+const COLUMNS = [...INSERT_COLUMNS, 'status', 'owner_account_id', 'status_changed_by', 'status_changed_at', 'event_seq'] as const;
+
+const ACCOUNT_ID = /^[A-Za-z0-9:_-]{1,128}$/;
 
 /**
  * Saves a finding once. A second save of the same finding (the same id) changes nothing: `ON DUPLICATE
  * KEY UPDATE` of the key to itself, which, unlike `INSERT IGNORE`, still fails on anything but a
  * duplicate key. Drivers report the found row differently (mysql2 counts it, MySQL's default doesn't),
  * so whether this save made the row is read from the row's `created_at`, not from the count. The
- * links start empty; the Explain step fills them.
+ * links start empty; the Explain step fills them. `createdBy` is who opened it, from the platform's
+ * context; a finding saved again keeps who saved it first.
  */
-export function insertFindingStatement(findingId: string, input: FindingInput, createdAt: string): Statement {
+export function insertFindingStatement(findingId: string, input: FindingInput, createdAt: string, createdBy: string | null = null): Statement {
   if (!isFindingId(findingId)) throw new Error('Invalid finding id');
+  if (createdBy !== null && !ACCOUNT_ID.test(createdBy)) throw new Error('Invalid account id');
   const f = checkFinding(input);
   const params: SqlValue[] = [
     findingId,
@@ -141,9 +163,10 @@ export function insertFindingStatement(findingId: string, input: FindingInput, c
     createdAt,
     '[]',
     '[]',
+    createdBy,
   ];
   return {
-    query: `INSERT INTO risk_finding (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map(() => '?').join(', ')})
+    query: `INSERT INTO risk_finding (${INSERT_COLUMNS.join(', ')}) VALUES (${INSERT_COLUMNS.map(() => '?').join(', ')})
 ON DUPLICATE KEY UPDATE finding_id = finding_id`,
     params,
   };
@@ -181,6 +204,12 @@ export interface FindingRow {
   created_at: string;
   confluence_page_ids: string;
   jira_issue_keys: string;
+  created_by?: string | null;
+  status?: string;
+  owner_account_id?: string | null;
+  status_changed_by?: string | null;
+  status_changed_at?: string | null;
+  event_seq?: number | string;
 }
 
 function jsonList(text: string, column: string): string[] {
@@ -199,6 +228,11 @@ function jsonSegment(text: string): SegmentFilter {
 export function parseFinding(row: FindingRow): Finding {
   const metric = String(row.metric);
   if (!(FINDING_METRICS as readonly string[]).includes(metric)) throw new Error(`Unknown metric "${metric}"`);
+  const status = String(row.status ?? 'OPEN') as InvestigationStatus;
+  if (!INVESTIGATION_STATUSES.includes(status)) throw new Error(`Unknown status "${String(row.status)}"`);
+  const orNull = (v: unknown) => (v === null || v === undefined ? null : String(v));
+  const eventSeq = sqlNumber(row.event_seq ?? 0, 'event_seq');
+  if (!Number.isInteger(eventSeq) || eventSeq < 0) throw new Error('event_seq is not a count');
   return {
     findingId: String(row.finding_id),
     targetCohorts: validCohorts(jsonList(row.target_cohorts, 'target_cohorts')),
@@ -213,6 +247,12 @@ export function parseFinding(row: FindingRow): Finding {
     createdAt: String(row.created_at).replace('T', ' ').slice(0, 19),
     confluencePageIds: jsonList(row.confluence_page_ids, 'confluence_page_ids'),
     jiraIssueKeys: jsonList(row.jira_issue_keys, 'jira_issue_keys'),
+    status,
+    ownerAccountId: orNull(row.owner_account_id),
+    statusChangedBy: orNull(row.status_changed_by),
+    statusChangedAt: orNull(row.status_changed_at)?.replace('T', ' ').slice(0, 19) ?? null,
+    createdBy: orNull(row.created_by),
+    eventSeq,
   };
 }
 

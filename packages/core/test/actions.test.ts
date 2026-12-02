@@ -219,7 +219,9 @@ describe('finding_action statements', () => {
       proposedAt: '2026-12-02 01:18:00',
       approvedBy: 'acc-2',
       approvedAt: '2026-12-02 01:20:00',
+      dueDate: null,
     });
+    expect(parseAction({ ...row, due_date: '2026-12-31T00:00:00.000Z' }).dueDate).toBe('2026-12-31');
     expect(() => parseAction({ ...row, status: 'DONE' })).toThrow('Unknown status');
     expect(() => parseAction({ ...row, jira_key: '<b>' })).toThrow('Not an issue key');
     const rows = Array.from({ length: MAX_ACTIONS + 1 }, () => row);

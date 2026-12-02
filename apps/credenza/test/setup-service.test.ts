@@ -50,14 +50,14 @@ describe('the setup service', () => {
   it('queues a missing migration itself, as after a minor version that adds a table', async () => {
     mocks.readSetupRecord.mockResolvedValue({ schemaVersion: 'v008_create_seed_run', queuedAt: '2026-11-01T00:00:00.000Z' });
     mocks.listTables.mockResolvedValue(['seed_run']);
-    expect(await getSetupStatus()).toEqual({ state: 'SETTING_UP', tablesReady: 1, tablesTotal: 10 });
+    expect(await getSetupStatus()).toEqual({ state: 'SETTING_UP', tablesReady: 1, tablesTotal: 11 });
     expect(mocks.queueSchemaMigration).toHaveBeenCalledWith('PAGE');
   });
 
   it('still answers when the tables cannot be listed', async () => {
     mocks.readSetupRecord.mockResolvedValue({ queuedAt: new Date().toISOString() });
     mocks.listTables.mockRejectedValue(new Error('SQL not provisioned yet'));
-    expect(await getSetupStatus()).toEqual({ state: 'SETTING_UP', tablesReady: 0, tablesTotal: 10 });
+    expect(await getSetupStatus()).toEqual({ state: 'SETTING_UP', tablesReady: 0, tablesTotal: 11 });
     expect(mocks.queueSchemaMigration).not.toHaveBeenCalled();
   });
 });

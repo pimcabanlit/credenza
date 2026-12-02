@@ -156,7 +156,7 @@ async function noFinding(deps: AgentDeps, view: DrillDownView, pair: { target: s
  * The drill-down for two cohorts at one month on book. When it ends on a segment, the finding is saved
  * (once: asked again, the first is kept) and its id and link come back with the figures.
  */
-export async function explainCdrChange(deps: AgentDeps, inputs: Inputs): Promise<Outcome> {
+export async function explainCdrChange(deps: AgentDeps, inputs: Inputs, accountId: string | null = null): Promise<Outcome> {
   const run = await readLatestSeedRun(deps.runner);
   if (!run || run.status !== 'DONE') return { outcome: 'NO_BOOK', response: plain(NO_BOOK) };
   const target = cohortOf(inputs.target);
@@ -176,7 +176,7 @@ export async function explainCdrChange(deps: AgentDeps, inputs: Inputs): Promise
   } else return refusal('Give the target cohort with the baseline, the target alone for the same period a year before, or neither for the latest cohort against the one before it.');
 
   const monthsOnBook = month ?? HEADLINE_MOB;
-  const { result, view } = await saveFindingFrom({ ...pair, monthsOnBook }, deps);
+  const { result, view } = await saveFindingFrom({ ...pair, monthsOnBook }, deps, accountId);
   if (view.outcome === 'INVALID') {
     const curves = await readCurves(deps.runner);
     return refusal(curves.state === 'READY' ? `${view.reason} ${cohortsText(curves)}` : view.reason);

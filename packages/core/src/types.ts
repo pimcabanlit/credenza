@@ -194,7 +194,12 @@ export interface FindingAction {
   /** Who approved or rejected it, and when (UTC). */
   approvedBy: string | null;
   approvedAt: string | null;
+  /** When the work is due, `YYYY-MM-DD`; null until someone sets it (Phase 6). */
+  dueDate: string | null;
 }
+
+/** Where an investigation (a saved finding) stands. Only a person changes it, with a written reason. */
+export type InvestigationStatus = 'OPEN' | 'CONFIRMED' | 'DISMISSED' | 'CLOSED';
 
 /** Dimensions the drill-down can split a cohort by. Protected attributes are deliberately absent. */
 export const SEGMENT_DIMENSIONS = [

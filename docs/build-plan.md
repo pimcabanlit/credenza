@@ -325,14 +325,18 @@ The centerpiece, built first. It brings what Phases 3 and 4 built (the finding, 
 the checked explanation and the follow-ups) into one workspace a risk manager works through, adds the
 investigation's own status and owner, and keeps the four evidence levels apart.
 
-1. **The investigation's status and audit log.** Migration `v012`: `risk_finding` gains a status
-   (OPEN, CONFIRMED, DISMISSED or CLOSED; findings saved before read as OPEN), an owner, and who
-   changed the status and when; `finding_action` gains a due date. A new append-only `decision_event`
+1. **The investigation's status and audit log.** Migrations `v012` to `v014` (Forge SQL takes one
+   statement a migration): `risk_finding` gains a status
+   (OPEN, CONFIRMED, DISMISSED or CLOSED; findings saved before read as OPEN), an owner, who
+   changed the status and when, who opened it, and the number of its next event; `finding_action` gains a due date. A new append-only `decision_event`
    table gets one row for every change from now on (a status, an owner, a follow-up proposed, approved,
-   rejected or created): who, when, from and to, the reason, and the evidence ids at that moment. Each
-   status change is a conditional UPDATE from the status before it, then its event, each safe on its own.
-   Follow-ups decided before `v012` are read from `finding_action`'s own columns. `data-model.md`
-   changes in the same PR.
+   rejected or created): who, when, from and to, the reason, and the evidence ids at that moment. A
+   status or owner change writes its event first, under an id made from the investigation and the change's
+   number, and the row then follows it with one conditional UPDATE, each safe on its own: of two at once one
+   is made, and a status never changes without its reason on record. A follow-up's event is written right
+   after its conditional UPDATE, once.
+   Follow-ups decided before `v014` are read from `finding_action`'s own columns. `data-model.md`
+   changes in the same PR. The page does not show or change a status yet: that is tasks 2 and 3.
    Done when: on a local TiDB the migration runs twice, two status changes at once change it once, every
    change has exactly one event, and no statement in the code updates or deletes a `decision_event` row.
 2. **The workspace.** Findings becomes **Investigations**: the list shows each one's status, owner and
@@ -384,7 +388,7 @@ investigation's own status and owner, and keeps the four evidence levels apart.
 
 ### Phase 7: Monitor, the portfolio overview (Thu Dec 10 to Mon Dec 14)
 
-8. **The portfolio's reads, from the one book.** Migration `v013` adds `portfolio_segment_month_agg`:
+8. **The portfolio's reads, from the one book.** Migration `v015` adds `portfolio_segment_month_agg`:
    each cohort's month by risk band, product and channel (loans and principal outstanding, 30+ days
    past due, non-performing, new defaults and their EAD), written by the seed job, so the book is
    loaded again. Reads for the overview: principal outstanding, the NPL ratio, the 30+ DPD rate, new
@@ -472,7 +476,7 @@ Only after the core demo works end to end, in this order:
 | Two submissions in the same week as Qorren | Small tasks, feature freeze on Dec 14, submit on Dec 20, stretch goals kept out of the critical path |
 | Judges see Credenza and Qorren as too alike | Different users, problems, data and engines; keep the descriptions and videos clearly distinct (requirements-map.md) |
 | Ten tasks in twelve days, with Qorren submitting on Dec 21 | Built in the order of value: the workspace first, the overview last; the cut on Dec 10 above; the freeze date doesn't move |
-| `v013` means loading the book again, and the seed writes more rows | Measured on a local TiDB before the deploy (task 8); a load already takes about 5 minutes on the dev site |
+| `v015` means loading the book again, and the seed writes more rows | Measured on a local TiDB before the deploy (task 8); a load already takes about 5 minutes on the dev site |
 | The follow-up project's create screen has no due date or assignee field | Jira is asked first; the dialog says which field is missing and the issue is created without it, with the date kept in Credenza |
 | The agent words a potential driver as a cause | The prompt's evidence levels, and test-set cases that fail on "caused" or "because of" before a person confirms |
 

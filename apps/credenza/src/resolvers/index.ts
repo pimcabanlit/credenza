@@ -31,7 +31,8 @@ export const handler = makeResolver<GlobalPageResolvers>({
   // The payload is checked on the server, field by field, whatever the page sends.
   drillDown: ({ payload }) => drillDown(payload),
   // Only the picks are taken from the page; the figures saved are the server's own drill-down.
-  saveFinding: ({ payload }) => saveFinding(payload),
+  // Who opened the investigation is the platform's account, never the page's.
+  saveFinding: ({ payload, context }) => saveFinding(payload, accountOf(context)),
   listFindings,
   getFinding: ({ payload }) => getFinding(payload),
   // Searches as the viewer; only the page ids and issue keys found are stored on the finding.

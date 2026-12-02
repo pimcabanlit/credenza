@@ -4,7 +4,7 @@
 // read:jira-work (projects, permissions, the JQL searches) and write:jira-work (the bulk create).
 
 import { route } from '@forge/api';
-import { jiraCall, type Atlassian } from './client';
+import { jiraCall, ProductError, type Atlassian } from './client';
 
 export interface IssueTypeChoice {
   id: string;
@@ -225,15 +225,61 @@ export interface NewFollowUpIssue {
   description: string;
   actionId: string;
   findingId: string;
+  /** Sent only when the create screen has the field (`createFields`). */
+  assignee?: string | null;
+  /** `YYYY-MM-DD`; sent only when the create screen has the field. */
+  dueDate?: string | null;
+}
+
+/** Whether the follow-up project's create screen, for its issue type, takes an assignee and a due date. */
+export interface CreateFields {
+  assignee: boolean;
+  dueDate: boolean;
+}
+
+const ACCOUNT = /^[A-Za-z0-9:_-]{1,128}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The fields Jira's create screen has for an issue type in a project, asked as the user (who needs Create
+ * issues there): only whether `assignee` and `duedate` are among them. One page of 200 is more than a
+ * create screen holds.
+ */
+export async function createFields(atl: Atlassian, projectId: string, issueTypeId: string): Promise<CreateFields> {
+  if (!ID.test(projectId) || !ID.test(issueTypeId)) throw new Error('Not a project or issue type id');
+  const body = (await jiraCall(atl, route`/rest/api/3/issue/createmeta/${projectId}/issuetypes/${issueTypeId}?${new URLSearchParams({ maxResults: '200' })}`)) as {
+    fields?: Array<{ fieldId?: unknown }>;
+    results?: Array<{ fieldId?: unknown }>;
+  } | null;
+  const ids = new Set([...(body?.fields ?? []), ...(body?.results ?? [])].map((f) => f.fieldId));
+  return { assignee: ids.has('assignee'), dueDate: ids.has('duedate') };
+}
+
+/**
+ * What Jira said about each of the assignee and due date when it refused a create: a 400 whose field errors
+ * name them (`assignee: …`, `duedate: …`, as `errorDetail` joins them). Nothing was created. Null when the
+ * refusal was about something else.
+ */
+export function refusedFields(error: unknown): { assignee: string | null; dueDate: string | null } | null {
+  if (!(error instanceof ProductError) || error.status !== 400) return null;
+  const said = (field: string) => {
+    const m = new RegExp(`(?:^|\\s)${field}:\\s*(.*?)(?=\\s+[a-z][A-Za-z0-9_]*:\\s|$)`).exec(error.detail);
+    return m ? m[1]!.trim().replace(/\.$/, '').slice(0, 200) : null;
+  };
+  const found = { assignee: said('assignee'), dueDate: said('duedate') };
+  return found.assignee !== null || found.dueDate !== null ? found : null;
 }
 
 /**
  * Creates one follow-up issue, with the `credenza-action` property set in the same call, so the issue
- * can always be found again by its action. Returns its key.
+ * can always be found again by its action. Returns its key. The assignee and due date go in only when
+ * given; the caller sends only what the create screen has.
  */
 export async function createFollowUpIssue(atl: Atlassian, issue: NewFollowUpIssue): Promise<string> {
   if (!ID.test(issue.projectId) || !ID.test(issue.issueTypeId)) throw new Error('Not a project or issue type id');
   if (!UUID.test(issue.actionId) || !UUID.test(issue.findingId)) throw new Error('Not an action or finding id');
+  if (issue.assignee && !ACCOUNT.test(issue.assignee)) throw new Error('Not an account id');
+  if (issue.dueDate && !DAY.test(issue.dueDate)) throw new Error('Not a date');
   const body = (await jiraCall(atl, route`/rest/api/3/issue`, 'POST', {
     fields: {
       project: { id: issue.projectId },
@@ -241,6 +287,8 @@ export async function createFollowUpIssue(atl: Atlassian, issue: NewFollowUpIssu
       summary: issue.summary.replace(/\s+/g, ' ').trim().slice(0, 255),
       description: adf(issue.description),
       labels: [FOLLOW_UP_LABEL],
+      ...(issue.assignee ? { assignee: { accountId: issue.assignee } } : {}),
+      ...(issue.dueDate ? { duedate: issue.dueDate } : {}),
     },
     properties: [{ key: ACTION_PROPERTY, value: { actionId: issue.actionId, findingId: issue.findingId } }],
   })) as { key?: unknown } | null;
@@ -294,4 +342,42 @@ export async function issuesByKey(atl: Atlassian, keys: readonly string[]): Prom
     if (ISSUE_KEY.test(key) && ID.test(id)) found.set(key, id);
   }
   return keys.flatMap((key) => (found.has(key) ? [{ key, id: found.get(key)! }] : []));
+}
+
+/** Where a follow-up's issue stands in Jira now, as the viewer sees it. */
+export interface IssueState {
+  key: string;
+  /** The status's name, as the project calls it. */
+  status: string;
+  /** Jira's status category: new (To do), indeterminate (In progress) or done. */
+  category: 'new' | 'indeterminate' | 'done';
+  assignee: string | null;
+  /** `YYYY-MM-DD`, or null. */
+  dueDate: string | null;
+}
+
+const CATEGORIES = ['new', 'indeterminate', 'done'] as const;
+
+/**
+ * The status, assignee and due date of up to 100 issues, through bulk fetch as the user: an issue they
+ * can't see, or one Jira no longer has, is left out. Every field is checked; anything else is dropped.
+ */
+export async function issueStates(atl: Atlassian, keys: readonly string[]): Promise<IssueState[]> {
+  if (keys.length === 0) return [];
+  if (keys.length > MAX_BULK_FETCH || keys.some((k) => !ISSUE_KEY.test(k))) throw new Error('Not a list of issue keys');
+  const body = (await jiraCall(atl, route`/rest/api/3/issue/bulkfetch`, 'POST', { issueIdsOrKeys: keys, fields: ['status', 'assignee', 'duedate'] })) as {
+    issues?: Array<{ key?: unknown; fields?: { status?: { name?: unknown; statusCategory?: { key?: unknown } }; assignee?: { accountId?: unknown } | null; duedate?: unknown } }>;
+  } | null;
+  const found = new Map<string, IssueState>();
+  for (const i of body?.issues ?? []) {
+    const key = typeof i.key === 'string' ? i.key : '';
+    const f = i.fields ?? {};
+    const category = f.status?.statusCategory?.key;
+    if (!ISSUE_KEY.test(key) || !(CATEGORIES as readonly unknown[]).includes(category)) continue;
+    const name = typeof f.status?.name === 'string' && f.status.name.trim() !== '' ? f.status.name.trim().slice(0, 60) : String(category);
+    const assignee = typeof f.assignee?.accountId === 'string' && ACCOUNT.test(f.assignee.accountId) ? f.assignee.accountId : null;
+    const dueDate = typeof f.duedate === 'string' && DAY.test(f.duedate) ? f.duedate : null;
+    found.set(key, { key, status: name, category: category as IssueState['category'], assignee, dueDate });
+  }
+  return keys.flatMap((key) => (found.has(key) ? [found.get(key)!] : []));
 }

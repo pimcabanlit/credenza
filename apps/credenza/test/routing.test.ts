@@ -20,9 +20,12 @@ const ID = '0f3c2a1b-9d8e-8c7b-a6f5-e4d3c2b1a090';
 const OVERVIEW = { section: 'overview', findingId: null, part: null };
 
 describe("the global page's sections", () => {
-  it("are the manifest's sidebar, one section of four pages, each named as the page names it", () => {
+  it("are the manifest's sidebar, under the steps a risk manager works in, each named as the page names it", () => {
     expect(globalPage!.layout).toBe('basic');
-    expect(globalPage!.sections.map((s) => s.header)).toEqual(['Investigate']);
+    expect(globalPage!.sections.map((s) => [s.header, s.pages.map((p) => p.route)])).toEqual([
+      ['Investigate', ['overview', 'curves', 'drivers', 'investigations']],
+      ['Act', ['remediation']],
+    ]);
     const pages = globalPage!.sections.flatMap((s) => s.pages);
     expect(pages.map((p) => p.route)).toEqual([...ROUTES]);
     for (const p of pages) expect(routeTitle(p.route as (typeof ROUTES)[number])).toBe(p.title);
@@ -33,6 +36,8 @@ describe("the global page's sections", () => {
     expect(parseRoute('/drivers/')).toEqual({ section: 'drivers', findingId: null, part: null });
     expect(parseRoute('/curves?x=1')).toEqual({ section: 'curves', findingId: null, part: null });
     expect(parseRoute('/investigations')).toEqual({ section: 'investigations', findingId: null, part: null });
+    expect(parseRoute('/remediation')).toEqual({ section: 'remediation', findingId: null, part: null });
+    expect(parseRoute('/remediation/ca9d4ea6-2236-8e43-aea8-25fa2ee87cd1')).toEqual({ section: 'overview', findingId: null, part: null });
     for (const path of ['', undefined, '/drivers/extra', '/nowhere', '/investigations/a/b', '/findings/a/b']) expect(parseRoute(path)).toEqual(OVERVIEW);
   });
 

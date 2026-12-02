@@ -131,13 +131,51 @@ export function actionsForFindingQuery(findingId: string): Statement {
   };
 }
 
-/** PROPOSED to APPROVED, with the text as approved, by whom and when. Changes no row unless it was PROPOSED. */
-export function approveActionStatement(actionId: string, title: string, description: string, approvedBy: string, approvedAt: string): Statement {
+const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** The earliest and latest due dates taken: wide enough for a backdated one, narrow enough to catch a typo. */
+export const DUE_DATE_RANGE = { first: '2020-01-01', last: '2100-12-31' } as const;
+
+/**
+ * A due date as the page sent it: absent or empty for none, otherwise a real calendar day, `YYYY-MM-DD`,
+ * within `DUE_DATE_RANGE`. A date already past is taken (a follow-up can be recorded late). A string in
+ * `error` says what is wrong.
+ */
+export function checkDueDate(value: unknown): { dueDate: string | null } | { error: string } {
+  if (value === undefined || value === null || value === '') return { dueDate: null };
+  const m = typeof value === 'string' ? DATE.exec(value) : null;
+  const day = m ? new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))) : null;
+  if (!m || !day || day.toISOString().slice(0, 10) !== value) return { error: 'The due date is not a date Credenza can read. Pick it again from the calendar.' };
+  if (value < DUE_DATE_RANGE.first || value > DUE_DATE_RANGE.last) return { error: 'Pick a due date between 2020 and 2100.' };
+  return { dueDate: value };
+}
+
+/** An assignee as the page sent it: absent or empty for none, otherwise an Atlassian account id. */
+export function checkAssignee(value: unknown): { assignee: string | null } | { error: string } {
+  if (value === undefined || value === null || value === '') return { assignee: null };
+  return typeof value === 'string' && ACCOUNT_ID.test(value) ? { assignee: value } : { error: 'Credenza could not read the assignee. Pick them again.' };
+}
+
+/** Who the follow-up's work goes to, and when it is due, as approved. */
+export interface Assignment {
+  ownerAccountId: string | null;
+  /** `YYYY-MM-DD`. */
+  dueDate: string | null;
+}
+
+/**
+ * PROPOSED to APPROVED, with the text as approved, who will do the work and when it is due, by whom and
+ * when. Changes no row unless it was PROPOSED, so of two approvals at once one is kept with its own values.
+ */
+export function approveActionStatement(actionId: string, title: string, description: string, approvedBy: string, approvedAt: string, assignment: Assignment = { ownerAccountId: null, dueDate: null }): Statement {
   if (!isActionId(actionId)) throw new Error('Invalid action id');
   const t = text(title, description);
+  const owner = checkAssignee(assignment.ownerAccountId);
+  const due = checkDueDate(assignment.dueDate);
+  if ('error' in owner) throw new Error('Invalid assignee');
+  if ('error' in due) throw new Error(`Invalid due date "${String(assignment.dueDate)}"`);
   return {
-    query: "UPDATE finding_action SET status = 'APPROVED', title = ?, description = ?, approved_by = ?, approved_at = ? WHERE action_id = ? AND status = 'PROPOSED'",
-    params: [t.title, t.description, account(approvedBy), when(approvedAt), actionId],
+    query: "UPDATE finding_action SET status = 'APPROVED', title = ?, description = ?, approved_by = ?, approved_at = ?, owner_account_id = ?, due_date = ? WHERE action_id = ? AND status = 'PROPOSED'",
+    params: [t.title, t.description, account(approvedBy), when(approvedAt), owner.assignee, due.dueDate, actionId],
   };
 }
 
@@ -171,6 +209,19 @@ export function claimCreateStatement(actionId: string, at: string, staleBefore: 
     query: "UPDATE finding_action SET create_started_at = ? WHERE action_id = ? AND status = 'APPROVED' AND (create_started_at IS NULL OR create_started_at < ?)",
     params: [when(at), actionId, when(staleBefore)],
   };
+}
+
+/** The most follow-ups Remediation lists across investigations; one row past it is read so the page can say there are more. */
+export const MAX_REMEDIATION = 100;
+
+/** Every investigation's follow-ups, newest proposed first, one row past the cap. */
+export function remediationQuery(): Statement {
+  return { query: `SELECT ${COLUMNS.join(', ')} FROM finding_action ORDER BY proposed_at DESC, action_id ${limitClause(MAX_REMEDIATION)}`, params: [] };
+}
+
+/** `remediationQuery`'s rows: at most the cap, newest proposed first, and whether there were more. */
+export function parseRemediationList(rows: readonly ActionRow[]): { actions: FindingAction[]; more: boolean } {
+  return { actions: rows.slice(0, MAX_REMEDIATION).map(parseAction), more: rows.length > MAX_REMEDIATION };
 }
 
 /** A row of `finding_action`, as Forge SQL returns it (DATETIME as text). */

@@ -14,6 +14,7 @@ vi.mock('../src/db/forge-sql', () => ({ forgeSql: { read: vi.fn(), write: vi.fn(
 
 const { runPropose, runApprove, runReject, runCreateIssue, readFollowUps, actionIdFor, NO_PROJECT, SCOPES_PENDING } = await import('../src/investigation/follow-ups');
 const { runExplain } = await import('../src/investigation/explain');
+const { readRemediation } = await import('../src/investigation/remediation');
 const { runSaveFinding } = await import('../src/investigation/findings');
 const { addSampleStep } = await import('../src/sample/run');
 type FollowUpsDeps = Parameters<typeof runPropose>[2];
@@ -424,6 +425,8 @@ describe("the tab's words", () => {
       decidedBy: 'approver-1',
       decidedAt: '2026-12-02 01:20:00',
       asDrafted: true,
+      assignee: null,
+      dueDate: null,
     };
     expect(actionLines(a, 'Asia/Manila')).toEqual([
       { verb: 'Proposed by', accountId: 'user-1', when: 'Dec 2, 2026, 9:18 AM' },
@@ -441,5 +444,189 @@ describe("the tab's words", () => {
     ]);
     expect(emptyLine({ drafts: [], actions: [], draftsBlocked: 'Load the book.' })).toBe('Load the book.');
     expect(emptyLine({ drafts: [], actions: [a], draftsBlocked: null })).toBeNull();
+  });
+});
+
+// Phase 6, task 5: an assignee and a due date picked in the approve dialog go on the issue where Jira's
+// create screen takes them; otherwise Credenza keeps them and says what the issue left out.
+describe('an assignee and a due date', () => {
+  async function proposedOne() {
+    const s = await setup();
+    const proposed = await proposeAll(s.deps, s.finding.findingId);
+    s.atl.calls = [];
+    return { ...s, action: proposed.actions[0]! };
+  }
+  const approveWith = (deps: FollowUpsDeps, a: { actionId: string; title: string; description: string }, extra: Record<string, unknown>) =>
+    runApprove({ actionId: a.actionId, title: a.title, description: a.description, ...extra }, 'approver-1', deps);
+
+  it('approving with both creates the issue with both, and keeps them on the follow-up', async () => {
+    const { deps, atl, action, followUps, finding } = await proposedOne();
+    // The dialog is told beforehand which fields the create screen takes.
+    const before = ready(await readFollowUps({ findingId: finding.findingId }, deps));
+    expect(before.approve).toEqual({ state: 'READY', fields: { assignee: true, dueDate: true } });
+    atl.calls = [];
+
+    const result = await approveWith(deps, action, { assignee: 'assignee-7', dueDate: '2026-12-09' });
+    expect(result).toMatchObject({ ok: true, message: null });
+    const [issue] = followUps();
+    expect(issue).toMatchObject({ assignee: 'assignee-7', dueDate: '2026-12-09' });
+    const create = atl.calls.find((c) => c.method === 'POST' && c.path === '/rest/api/3/issue')!;
+    expect((create.body as { fields: Record<string, unknown> }).fields).toMatchObject({ assignee: { accountId: 'assignee-7' }, duedate: '2026-12-09' });
+    // Asked of Jira as the approver, on the follow-up project's issue type.
+    expect(atl.calls.some((c) => c.method === 'GET' && c.path.startsWith('/rest/api/3/issue/createmeta/10000/issuetypes/10001'))).toBe(true);
+    expect(viewOf(result).actions.find((a) => a.actionId === action.actionId)).toMatchObject({ status: 'CREATED', assignee: 'assignee-7', dueDate: '2026-12-09' });
+  });
+
+  it('leaves out a field the create screen lacks, keeps it in Credenza, and says so', async () => {
+    const { deps, atl, action, followUps, finding } = await proposedOne();
+    atl.createScreen.delete('duedate');
+    expect(ready(await readFollowUps({ findingId: finding.findingId }, deps)).approve).toEqual({ state: 'READY', fields: { assignee: true, dueDate: false } });
+    const result = await approveWith(deps, action, { assignee: 'assignee-7', dueDate: '2026-12-01' });
+    expect(result.ok).toBe(true);
+    expect(result.message).toBe(
+      "Jira doesn't let you set a due date when creating a Task in Credit risk (the create screen has no field for it, or you lack the permission), so the issue was made without it. Credenza keeps what you picked, and Remediation shows it.",
+    );
+    expect(followUps()[0]).toMatchObject({ assignee: 'assignee-7', dueDate: null });
+    expect(viewOf(result).actions[0]).toMatchObject({ status: 'CREATED', dueDate: '2026-12-01' });
+  });
+
+  it('makes the issue unassigned when Jira refuses the assignee, once, and says why', async () => {
+    const { deps, atl, action, followUps } = await proposedOne();
+    atl.unassignable.add('assignee-7');
+    const result = await approveWith(deps, action, { assignee: 'assignee-7', dueDate: '2026-12-09' });
+    expect(result.ok).toBe(true);
+    expect(result.message).toBe("Jira would not assign the issue (User 'assignee-7' cannot be assigned issues), so it was made unassigned. Assign it in Jira.");
+    expect(followUps()).toHaveLength(1);
+    expect(followUps()[0]).toMatchObject({ assignee: null, dueDate: '2026-12-09' });
+  });
+
+  it('refuses an assignee or a date it cannot read, and changes nothing', async () => {
+    const { deps, atl, action, db } = await proposedOne();
+    for (const [extra, message] of [
+      [{ dueDate: '2026-02-30' }, 'The due date is not a date Credenza can read. Pick it again from the calendar.'],
+      [{ dueDate: '1999-01-01' }, 'Pick a due date between 2020 and 2100.'],
+      [{ assignee: '<script>' }, 'Credenza could not read the assignee. Pick them again.'],
+      [{ assignee: ['a', 'b'] }, 'Credenza could not read the assignee. Pick them again.'],
+    ] as const) {
+      expect(await approveWith(deps, action, extra)).toMatchObject({ ok: false, message });
+    }
+    expect(atl.writes()).toEqual([]);
+    expect(db.actions.get(action.actionId)).toMatchObject({ status: 'PROPOSED', owner_account_id: null });
+  });
+
+  it("sends both when the create screen can't be read, and Jira's answer decides", async () => {
+    const { deps, atl, action, followUps, lines } = await proposedOne();
+    atl.failNext = { path: '/rest/api/3/issue/createmeta', status: 503 };
+    const result = await approveWith(deps, action, { assignee: 'assignee-7', dueDate: '2026-12-09' });
+    expect(result).toMatchObject({ ok: true, message: null });
+    expect(followUps()).toHaveLength(1);
+    expect(followUps()[0]).toMatchObject({ assignee: 'assignee-7', dueDate: '2026-12-09' });
+    expect(lines.some((l) => l.startsWith('Could not read the create screen'))).toBe(true);
+  });
+
+  it("makes the issue without a due date Jira refuses when the create screen couldn't be read", async () => {
+    const { deps, atl, action, followUps } = await proposedOne();
+    atl.createScreen.delete('duedate');
+    atl.unassignable.add('assignee-7');
+    atl.failNext = { path: '/rest/api/3/issue/createmeta', status: 503 };
+    const result = await approveWith(deps, action, { assignee: 'assignee-8', dueDate: '2026-12-09' });
+    expect(result.ok).toBe(true);
+    expect(result.message).toBe("Jira would not take the due date (Field 'duedate' cannot be set. It is not on the appropriate screen, or unknown), so it was made without one. Credenza keeps the date.");
+    expect(followUps()).toEqual([expect.objectContaining({ assignee: 'assignee-8', dueDate: null })]);
+  });
+
+  it('a retry after a failed create uses the assignee and date stored at approval', async () => {
+    const { deps, atl, action, followUps } = await proposedOne();
+    // The create itself fails once (the create screen is read first, on a path that starts the same).
+    const original = atl.jira;
+    let creates = 0;
+    atl.jira = async (path, init) => {
+      if (init?.method === 'POST' && path.value === '/rest/api/3/issue' && creates++ === 0) return { ok: false, status: 500, text: async () => '{"errorMessages":["Internal error"]}' };
+      return original(path, init);
+    };
+    const first = await approveWith(deps, action, { assignee: 'assignee-7', dueDate: '2026-12-09' });
+    expect(first.ok).toBe(false);
+    expect(followUps()).toHaveLength(0);
+    const retry = await runCreateIssue({ actionId: action.actionId }, 'approver-2', later(deps));
+    expect(retry).toMatchObject({ ok: true, message: null });
+    expect(followUps()).toEqual([expect.objectContaining({ assignee: 'assignee-7', dueDate: '2026-12-09' })]);
+  });
+});
+
+// Phase 6, task 5's done-when: approving with an assignee and a due date creates the issue with both; the
+// Remediation section shows Jira's live status, Done once the issue is moved to Done in Jira, and Overdue
+// for one past its date. Jira is read as the viewer: an issue they can't see shows only Credenza's side.
+describe('Remediation', () => {
+  async function story() {
+    const s = await setup();
+    const [limit, income, exceptions] = (await proposeAll(s.deps, s.finding.findingId)).actions;
+    const today = s.deps.now().toISOString().slice(0, 10);
+    expect(await runApprove({ actionId: limit!.actionId, title: limit!.title, description: limit!.description, assignee: 'assignee-7', dueDate: '2099-12-31' }, 'approver-1', s.deps)).toMatchObject({ ok: true });
+    expect(await runApprove({ actionId: income!.actionId, title: income!.title, description: income!.description, assignee: 'approver-1', dueDate: '2026-11-30' }, 'approver-1', s.deps)).toMatchObject({ ok: true });
+    expect(await runReject({ actionId: exceptions!.actionId }, 'approver-1', s.deps)).toMatchObject({ ok: true });
+    const rdeps = { runner: s.db.runner, atl: s.atl, hasScopes: () => true, now: s.deps.now, log: () => undefined };
+    return { ...s, rdeps, today, limit: limit!, income: income!, exceptions: exceptions! };
+  }
+  const readyView = (v: Awaited<ReturnType<typeof readRemediation>>) => {
+    if (v.outcome !== 'READY') throw new Error('expected READY');
+    return v;
+  };
+
+  it("shows Jira's live status, Done once moved to Done, and Overdue for one past its date", async () => {
+    const { rdeps, atl, followUps, limit, income, exceptions, finding } = await story();
+    const issues = followUps();
+    expect(issues.map((i) => [i.assignee, i.dueDate])).toEqual([
+      ['assignee-7', '2099-12-31'],
+      ['approver-1', '2026-11-30'],
+    ]);
+    let view = readyView(await readRemediation(rdeps));
+    const row = (id: string) => view.rows.find((r) => r.actionId === id)!;
+    expect(view.rows).toHaveLength(3);
+    expect(row(limit.actionId)).toMatchObject({ findingId: finding.findingId, investigation: 'Channel: Web, Risk band: C, Income: Not verified', status: 'CREATED', jiraKey: issues[0]!.key, jira: { state: 'READ', status: 'To Do', category: 'new' }, assignee: 'assignee-7', dueDate: '2099-12-31', overdue: false, done: false });
+    expect(row(income.actionId)).toMatchObject({ jira: { state: 'READ', category: 'new' }, dueDate: '2026-11-30', overdue: true });
+    expect(row(exceptions.actionId)).toMatchObject({ status: 'REJECTED', jira: { state: 'NO_ISSUE' }, assignee: null, dueDate: null, overdue: false });
+    expect(view.counts).toEqual({ openInJira: 2, overdue: 1, done: 0, waiting: 0 });
+    // One bulk fetch, as the viewer, of the two issues' status, assignee and due date.
+    const fetches = atl.calls.filter((c) => c.path === '/rest/api/3/issue/bulkfetch');
+    expect(fetches.at(-1)!.body).toEqual({ issueIdsOrKeys: expect.arrayContaining([issues[0]!.key, issues[1]!.key]), fields: ['status', 'assignee', 'duedate'] });
+
+    // Moved to Done in Jira, and reassigned there: Remediation shows Jira's side.
+    issues[1]!.status = { name: 'Done', category: 'done' };
+    issues[0]!.status = { name: 'In Progress', category: 'indeterminate' };
+    issues[0]!.assignee = 'someone-else';
+    view = readyView(await readRemediation(rdeps));
+    expect(row(income.actionId)).toMatchObject({ jira: { state: 'READ', status: 'Done', category: 'done' }, done: true, overdue: false });
+    expect(row(limit.actionId)).toMatchObject({ jira: { state: 'READ', status: 'In Progress', category: 'indeterminate' }, assignee: 'someone-else' });
+    expect(view.counts).toEqual({ openInJira: 1, overdue: 0, done: 1, waiting: 0 });
+    // Reads only.
+    expect(atl.writes().filter((c) => c.path !== '/rest/api/3/issue')).toEqual([]);
+  });
+
+  it("shows only Credenza's side of an issue the viewer can't see, or when Jira can't be read", async () => {
+    const { rdeps, atl, followUps, income, limit } = await story();
+    atl.hidden.add(followUps()[1]!.key);
+    let view = readyView(await readRemediation(rdeps));
+    expect(view.rows.find((r) => r.actionId === income.actionId)).toMatchObject({ jira: { state: 'HIDDEN' }, assignee: 'approver-1', dueDate: '2026-11-30', overdue: false });
+    expect(view.jiraNote).toBeNull();
+
+    atl.failNext = { path: '/rest/api/3/issue/bulkfetch', status: 503 };
+    view = readyView(await readRemediation(rdeps));
+    expect(view.rows.find((r) => r.actionId === limit.actionId)).toMatchObject({ jira: { state: 'UNREAD' }, assignee: 'assignee-7', dueDate: '2099-12-31' });
+    expect(view.jiraNote).toMatch(/^Jira refused to read the follow-up issues.*Their Jira status isn't shown\.$/);
+    expect(view.counts.openInJira).toBe(0);
+
+    view = readyView(await readRemediation({ ...rdeps, hasScopes: () => false }));
+    expect(view.jiraNote).toMatch(/upgrading the app/);
+  });
+
+  it('lists a follow-up waiting for a decision, with nothing asked of Jira when no issue exists', async () => {
+    const s = await setup();
+    await proposeAll(s.deps, s.finding.findingId);
+    s.atl.calls = [];
+    const view = readyView(await readRemediation({ runner: s.db.runner, atl: s.atl, hasScopes: () => true, now: s.deps.now, log: () => undefined }));
+    expect(view.counts).toEqual({ openInJira: 0, overdue: 0, done: 0, waiting: 3 });
+    expect(view.rows.every((r) => r.jira.state === 'NO_ISSUE')).toBe(true);
+    expect(s.atl.calls).toEqual([]);
+    expect(view.more).toBe(false);
   });
 });

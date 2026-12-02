@@ -1,14 +1,18 @@
-// The global page's sections. Jira's sidebar lists them (manifest.yml, jira:globalPage sections) and only
+// The global page's sections, under three of the four steps a risk manager works in (docs/build-plan.md,
+// "Who it is for"): Investigate, then Act (Remediation). Jira's sidebar lists them (manifest.yml, jira:globalPage sections) and only
 // changes the address; the app reads the path after its own URL and shows that section (router.tsx). An
 // investigation opens at `investigations/<id>`, under the Investigations section, which the sidebar doesn't
 // list, and each section of its side menu at `investigations/<id>/<part>`. Investigations were Findings
 // until Phase 5: an address saved then (`findings`, `findings/<id>`) opens the same place. Pure, so the
 // rules are unit tested (test/routing.test.ts).
 
-export type Section = 'overview' | 'curves' | 'drivers' | 'investigations';
+export type Section = 'overview' | 'curves' | 'drivers' | 'investigations' | 'remediation';
 
 /** Each section's route, as the manifest names it, in the sidebar's order. */
-export const ROUTES: readonly Section[] = ['overview', 'curves', 'drivers', 'investigations'];
+export const ROUTES: readonly Section[] = ['overview', 'curves', 'drivers', 'investigations', 'remediation'];
+
+/** The sections that read only what Credenza saved, so they open before a book is loaded. */
+export const NEEDS_NO_BOOK: readonly Section[] = ['investigations', 'remediation'];
 
 /** The sections of one investigation's side menu, in the menu's order. */
 export const PARTS = ['summary', 'analysis', 'policies', 'tickets', 'decisions', 'related', 'explanation', 'follow-ups', 'activity'] as const;
@@ -62,5 +66,7 @@ export function routeTitle(section: Section): string {
       return 'Potential drivers';
     case 'investigations':
       return 'Investigations';
+    case 'remediation':
+      return 'Remediation';
   }
 }

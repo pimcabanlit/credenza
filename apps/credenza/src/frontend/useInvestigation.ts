@@ -10,6 +10,7 @@ import type { ExplanationView } from '../shared/explanation';
 import type { FollowUpsResult, FollowUpsView, ProposeFollowUpsRequest } from '../shared/follow-ups';
 import type { ActivityView, DecisionResult, InvestigationState, InvestigationStatus } from '../shared/decisions';
 import type { AnalysisView, CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, RelatedWorkView, SaveFindingResult, Viewer } from '../shared/investigation';
+import type { RemediationView } from '../shared/remediation';
 
 const invoke = makeInvoke<GlobalPageResolvers>();
 
@@ -127,6 +128,9 @@ function useRead<T>(key: string, read: () => Promise<T>, failure: string, enable
 
 /** The investigations, newest first, read each time the list opens. */
 export const useFindings = (): Loaded<FindingsList> => useRead('list', () => invoke('listFindings'), 'Credenza could not read the investigations');
+
+/** Every follow-up across investigations, with Jira's side read as the viewer: read each time Remediation opens. */
+export const useRemediation = (): Loaded<RemediationView> => useRead('remediation', () => invoke('getRemediation'), 'Credenza could not read the follow-ups');
 
 /** One finding as saved, and the book loaded now against it. */
 export const useFinding = (findingId: string): Loaded<FindingPage> =>
@@ -253,6 +257,8 @@ export interface FollowUpsState {
   busy?: string;
   /** The last write's answer when it did not do what was asked, in plain words. */
   refusal?: string;
+  /** The last write's note when it did, such as a field the issue was made without. */
+  notice?: string;
 }
 
 /**
@@ -281,9 +287,17 @@ export function useFollowUps(findingId: string, enabled: boolean) {
 
   const send = useCallback(
     (busy: string, write: () => Promise<FollowUpsResult>) => {
-      setState((s) => ({ ...s, busy, refusal: undefined }));
+      setState((s) => ({ ...s, busy, refusal: undefined, notice: undefined }));
       write()
-        .then((result) => setState({ findingId, view: result.view, refusal: result.ok ? undefined : (result.message ?? 'Credenza could not do that. Reload the page to see the follow-ups as they are.') }))
+        .then((result) =>
+          setState({
+            findingId,
+            view: result.view,
+            refusal: result.ok ? undefined : (result.message ?? 'Credenza could not do that. Reload the page to see the follow-ups as they are.'),
+            // Done, with something to say: what the issue left out of what was approved.
+            notice: result.ok ? (result.message ?? undefined) : undefined,
+          }),
+        )
         .catch((error: unknown) => {
           console.error('Could not change the follow-ups', error);
           setState((s) => ({ ...s, busy: undefined, refusal: 'Credenza could not reach the server. Reload the page to see the follow-ups as they are.' }));
@@ -296,7 +310,8 @@ export function useFollowUps(findingId: string, enabled: boolean) {
   return {
     ...shown,
     propose: (drafts: ProposeFollowUpsRequest['drafts']) => send('propose', () => invoke('proposeFollowUps', { findingId, drafts })),
-    approve: (actionId: string, title: string, description: string) => send(actionId, () => invoke('approveFollowUp', { actionId, title, description })),
+    approve: (actionId: string, title: string, description: string, assignee: string | null, dueDate: string | null) =>
+      send(actionId, () => invoke('approveFollowUp', { actionId, title, description, assignee, dueDate })),
     reject: (actionId: string) => send(actionId, () => invoke('rejectFollowUp', { actionId })),
     createIssue: (actionId: string) => send(actionId, () => invoke('createFollowUpIssue', { actionId })),
   };

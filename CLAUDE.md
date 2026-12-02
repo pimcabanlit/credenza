@@ -124,8 +124,8 @@ npm test            # Vitest for every workspace: core's schema (held to data-mo
                     #   resolvers, setup rules, migration job, install trigger, admin check, the book's load, the cohort curves, the drill-down,
                     #   saving and reading a finding (an investigation: its status and owner, its analysis run again on the book loaded now, the
                     #   workspace's words and evidence levels), explaining it (the loans by policy, its pages and tickets), the sample content
-                    #   on a fake Jira and Confluence, the follow-up project, a finding's follow-ups proposed, approved and
-                    #   created, the investigation's status, owner, decision log and activity, the agent's actions (inputs, figures, the finding saved once, its policies and tickets, links,
+                    #   on a fake Jira and Confluence, the follow-up project, a finding's follow-ups proposed, approved (with an assignee
+                    #   and a due date) and created, Remediation (Jira's status read as the viewer, Done and Overdue), the investigation's status, owner, decision log and activity, the agent's actions (inputs, figures, the finding saved once, its policies and tickets, links,
                     #   the account from the context, its follow-ups read and proposed with nothing created in Jira, each call recorded
                     #   as a step, its explanation saved and checked on the finding's Explanation tab), a finding's related
                     #   work from Teamwork Graph (on a fake graph), the agent test set (asked, then scored against the asker's
@@ -176,7 +176,8 @@ container. It uses no secrets and never deploys.
   `src/sql/sample.ts` (`exceptionLoansQuery`: the loans with an exception under one policy version, capped at 1,000),
   `src/actions/drafts.ts` (`followUpDrafts`: a finding's follow-ups written from its loans by policy and `POLICIES`, pure: the
   cap, the income checks, the exceptions with the tickets Explain found, or a general review),
-  `src/sql/actions.ts` (`finding_action`: `actionKey`, `checkFollowUpText`, the insert that keeps a draft proposed before,
+  `src/sql/actions.ts` (`finding_action`: `actionKey`, `checkFollowUpText`, `checkDueDate` and `checkAssignee`, the insert that keeps a draft proposed before,
+  the approval with its assignee and due date, `remediationQuery` (every investigation's follow-ups, newest first, capped at 100),
   the reads, the three conditional status changes, each changing no row unless the status is the one before it, and
   `claimCreateStatement`, one search-and-create at a time),
   `src/sql/decisions.ts` (the investigation's status and the append-only `decision_event` log: `STATUS_CHANGES`, `checkReason`,
@@ -220,7 +221,8 @@ container. It uses no secrets and never deploys.
   types, `canCreateIssues`: Jira's Create issues permission in a project, the labels already there through JQL, bulk create, at most 50 a call, and `ticketsLabelled`: the tickets with any of a list of
   exception numbers; `createFollowUpIssue`: one issue with its `credenza-action` property, and `issueForAction`: the issue
   in the follow-up project, with Credenza's label, that carries an action's property, through JQL; `issuesByKey`: issue ids
-  through bulk fetch, leaving out what the user can't see). Teamwork Graph as the user: `src/atlassian/graph.ts` (the
+  through bulk fetch, leaving out what the user can't see; `createFields`: whether the create screen takes an assignee and a due date;
+  `issueStates`: issues' status category, assignee and due date through bulk fetch). Teamwork Graph as the user: `src/atlassian/graph.ts` (the
   `GraphRequest` seam over `requestTeamworkGraph`, operation `credenza_relatedWork`; `relatedWorkQuery`, one request of
   curated queries with each id a variable, and `parseRelated`, every field checked).
   The sample content (D2): `src/sample/run.ts` (what a run makes, and one step as the admin: the pages,
@@ -238,7 +240,10 @@ container. It uses no secrets and never deploys.
   A finding's follow-ups (Phase 3, task 7): `src/investigation/follow-ups.ts` (`readFollowUps`, `runPropose`, `runApprove`,
   `runReject`, `runCreateIssue`: the drafts proposed as edited, the approver checked with Jira as them, the issue found by its
   `credenza-action` property in the follow-up project or created as them, each search-and-create claiming the action for a
-  minute first, and each change added to the decision log, `logEvent`), `src/investigation/decisions.ts` (Phase 5, task 1:
+  minute first, and each change added to the decision log, `logEvent`; Phase 6, task 5: the assignee and due date approved, sent where
+  the create screen takes them, the issue made unassigned when Jira refuses the assignee), `src/investigation/remediation.ts` (Phase 6,
+  task 5: `remediationRows`, pure, and `readRemediation` behind the `getRemediation` resolver, with its contract in `src/shared/remediation.ts`,
+  shown by `components/Remediation.tsx`, the sidebar's Act > Remediation, with the words in `remediation-text.ts`), `src/investigation/decisions.ts` (Phase 5, task 1:
   `runChangeStatus`, `runChangeOwner` and `readActivity` over core's `sql/decisions.ts`, the changer checked with Jira as an
   approver is, with the contract in `src/shared/decisions.ts`; the global page's `changeInvestigationStatus` and `changeInvestigationOwner` resolvers call them from the Summary's buttons and `components/Decide.tsx`, the dialog that takes the reason and lists the evidence read, Phase 5, task 3), shown by
   `components/FollowUps.tsx` (the drafts, the follow-ups proposed, the approve dialog) with the words in `follow-ups-text.ts`;
@@ -252,7 +257,7 @@ container. It uses no secrets and never deploys.
   failure in plain words) and `src/seed/service.ts` (what the resolvers call). The investigation:
   `src/investigation/curves.ts` (`getCurves`: the cohort curves once the latest load is DONE, one read
   of `cohort_default_agg` added up by core; `getViewer`: whether the viewer is a Jira admin). The global
-  page has four sections in Jira's sidebar (manifest `sections`, `layout: basic`; docs/architecture.md,
+  page has five sections in Jira's sidebar, four under Investigate and Remediation under Act (manifest `sections`, `layout: basic`; docs/architecture.md,
   "The global page"): `routing.ts` (the routes, `investigations/<id>/<part>` and the older `findings/<id>`, pure), `router.tsx` (`view.createHistory()`, the tab
   title) and `pinned-height.ts` (from Qorren: how tall a section may be under its pinned header, followed by `useSectionHeight.ts`).
   `components/Investigation.tsx` picks the section, holds the picks and the last drill-down, and pins the
@@ -327,7 +332,8 @@ container. It uses no secrets and never deploys.
   project the admin can't create issues in, a site with no project, and the words), `test/follow-ups.test.ts` (task 7's done-when:
   two of three approved make exactly two issues with the approved text, a rejection none, a rerun nothing; each refusal, two
   decisions or creates at once, a property planted outside the follow-up project, a failed create and a lost answer
-  retried once, and the words), `test/decisions.test.ts` (who opened a finding, from the context only; one event for each
+  retried once, and the words; Phase 6, task 5's done-when: an assignee and a due date on the issue, a field the create screen lacks,
+  an assignee Jira refuses, and Remediation's Jira status, Done and Overdue, read as the viewer), `test/decisions.test.ts` (who opened a finding, from the context only; one event for each
   follow-up proposed, approved, rejected and created and none on a rerun, a failed event never undoing the change; a status
   changed once with its reason and evidence, each refusal, two at once, a change that stopped after its event finished on the
   next read; the owner; and the activity, with follow-ups from before the log read from their rows), `test/sample.test.ts` (the sample

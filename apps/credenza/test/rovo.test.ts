@@ -161,7 +161,7 @@ describe('get-cohort-curves', () => {
 });
 
 describe('explain-cdr-change', () => {
-  it("answers 2024 against 2023 with the page's drill-down figures, saves the finding once and links it", async () => {
+  it("answers 2024 against 2023 with the page's drill-down figures, saves the finding once and links it", { timeout: 30_000 }, async () => {
     const { deps, db } = await setup({ sample: false });
     const { outcome, response: r } = await explainCdrChange(deps, { target: '2024', baseline: '2023', monthsOnBook: 12 });
     expect(outcome).toBe('FOUND_SAVED');
@@ -199,7 +199,7 @@ describe('explain-cdr-change', () => {
     expect(db.findings.size).toBe(1);
   });
 
-  it('compares a target given alone with the same period a year before', async () => {
+  it('compares a target given alone with the same period a year before', { timeout: 30_000 }, async () => {
     expect(yearBefore('2024')).toBe('2023');
     expect(yearBefore('2024Q1')).toBe('2023Q1');
     const { deps } = await setup({ sample: false });

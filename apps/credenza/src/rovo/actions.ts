@@ -295,7 +295,7 @@ export async function findPolicyContext(deps: AgentDeps, inputs: Inputs): Promis
     figures.push(figure('Past decisions found', count(found), 'Confluence, searched as you', 'Confluence search'));
     sentences.push(
       found > 0
-        ? `Past decisions: ${decisions.versions.map((v) => `${count(v.pages.length)} for ${v.policyVersion}`).join(', ')}. A past decision is context: say what its page records and link it, never that it caused the rise.`
+        ? `Past decisions: ${decisions.versions.map((v) => `${count(v.pages.length)} for ${v.policyVersion}`).join(', ')}. A past decision is context: name its page by title and link it. You are not given its text, so never say what it decided or that it led to the rise.`
         : 'Past decisions: no decision page was found for these policy versions.',
     );
     for (const v of decisions.versions) {

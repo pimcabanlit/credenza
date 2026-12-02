@@ -144,9 +144,12 @@ export const decisionPageTitle = (version: string): string => `Credit committee 
 
 /**
  * Whether a page's title reads as a decision record rather than the policy itself: the sample's own
- * title, or a lender's page with "decision" in it. The Explain step splits one search's pages by this.
+ * title, or a lender's page with "decision" in it. A title that also names a policy, rules, criteria or
+ * guidelines ("Credit decision policy UL-v3") is the policy, and stays under Policies. The Explain step
+ * keeps the two lists apart by this.
  */
-export const isDecisionTitle = (title: string): boolean => /\bdecisions?\b/i.test(title);
+export const isDecisionTitle = (title: string): boolean =>
+  /\bdecisions?\b/i.test(title) && !/\b(policy|policies|rules?|criteria|guidelines?|manual)\b/i.test(title);
 
 /**
  * One credit committee decision page per policy, oldest first: when it was decided (the month before the

@@ -47,9 +47,9 @@ export function blockedText(part: SearchBlocked, search: 'pages' | 'tickets' | '
   }
 }
 
-/** The policy versions with their pages, newest version first: the decision behind the newest policy is read first. */
+/** The policy versions with their pages, newest version first by its name (UL-v10 after UL-v9): the decision behind the newest policy is read first. */
 export function newestFirst<T extends { policyVersion: string }>(versions: readonly T[]): T[] {
-  return [...versions].sort((a, b) => b.policyVersion.localeCompare(a.policyVersion));
+  return [...versions].sort((a, b) => b.policyVersion.localeCompare(a.policyVersion, 'en', { numeric: true }));
 }
 
 /** Under the Past decisions card's title: what the list is, and what it is not. */

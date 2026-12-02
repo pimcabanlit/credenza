@@ -80,6 +80,9 @@ describe('the sample committee decision pages', () => {
     expect(isDecisionTitle('UL-v3 committee decisions, March')).toBe(true);
     expect(isDecisionTitle('Underwriting policy UL-v3')).toBe(false);
     expect(isDecisionTitle('UL-v3 indecision notes')).toBe(false);
+    // A policy about decisions is a policy.
+    expect(isDecisionTitle('Credit decision policy UL-v3')).toBe(false);
+    expect(isDecisionTitle('UL-v3 underwriting decision rules')).toBe(false);
   });
 });
 

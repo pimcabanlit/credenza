@@ -98,12 +98,27 @@ export interface VersionPages {
   decisions: FoundPage[];
 }
 
+type SearchBody = { results?: Array<{ content?: { id?: unknown; title?: unknown; type?: unknown }; resultGlobalContainer?: { title?: unknown } }> } | null;
+
+async function searchPages(atl: Atlassian, cql: string, limit: number): Promise<FoundPage[]> {
+  const body = (await confluenceCall(atl, route`/wiki/rest/api/search?${new URLSearchParams({ cql, limit: String(limit) })}`)) as SearchBody;
+  const pages: FoundPage[] = [];
+  for (const r of body?.results ?? []) {
+    const id = String(r.content?.id ?? '');
+    if (r.content?.type !== 'page' || !ID.test(id) || typeof r.content.title !== 'string' || pages.some((p) => p.id === id)) continue;
+    const space = r.resultGlobalContainer?.title;
+    pages.push({ id, title: r.content.title.slice(0, 255), space: typeof space === 'string' ? space.slice(0, 255) : null });
+  }
+  return pages;
+}
+
 /**
- * The pages for one policy version, anywhere on the site the user can see, in one search: the sample pages
- * by their exact titles (`Underwriting policy UL-v3`, `Credit committee decision: UL-v3`), or a lender's own
- * pages with the version as a phrase in the title. `isDecision` tells a decision record from the policy by
- * its title (core's `isDecisionTitle`), so a decision never lists under Policies. Each list has the exact
- * title first and at most `MAX_PAGES_PER_VERSION` pages.
+ * The pages for one policy version, anywhere on the site the user can see, in two searches run together,
+ * so neither kind can crowd the other out of a result: the policy's pages (the sample page by its exact
+ * title, `Underwriting policy UL-v3`, or a lender's own with the version as a phrase in the title), and its
+ * decision records (`Credit committee decision: UL-v3`, or the version and "decision" in the title).
+ * `isDecision` tells a decision record from the policy by its title (core's `isDecisionTitle`), so a page
+ * is in one list only. Each list has the exact title first and at most `MAX_PAGES_PER_VERSION` pages.
  */
 export async function pagesForVersion(
   atl: Atlassian,
@@ -112,21 +127,16 @@ export async function pagesForVersion(
   isDecision: (title: string) => boolean,
 ): Promise<VersionPages> {
   if (!POLICY_VERSION.test(version)) throw new Error(`Not a policy version: "${version}"`);
-  const cql = `type = page AND (title = ${cqlString(exact.policy)} OR title = ${cqlString(exact.decision)} OR title ~ ${cqlString(`"${version}"`)})`;
-  const body = (await confluenceCall(atl, route`/wiki/rest/api/search?${new URLSearchParams({ cql, limit: String(MAX_PAGES_PER_VERSION * 4) })}`)) as {
-    results?: Array<{ content?: { id?: unknown; title?: unknown; type?: unknown }; resultGlobalContainer?: { title?: unknown } }>;
-  } | null;
-  const pages: FoundPage[] = [];
-  for (const r of body?.results ?? []) {
-    const id = String(r.content?.id ?? '');
-    if (r.content?.type !== 'page' || !ID.test(id) || typeof r.content.title !== 'string' || pages.some((p) => p.id === id)) continue;
-    const space = r.resultGlobalContainer?.title;
-    pages.push({ id, title: r.content.title.slice(0, 255), space: typeof space === 'string' ? space.slice(0, 255) : null });
-  }
+  const phrase = cqlString(`"${version}"`);
+  const [policyHits, decisionHits] = await Promise.all([
+    searchPages(atl, `type = page AND (title = ${cqlString(exact.policy)} OR title ~ ${phrase})`, MAX_PAGES_PER_VERSION * 3),
+    searchPages(atl, `type = page AND (title = ${cqlString(exact.decision)} OR (title ~ ${phrase} AND title ~ "decision"))`, MAX_PAGES_PER_VERSION * 2),
+  ]);
   const first = (exactTitle: string, list: FoundPage[]) =>
     list.sort((a, b) => Number(b.title === exactTitle) - Number(a.title === exactTitle) || a.title.localeCompare(b.title)).slice(0, MAX_PAGES_PER_VERSION);
+  const isDecisionPage = (p: FoundPage) => p.title === exact.decision || (p.title !== exact.policy && isDecision(p.title));
   return {
-    policies: first(exact.policy, pages.filter((p) => p.title === exact.policy || (p.title !== exact.decision && !isDecision(p.title)))),
-    decisions: first(exact.decision, pages.filter((p) => p.title === exact.decision || (p.title !== exact.policy && isDecision(p.title)))),
+    policies: first(exact.policy, policyHits.filter((p) => !isDecisionPage(p))),
+    decisions: first(exact.decision, decisionHits.filter(isDecisionPage)),
   };
 }

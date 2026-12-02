@@ -133,8 +133,8 @@ describe('explaining a finding', () => {
       expect(refs).toContain(t.summary.slice(0, 16));
     }
 
-    // Two searches in Confluence and one in Jira, nothing written to either.
-    expect(atl.calls.filter((c) => c.product === 'confluence').map((c) => c.method)).toEqual(['GET', 'GET']);
+    // Four searches in Confluence (policies and decisions for each version) and one in Jira, nothing written to either.
+    expect(atl.calls.filter((c) => c.product === 'confluence').map((c) => c.method)).toEqual(['GET', 'GET', 'GET', 'GET']);
     expect(atl.writes()).toEqual([]);
 
     // The links on the finding, in one UPDATE; a second look writes nothing.
@@ -155,13 +155,16 @@ describe('explaining a finding', () => {
     atl.pages.push(
       { id: '30001', spaceId, title: 'Board decisions on UL-v3, 2024', body: '', indexed: true },
       { id: '30002', spaceId, title: 'UL-v3 rollout notes', body: '', indexed: true },
+      { id: '30003', spaceId, title: 'Credit decision policy UL-v3', body: '', indexed: true },
     );
+    atl.calls = [];
     const view = ready(await runExplain({ findingId: finding.findingId }, deps));
     if (view.pages.state !== 'READY' || view.decisions.state !== 'READY') throw new Error('expected both READY');
-    expect(view.pages.versions[1]!.pages.map((p) => p.title)).toEqual(['Underwriting policy UL-v3', 'UL-v3 rollout notes']);
+    // A policy about decisions stays a policy.
+    expect(view.pages.versions[1]!.pages.map((p) => p.title)).toEqual(['Underwriting policy UL-v3', 'Credit decision policy UL-v3', 'UL-v3 rollout notes']);
     expect(view.decisions.versions[1]!.pages.map((p) => p.title)).toEqual(['Credit committee decision: UL-v3', 'Board decisions on UL-v3, 2024']);
-    // Still one search per version.
-    expect(atl.calls.filter((c) => c.product === 'confluence' && c.method === 'GET').slice(-2)).toHaveLength(2);
+    // Two searches per version, policies and decisions, so neither crowds the other out.
+    expect(atl.calls.filter((c) => c.product === 'confluence')).toHaveLength(4);
   });
 
   it('says what it searched for when nothing is on the site, and stores nothing', async () => {

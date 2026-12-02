@@ -61,7 +61,7 @@ raise it, and update the doc in the same change once agreed.
   5 seconds. The seed job loads the book as a queue of async events, one chunk per event.
 - A follow-up Jira issue always goes through a `finding_action` that a person approved (PROPOSED,
   then APPROVED or REJECTED; only APPROVED becomes an issue, created as that user). The only other
-  write outside the app's own tables is the sample content (D2): the policy pages and exception
+  write outside the app's own tables is the sample content (D2): the policy pages, the committee decision pages and exception
   tickets a Jira admin confirms on the admin page, created as that admin.
 - A finding is an investigation with a status (OPEN, CONFIRMED, DISMISSED, CLOSED) and an owner. Every
   change to it or to one of its follow-ups is one row of `decision_event`, which is append-only: one
@@ -216,7 +216,7 @@ container. It uses no secrets and never deploys.
   `src/atlassian/admin.ts` (the Administer Jira check, as the user). Jira and Confluence as the user:
   `src/atlassian/client.ts` (after Qorren's: the `Atlassian` seam, errors in plain words, `hasScopes`,
   whether Confluence is connected), `confluence.ts` (spaces, a page by exact title through CQL, page
-  create, and `pagesForVersion`: a policy version's pages and decision records site-wide, one search, split by title) and `jira.ts` (projects with their standard issue
+  create, and `pagesForVersion`: a policy version's pages and decision records site-wide, two searches, kept apart by title) and `jira.ts` (projects with their standard issue
   types, `canCreateIssues`: Jira's Create issues permission in a project, the labels already there through JQL, bulk create, at most 50 a call, and `ticketsLabelled`: the tickets with any of a list of
   exception numbers; `createFollowUpIssue`: one issue with its `credenza-action` property, and `issueForAction`: the issue
   in the follow-up project, with Credenza's label, that carries an action's property, through JQL; `issuesByKey`: issue ids
@@ -277,7 +277,7 @@ container. It uses no secrets and never deploys.
   investigation's status and owner, and one investigation as a workspace: `components/SectionNav.tsx`, Qorren's side menu, with
   the title, status and "Ask Rovo" fixed beside it, and nine sections: Summary from `components/Summary.tsx`; Analysis from
   `components/Analysis.tsx`, the drill-down for the investigation's own cohorts run again on the book loaded now by
-  `src/investigation/analysis.ts` behind the `getAnalysis` resolver; Policies, Exception tickets and Past decisions (Phase 5, task 4: the decision records for the segment's policy versions, from the same search as the policy pages) from `components/Explain.tsx`;
+  `src/investigation/analysis.ts` behind the `getAnalysis` resolver; Policies, Exception tickets and Past decisions (Phase 5, task 4: the decision records for the segment's policy versions, searched beside the policy pages) from `components/Explain.tsx`;
   Related work from `components/RelatedWork.tsx`; Explanation from `components/Explanation.tsx`, with its words in
   `explanation-text.ts`; Follow-ups from `components/FollowUps.tsx`; Activity from `components/Activity.tsx`, the decision log
   behind the `getActivity` resolver; each card's evidence level is `Evidence` in `page.tsx`, and `workspace-text.ts` holds the
@@ -331,7 +331,7 @@ container. It uses no secrets and never deploys.
   follow-up proposed, approved, rejected and created and none on a rerun, a failed event never undoing the change; a status
   changed once with its reason and evidence, each refusal, two at once, a change that stopped after its event finished on the
   next read; the owner; and the activity, with follow-ups from before the log read from their rows), `test/sample.test.ts` (the sample
-  content on `test/support/fake-atlassian.ts`, an in-memory Jira and Confluence: 2 pages and 339 tickets in batches of 25, nothing made twice even before
+  content on `test/support/fake-atlassian.ts`, an in-memory Jira and Confluence: 4 pages (2 policies, 2 committee decisions) and 339 tickets in batches of 25, nothing made twice even before
   the search catches up, refused for anyone but an admin, a stopped run picked up, and the words),
   `test/explain.test.ts` (the 2024 finding's loans by policy, the UL-v2 and UL-v3 pages and its 11 exception tickets
   after the sample step, the links stored once, nothing found, no Confluence, a scope pending, a failed search, a

@@ -68,7 +68,7 @@ Qorren's (`SectionNav.tsx`), in the order a risk manager works, the decision las
 | | Analysis | The two cohorts' curves, and the drill-down for the investigation's own cohorts and month run again on the book loaded now (`getAnalysis`), with a line saying whether it still ends on the segment saved | Observed for the curves; Potential driver for the steps (Confirmed finding once CONFIRMED, while the run still ends as saved) |
 | Evidence | Policies | The loans by policy, and the policy pages (Explain, below) | Observed; Context |
 | | Exception tickets | The tickets (Explain) | Context |
-| | Past decisions | The decision records Confluence holds for the segment's policy versions, such as a credit committee's decision page, newest policy first (Explain's `decisions`, from the same search as the policy pages and told from them by "decision" in the title) | Context |
+| | Past decisions | The decision records Confluence holds for the segment's policy versions, such as a credit committee's decision page, newest policy first (Explain's `decisions`, searched beside the policy pages and told from them by "decision" in the title) | Context |
 | | Related work | What Teamwork Graph links ("Related work", below) | Context |
 | Decision | Explanation | The agent's, checked ("The checked explanation", below) | Potential driver: its numbers are checked, its reasoning is not a confirmed finding |
 | | Follow-ups | Act, below | None: actions |
@@ -82,9 +82,10 @@ ticket, a follow-up's section or its issue. "Ask Rovo" opens the chat with the C
 sends nothing. Menu counts show what a section holds once it has been read.
 
 Past decisions (Phase 5, task 4) are found by title, as the policy pages are, not by a Confluence label: a
-label would need a new scope (`write:label:confluence`) and an upgrade with consent. One search per policy
-version returns both kinds; `isDecisionTitle` in core splits them, so a decision never lists under
-Policies and a lender's own decision record is found too. The agent is given a decision page's title and
+label would need a new scope (`write:label:confluence`) and an upgrade with consent. Each policy version
+has two searches, run together, so neither kind crowds the other out; `isDecisionTitle` in core keeps a
+page in one list only ("decision" in the title, unless it also names a policy, rules or criteria), so a
+decision never lists under Policies and a lender's own decision record is found too. The agent is given a decision page's title and
 link, never its text, and is told it is context. The ids found join the finding's links, so Related work
 starts from them as well.
 
@@ -213,7 +214,7 @@ call, so the page and the agent can't disagree:
 | --- | --- | --- | --- |
 | `get-cohort-curves` | GET | `readCurves` | Each cohort's CDR and loans observed by month on book; with no cohorts, the pair the page opens on; a cohort short of the month asked, the months it has reached |
 | `explain-cdr-change` | GET | `saveFindingFrom` (the drill-down, then the finding saved once) | The two CDRs, each step's figures, and the finding's id and link; or why there is nothing to explain, and with no rise or no segment, the other months on book both cohorts have reached |
-| `find-policy-context` | GET | `runExplain`, as the person asking | The segment's loans by policy version and exceptions, the policy pages and the exception tickets, and the finding's link |
+| `find-policy-context` | GET | `runExplain`, as the person asking | The segment's loans by policy version and exceptions, the policy pages, the past decision pages (title and link only, as context) and the exception tickets, and the finding's link |
 | `find-related-work` | GET | `runRelated`, as the Related work section, as the person asking | What Teamwork Graph links to the finding's policy pages, exception tickets and follow-up issues: counts in the summary and figures, the titles, summaries and names only in `quoted` |
 | `get-follow-ups` | GET | `readFollowUps`, as the Follow-ups section | The drafts code wrote and not yet proposed (kind, title, description), those proposed with their status and issue key, and who can approve them |
 | `propose-follow-ups` | CREATE | `runPropose`, as the Follow-ups section's "Propose" | The drafts it saved as PROPOSED, word for word, and that nothing reaches Jira until a person approves one on the finding page |
@@ -303,7 +304,7 @@ linked to what Explain found (Phase 4, task 4; `src/investigation/related.ts`), 
 the graph's curated queries (Preview; `requestTeamworkGraph`, operation `credenza_relatedWork`). No
 query is registered and none of the answer is kept: each time the section opens, one request.
 
-- **Where it starts.** The finding's policy pages (at most 5), its exception tickets (at most 15) and
+- **Where it starts.** The finding's policy and decision pages (at most 8 together), its exception tickets (at most 15) and
   its follow-ups' created issues (at most 5). When the finding stores none yet, Explain runs first and
   stores what it finds, as the Policies section does; a finding Explain found nothing for runs it again
   each time, and the section says there is nothing to ask about.

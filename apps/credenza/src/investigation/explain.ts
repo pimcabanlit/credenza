@@ -68,8 +68,8 @@ async function policyLoans(runner: SqlRunner, cohorts: string[], f: Finding, mon
 export const searchedForDecisions = (version: string) => `Pages titled "${decisionPageTitle(version)}", or with "${version}" and "decision" in the title`;
 
 /**
- * The policy pages and the decision records, from one search per version: the same reason stops both, so
- * a blocked or failed search is given to both parts.
+ * The policy pages and the decision records, two searches per version run together: the same reason stops
+ * both, so a blocked or failed search is given to both parts.
  */
 async function pagesParts(deps: ExplainDeps, versions: string[]): Promise<{ pages: PolicyPagesPart; decisions: PolicyPagesPart }> {
   const both = (part: PolicyPagesPart) => ({ pages: part, decisions: part });

@@ -22,7 +22,8 @@ import type { RelatedIssue, RelatedPage, RelatedPerson, RelatedWorkView } from '
 import { issueHref, pageHref, runExplain, type ExplainDeps } from './explain';
 
 /** The most policy pages, exception tickets and follow-up issues the graph starts from. */
-export const MAX_START_PAGES = 5;
+/** Policy pages and decision pages together (Phase 5, task 4 added the decisions). */
+export const MAX_START_PAGES = 8;
 export const MAX_START_TICKETS = 15;
 export const MAX_START_FOLLOW_UPS = 5;
 /** The most of each the view lists. */

@@ -3,7 +3,7 @@
 // shows its figures as saved, never recomputed; the book loaded now only says whether it was loaded again
 // since and whether the segment still has loans (docs/architecture.md, "The global page", "Explain" and "Act").
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Box, DynamicTable, Heading, Icon, Inline, SectionMessage, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Tag, Text, xcss } from '@forge/react';
 import { bookNote, comparisonWords, findingChips, findingRows, findingTiles, savedFacts, segmentWords } from '../findings-text';
 import { useNavigation } from '../router';
@@ -119,6 +119,9 @@ function FindingPageView({ findingId }: { findingId: string }) {
   return <FoundFinding finding={value.finding} book={value.book} parent={parent} />;
 }
 
+/** The Explanation tab's place among the finding's tabs. */
+const EXPLANATION_TAB = 3;
+
 /** A finding that was read: its title, then the finding, its policies, its exception tickets, the agent's explanation and its follow-ups in tabs. */
 function FoundFinding({ finding: f, book, parent }: { finding: FindingView; book: FindingBookCheck; parent: { title: string; open: () => void } }) {
   // Read once the finding is shown, so its figures don't wait for the searches.
@@ -126,13 +129,15 @@ function FoundFinding({ finding: f, book, parent }: { finding: FindingView; book
   // After Explain settles, so the drafts can name the exception tickets it found and stored.
   const explained = explain.value !== undefined || explain.error !== undefined;
   const followUps = useFollowUps(f.findingId, explained);
-  const explanation = useExplanation(f.findingId);
+  // Read each time the Explanation tab opens, so a save in Rovo shows without reloading the page.
+  const [explanationOpened, setExplanationOpened] = useState(0);
+  const explanation = useExplanation(f.findingId, explanationOpened);
   const note = bookNote(f, book);
   const chips = findingChips(f);
   return (
     <Stack space="space.300">
       <SectionTitle title={segmentWords(f.segment)} parent={parent} />
-      <Tabs id="finding-tabs">
+      <Tabs id="finding-tabs" onChange={(index) => (index === EXPLANATION_TAB ? setExplanationOpened((n) => n + 1) : undefined)}>
         <TabList>
           <Tab>Finding</Tab>
           <Tab>Policies</Tab>

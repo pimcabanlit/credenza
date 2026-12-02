@@ -99,10 +99,11 @@ export interface Loaded<T> {
 }
 
 /** Reads once for each key, and again when the key changes; a failed read says so in plain words. */
-function useRead<T>(key: string, read: () => Promise<T>, failure: string): Loaded<T> {
+function useRead<T>(key: string, read: () => Promise<T>, failure: string, enabled = true): Loaded<T> {
   const [state, setState] = useState<Loaded<T> & { key?: string }>({});
 
   useEffect(() => {
+    if (!enabled) return;
     let cancelled = false;
     read()
       .then((value) => {
@@ -117,7 +118,7 @@ function useRead<T>(key: string, read: () => Promise<T>, failure: string): Loade
       cancelled = true;
     };
     // The key stands for what is read, so `read`, a new function on every render, is left out.
-  }, [key]);
+  }, [key, enabled]);
 
   // A result for another key is not shown while the new one is read.
   return state.key === key ? { value: state.value, error: state.error } : {};
@@ -134,10 +135,13 @@ export const useFinding = (findingId: string): Loaded<FindingPage> =>
 export const useExplain = (findingId: string): Loaded<ExplainView> =>
   useRead(`explain ${findingId}`, () => invoke('explainFinding', { findingId }), 'Credenza could not look for the policies and tickets');
 
-/** The agent's newest explanation of a finding, checked; read when its tab opens, and again on "Read again". */
-export function useExplanation(findingId: string): Loaded<ExplanationView> & { reload: () => void } {
+/**
+ * The agent's newest explanation of a finding, checked: read each time its tab opens (`opened` counts the
+ * openings; 0 reads nothing), and again on "Read again".
+ */
+export function useExplanation(findingId: string, opened: number): Loaded<ExplanationView> & { reload: () => void } {
   const [round, setRound] = useState(0);
-  const loaded = useRead(`explanation ${findingId} ${round}`, () => invoke('getExplanation', { findingId }), 'Credenza could not read the explanation');
+  const loaded = useRead(`explanation ${findingId} ${opened} ${round}`, () => invoke('getExplanation', { findingId }), 'Credenza could not read the explanation', opened > 0);
   const reload = useCallback(() => setRound((r) => r + 1), []);
   return { ...loaded, reload };
 }

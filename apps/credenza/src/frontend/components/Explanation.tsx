@@ -8,17 +8,27 @@ import React, { useState } from 'react';
 import { Box, Button, DynamicTable, Inline, SectionMessage, Spinner, Stack, Text, User } from '@forge/react';
 import { rovo } from '@forge/bridge';
 import type { ExplanationView } from '../../shared/explanation';
-import { ASK_LABEL, checkHeadline, EMPTY, explanationLines, MARK, MORE_NOTE, originRow, originsLabel, savedLine } from '../explanation-text';
+import { ASK_LABEL, checkHeadline, EMPTY, ROVO_FAILED, ROVO_OFF, explanationLines, MARK, MORE_NOTE, originRow, originsLabel, savedLine } from '../explanation-text';
 import type { Loaded } from '../useInvestigation';
 import { Card, CardHeading } from './page';
 import { tableHead } from './table-head';
 
 type Ready = Extract<ExplanationView, { outcome: 'READY' }>;
 
-/** Opens Rovo chat with the Credenza agent, and sends nothing: the person asks in their own words. */
-const askCredenza = () => {
-  rovo.open({ type: 'forge', agentName: 'Credenza', agentKey: 'credenza-agent' }).catch((error: unknown) => console.error('Could not open Rovo', error));
-};
+/**
+ * Opens Rovo chat with the Credenza agent, and sends nothing: the person asks in their own words. Says
+ * why when Rovo is off on the site or won't open.
+ */
+async function openCredenza(): Promise<string | null> {
+  try {
+    if (!(await rovo.isEnabled())) return ROVO_OFF;
+    await rovo.open({ type: 'forge', agentName: 'Credenza', agentKey: 'credenza-agent' });
+    return null;
+  } catch (error: unknown) {
+    console.error('Could not open Rovo', error);
+    return ROVO_FAILED;
+  }
+}
 
 export function ExplanationTab({ explanation }: { explanation: Loaded<ExplanationView> & { reload: () => void } }) {
   if (explanation.error) return <Card>
@@ -34,24 +44,36 @@ export function ExplanationTab({ explanation }: { explanation: Loaded<Explanatio
   if (view.outcome === 'NOT_FOUND') return <Card>
       <Text>There is no finding at this address.</Text>
     </Card>;
-  if (view.outcome === 'NONE') {
-    return (
-      <Card>
-        <Stack space="space.150" alignInline="start">
-          <Text>{EMPTY}</Text>
-          <Inline space="space.100">
-            <Button appearance="primary" onClick={askCredenza}>
-              {ASK_LABEL}
-            </Button>
-            <Button appearance="subtle" onClick={explanation.reload}>
-              Read again
-            </Button>
-          </Inline>
-        </Stack>
-      </Card>
-    );
-  }
+  if (view.outcome === 'NONE') return <NoneSaved reload={explanation.reload} />;
   return <Saved view={view} reload={explanation.reload} />;
+}
+
+function NoneSaved({ reload }: { reload: () => void }) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const ask = () => {
+    setProblem(null);
+    void openCredenza().then(setProblem);
+  };
+  return (
+    <Card>
+      <Stack space="space.150" alignInline="start">
+        <Text>{EMPTY}</Text>
+        <Inline space="space.100">
+          <Button appearance="primary" onClick={ask}>
+            {ASK_LABEL}
+          </Button>
+          <Button appearance="subtle" onClick={reload}>
+            Read again
+          </Button>
+        </Inline>
+        {problem ? (
+          <SectionMessage appearance="warning">
+            <Text>{problem}</Text>
+          </SectionMessage>
+        ) : null}
+      </Stack>
+    </Card>
+  );
 }
 
 function Saved({ view, reload }: { view: Ready; reload: () => void }) {

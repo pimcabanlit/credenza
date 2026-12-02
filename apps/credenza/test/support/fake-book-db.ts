@@ -326,10 +326,10 @@ export function agentStepStatements(steps: AgentStepRow[]) {
         const [findingId, key] = s.params;
         return steps.filter((r) => r.finding_id === findingId && r.action_key === key && r.explanation !== null).sort(stepOrder).slice(0, 2).map((r) => ({ ...r }));
       }
-      if (/^SELECT .* FROM agent_step WHERE finding_id = \? AND action_key <> \?\nUNION ALL\nSELECT .* FROM agent_step WHERE account_id = \? AND created_at >= \? AND created_at <= \? AND finding_id IS NULL AND action_key = \?\nORDER BY created_at DESC, step_id LIMIT 101$/.test(s.query)) {
-        const [findingId, save, account, from, to, curves] = s.params as string[];
+      if (/^SELECT .* FROM agent_step WHERE finding_id = \? AND created_at <= \? AND action_key <> \?\nUNION ALL\nSELECT .* FROM agent_step WHERE account_id = \? AND created_at >= \? AND created_at <= \? AND finding_id IS NULL AND action_key = \?\nORDER BY created_at DESC, step_id LIMIT 101$/.test(s.query)) {
+        const [findingId, savedAt, save, account, from, to, curves] = s.params as string[];
         return steps
-          .filter((r) => (r.finding_id === findingId && r.action_key !== save) || (r.account_id === account && r.created_at >= from! && r.created_at <= to! && r.finding_id === null && r.action_key === curves))
+          .filter((r) => (r.finding_id === findingId && r.created_at <= savedAt! && r.action_key !== save) || (r.account_id === account && r.created_at >= from! && r.created_at <= to! && r.finding_id === null && r.action_key === curves))
           .sort(stepOrder)
           .slice(0, STEPS_CAP)
           .map((r) => ({ ...r }));

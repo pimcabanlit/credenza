@@ -19,7 +19,10 @@ import {
 } from '../src/sql/agent';
 
 const values = (text: string) => numbersIn(text).map((n) => n.raw);
-const src = (value: string, rounding = true): NumberSource<string> => ({ value: canonical(numbersIn(value)[0]!.raw), rounding, ref: value });
+const src = (value: string, rounding = true): NumberSource<string> => {
+  const n = numbersIn(value)[0]!;
+  return { value: canonical(n.raw), rounding, unit: n.unit, ref: value };
+};
 const unchecked = (text: string, returned: string[], rounding = true) => checkNumbers(text, returned.map((v) => src(v, rounding))).unchecked;
 
 describe('numbersIn: what counts as a figure', () => {
@@ -57,6 +60,26 @@ describe('numbersIn: what counts as a figure', () => {
     expect(values('2.4x the rate, 9.6pp, 25bps, a 12-month CDR')).toEqual(['2.4', '9.6', '25', '12']);
   });
 
+  it('reads both ends of a range, each in the unit written after it', () => {
+    expect(numbersIn('between 4.1-5.2% and 3–4 points').map((n) => [n.raw, n.unit])).toEqual([
+      ['4.1', '%'],
+      ['5.2', '%'],
+      ['3', 'pp'],
+      ['4', 'pp'],
+    ]);
+    expect(values('the 2023-2024 cohorts, 12/02/2026 and 2-12-2026')).toEqual([]);
+  });
+
+  it('reads a figure with a magnitude at its full size, and other units as written', () => {
+    expect(numbersIn('$1.2m of exposure, 5k loans, 3bn, 12mo').map((n) => n.value)).toEqual(['1200000', '5000', '3000000000', '12']);
+    expect(checkNumbers('5k loans', [src('5,000')]).unchecked).toEqual([]);
+    expect(checkNumbers('1.2m', [src('1,234,567')]).unchecked).toEqual(['1.2']);
+  });
+
+  it('reads a year as a count when a count follows it', () => {
+    expect(values('2050 loans and 2030 borrowers, but the 2024 loans and 2024 cohort')).toEqual(['2050', '2030']);
+  });
+
   it('reads a list written with commas as its parts', () => {
     expect(values('months 3,6,12')).toEqual(['3', '6', '12']);
   });
@@ -76,23 +99,30 @@ describe('numbersIn: what counts as a figure', () => {
 describe('checkNumbers', () => {
   it("checks the plan's examples", () => {
     expect(unchecked('CDR at 12 months rose from 18.17% to 27.75%', ['18.17%', '27.75%', '12'])).toEqual([]);
-    expect(unchecked('a rise of 9.6 points', ['9.58'])).toEqual([]);
+    expect(unchecked('a rise of 9.6 points', ['9.58 points'])).toEqual([]);
     expect(unchecked('11 exception tickets under UL-v3', ['11'])).toEqual([]);
-    expect(unchecked('about 40% of the rise', ['41.3'])).toEqual(['40']);
+    expect(unchecked('about 40% of the rise', ['41.3%'])).toEqual(['40']);
     expect(unchecked('roughly 1,200 loans', ['1,234'])).toEqual(['1,200']);
   });
 
   it('allows a rounding to fewer decimals only, and only the right one', () => {
-    expect(unchecked('27.8% and 28%', ['27.75'])).toEqual([]);
-    expect(unchecked('27.7%', ['27.75'])).toEqual(['27.7']);
-    expect(unchecked('27.750%', ['27.75'])).toEqual([]);
-    expect(unchecked('27.751%', ['27.75'])).toEqual(['27.751']);
-    expect(unchecked('9.58 points, rounded up to 10 points', ['9.58'])).toEqual([]);
+    expect(unchecked('27.8% and 28%', ['27.75%'])).toEqual([]);
+    expect(unchecked('27.7%', ['27.75%'])).toEqual(['27.7']);
+    expect(unchecked('27.750%', ['27.75%'])).toEqual([]);
+    expect(unchecked('27.751%', ['27.75%'])).toEqual(['27.751']);
+    expect(unchecked('9.58 points, rounded up to 10 points', ['9.58 points'])).toEqual([]);
+  });
+
+  it('rounds only within one unit', () => {
+    expect(unchecked('6%', ['5.81'])).toEqual(['6']);
+    expect(unchecked('a lift of 2.4', ['2.41'])).toEqual([]);
+    expect(unchecked('9.6 points', ['9.58%'])).toEqual(['9.6']);
+    expect(unchecked('9.58%', ['9.58 points'])).toEqual([]);
   });
 
   it('never rounds to a count, and never rounds a raw detail', () => {
     expect(unchecked('28 loans', ['27.75'])).toEqual(['28']);
-    expect(unchecked('28%', ['27.75'], false)).toEqual(['28']);
+    expect(unchecked('28%', ['27.75%'], false)).toEqual(['28']);
     expect(unchecked('27.75%', ['27.75'], false)).toEqual([]);
   });
 
@@ -101,17 +131,17 @@ describe('checkNumbers', () => {
   });
 
   it('cuts the text at each figure, says what each matched, and lists each unmatched one once', () => {
-    const r = checkNumbers('Up 9.6 points; 40% then 40% again.', [src('9.58')]);
+    const r = checkNumbers('Up 9.6 points; 40% then 40% again.', [src('9.58 points')]);
     expect(r.segments).toEqual([
       { text: 'Up ' },
-      { text: '9.6', number: { raw: '9.6', ref: '9.58' } },
+      { text: '9.6', number: { raw: '9.6', ref: '9.58 points' } },
       { text: ' points; ' },
       { text: '40', number: { raw: '40' } },
       { text: '% then ' },
       { text: '40', number: { raw: '40' } },
       { text: '% again.' },
     ]);
-    expect(r.checked).toEqual([{ raw: '9.6', ref: '9.58' }]);
+    expect(r.checked).toEqual([{ raw: '9.6', ref: '9.58 points' }]);
     expect(r.unchecked).toEqual(['40']);
     expect(r.segments.map((s) => s.text).join('')).toBe('Up 9.6 points; 40% then 40% again.');
   });
@@ -123,7 +153,7 @@ describe('checkNumbers', () => {
 
   it('prefers an exact match over a rounding, and the first source given', () => {
     expect(checkNumbers('9.6', [src('9.58'), src('9.6')]).checked[0]!.ref).toBe('9.6');
-    expect(checkNumbers('28%', [src('27.75'), src('28.04')]).checked[0]!.ref).toBe('27.75');
+    expect(checkNumbers('28%', [src('27.75%'), src('28.04%')]).checked[0]!.ref).toBe('27.75%');
   });
 });
 
@@ -136,19 +166,19 @@ describe('stepNumbers', () => {
     const n = stepNumbers({
       summary: 'The 2024 cohort defaults faster: 27.75% at 12 months.',
       figures: [figure('CDR at 12 months', '27.75%'), figure('Loans observed for 12 months', '1,234', 'DTI 40% to 45%, 2024')],
-      items: [{ loans: 1234, drafts: [{ title: 'Cap DTI at 45%' }] }, 'UL-v3'],
+      items: [{ loans: 1234, drafts: [{ title: 'Cap DTI at 45%' }], pageIds: ['98305'], findingId: '77', key: '5' }, 'UL-v3'],
     });
     expect(n).toEqual([
-      { value: '27.75', in: 'FIGURE', figure: 0 },
+      { value: '27.75', in: 'FIGURE', figure: 0, unit: '%' },
       { value: '12', in: 'FIGURE', figure: 0 },
       { value: '1234', in: 'FIGURE', figure: 1 },
       { value: '12', in: 'FIGURE', figure: 1 },
-      { value: '40', in: 'FIGURE', figure: 1 },
-      { value: '45', in: 'FIGURE', figure: 1 },
-      { value: '27.75', in: 'SUMMARY' },
+      { value: '40', in: 'FIGURE', figure: 1, unit: '%' },
+      { value: '45', in: 'FIGURE', figure: 1, unit: '%' },
+      { value: '27.75', in: 'SUMMARY', unit: '%' },
       { value: '12', in: 'SUMMARY' },
       { value: '1234', in: 'DETAILS' },
-      { value: '45', in: 'DETAILS' },
+      { value: '45', in: 'DETAILS', unit: '%' },
     ]);
   });
 });
@@ -208,7 +238,7 @@ describe('agent_step statements', () => {
     expect(latestExplanationQuery(FINDING).params).toEqual([FINDING, 'save-explanation']);
     expect(latestExplanationQuery(FINDING).query).toMatch(/ORDER BY created_at DESC, step_id LIMIT 2$/);
     const q = explanationStepsQuery({ findingId: FINDING, accountId: '712020:abc-def', savedAt: '2026-12-02 03:14:00' });
-    expect(q.params).toEqual([FINDING, 'save-explanation', '712020:abc-def', '2026-12-02 01:14:00', '2026-12-02 03:14:00', 'get-cohort-curves']);
+    expect(q.params).toEqual([FINDING, '2026-12-02 03:14:00', 'save-explanation', '712020:abc-def', '2026-12-02 01:14:00', '2026-12-02 03:14:00', 'get-cohort-curves']);
     expect(q.query).toMatch(/LIMIT 101$/);
     expect(() => latestExplanationQuery("x' OR 1=1")).toThrow();
     expect(() => explanationStepsQuery({ findingId: FINDING, accountId: 'a b', savedAt: '2026-12-02 03:14:00' })).toThrow();
@@ -243,6 +273,8 @@ describe('agent_step statements', () => {
     expect(() => parseStep({ ...row, numbers_json: JSON.stringify([{ value: '27.75', in: 'FIGURE', figure: 3 }]) })).toThrow('lacks');
     expect(() => parseStep({ ...row, numbers_json: JSON.stringify([{ value: '1,234', in: 'SUMMARY' }]) })).toThrow('canonically');
     expect(() => parseStep({ ...row, numbers_json: JSON.stringify([{ value: '1', in: 'ELSEWHERE' }]) })).toThrow('nowhere');
+    expect(() => parseStep({ ...row, numbers_json: JSON.stringify([{ value: '1', in: 'SUMMARY', unit: 'kg' }]) })).toThrow('unknown unit');
+    expect(parseStep({ ...row, numbers_json: JSON.stringify([{ value: '1', in: 'SUMMARY', unit: 'pp' }]) }).numbers).toEqual([{ value: '1', in: 'SUMMARY', unit: 'pp' }]);
     expect(() => parseStep({ ...row, figures_json: JSON.stringify([{ name: 'x' }]) })).toThrow('four texts');
     expect(parseSteps(Array.from({ length: 101 }, () => row))).toMatchObject({ more: true });
     expect(parseSteps([row]).steps).toHaveLength(1);

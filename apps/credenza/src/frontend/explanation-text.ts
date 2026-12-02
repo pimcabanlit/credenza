@@ -11,6 +11,8 @@ const n = (x: number) => x.toLocaleString('en-US');
 
 export const EMPTY = 'No explanation saved yet. Ask the Credenza agent in Rovo to explain this finding, then ask it to save the explanation.';
 export const ASK_LABEL = 'Ask Credenza';
+export const ROVO_OFF = "Rovo isn't on for this site, so the Credenza agent can't open here. Ask a site admin to turn Rovo on.";
+export const ROVO_FAILED = 'Rovo chat did not open. Open Rovo from the top bar and pick the Credenza agent.';
 export const MORE_NOTE = 'Checked against the newest 100 answers about this finding.';
 export const MARK = '(not checked)';
 

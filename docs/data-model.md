@@ -322,7 +322,7 @@ logged and never changes the action's answer.
 | `finding_id` | VARCHAR(36), null | The finding it was about (`risk_finding.finding_id`), checked in code; empty for the curves |
 | `outcome` | VARCHAR(32) | The answer's outcome: READY, REFUSED, PROPOSED, SAVED, ERROR and so on |
 | `figures_json` | MEDIUMTEXT | The figures as returned, each with its name, value, what it is about and where it came from (at most 1,000) |
-| `numbers_json` | MEDIUMTEXT | Each number in the figures, the summary and the details, written canonically (`1234`, `9.58`), with where it was (at most 5,000) |
+| `numbers_json` | MEDIUMTEXT | Each number in the figures, the summary and the details, written canonically (`1234`, `9.58`), with where it was and the unit it was written in when it had one (`%`, `pp`, `bps`, `x`; at most 5,000). Fields of ids or keys (`pageIds`, `findingId`) are left out |
 | `explanation` | TEXT, null | The agent's explanation, on a `save-explanation` row only (at most 4,000 characters) |
 | `created_at` | DATETIME | When the action answered, UTC |
 

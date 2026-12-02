@@ -188,24 +188,28 @@ Rovo asks the person first) stores it on the finding as a new `agent_step` row, 
 page's Explanation tab shows the newest one. Code checks every number in it (core's
 `checkExplanation`, `packages/core/src/agent/numbers.ts`, after Qorren's number check):
 
-- **What counts as a number.** Digits that state a figure. Dates and times, years and quarters
-  used as names (the 2024 cohort), policy versions (UL-v3), Jira keys and exception numbers, ids,
-  links, list markers, ordinals and "step 2" are names, not figures. Numbers in words are not read.
+- **What counts as a number.** Digits that state a figure, both ends of a range (4.1-5.2%)
+  included, and a figure with a magnitude (5k, $1.2m) at its full size. Dates and times, years from
+  1990 to 2039 and quarters used as names (the 2024 cohort; "2030 loans" is a count), policy versions
+  (UL-v3), Jira keys and exception numbers, ids, links, list markers, ordinals and "step 2" are
+  names, not figures. Numbers in words are not read. When in doubt a number is read as a figure: a
+  right number marked is seen by a person, a wrong one skipped is not.
 - **What it is checked against.** Every number the actions returned (the figures' values, names
-  and what they are about, the summary and the details; never quoted site text) in the steps the
-  explanation may draw on: every step about the finding, by anyone, and the curves the person who
-  saved it read in the 2 hours before. A `save-explanation` row never counts, so its own verdict
+  and what they are about, the summary and the details, but not fields of ids; never quoted site
+  text) in the steps the explanation may draw on: every step about the finding made by the time it
+  was saved, by anyone, and the curves the person who saved it read in the 2 hours before. A step
+  made after the save never counts, so the page agrees with the verdict the action gave. A `save-explanation` row never counts, so its own verdict
   can't make a number pass. The two reads are separate selects on the table's two indexes.
 - **How it matches.** Commas and signs aside, a number must equal a returned one; a percentage,
-  points or a number with decimals may be that number rounded to fewer decimals (27.8% or 28% for
-  27.75%), but a count must be exact, and a number in an answer's details (raw values) must match
+  points or a number with decimals may be that number rounded to fewer decimals, in the same unit
+  (27.8% or 28% for 27.75%, but not 6% for a lift of 5.81), but a count must be exact, and a number in an answer's details (raw values) must match
   exactly. A number the model worked out itself is marked unless an action returned it.
-- **When.** Each time the tab opens, never from a stored verdict. The action gives the agent the
+- **When.** Each time the tab opens (and on "Read again"), never from a stored verdict. The action gives the agent the
   same check when it saves, so it can tell the person and, if asked, correct and save again.
 - **The tab.** "Every number checked (N)", or how many are not, with each of those in bold red
   and "(not checked)" after it; "Where each number came from" lists each checked number with the
   figure it matched and the action that returned it, and when. With none saved, "Ask Credenza"
-  opens Rovo chat with the agent and sends nothing. The text is shown as text only.
+  opens Rovo chat with the agent and sends nothing, or says why it can't (Rovo off on the site). The text is shown as text only.
 
 ## Why these pieces
 

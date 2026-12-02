@@ -5,7 +5,7 @@
  * (docs/architecture.md, "The checked explanation"). Statements with bound parameters, as in
  * `findings.ts`; the step's id is made by the app, because core makes no ids.
  */
-import { canonical, checkNumbers, numbersIn, textsIn, type CheckedText, type NumberSource } from '../agent/numbers';
+import { canonical, checkNumbers, numbersIn, textsIn, type CheckedText, type NumberSource, type NumberUnit } from '../agent/numbers';
 import { isFindingId } from './findings';
 import { limitClause, type Statement } from './queries';
 
@@ -45,7 +45,11 @@ export interface StepNumber {
   value: string;
   in: StepNumberPlace;
   figure?: number;
+  /** The unit it was written in, when it had one: a rounding counts only in the same unit. */
+  unit?: Exclude<NumberUnit, ''>;
 }
+
+const STEP_UNITS: readonly string[] = ['%', 'pp', 'bps', 'x'];
 
 /** What `stepNumbers` reads from an answer. Text quoted from Jira or Confluence is left out: a person wrote it. */
 export interface StepAnswer {
@@ -61,17 +65,20 @@ export interface StepAnswer {
 export function stepNumbers(answer: StepAnswer): StepNumber[] {
   const out: StepNumber[] = [];
   const seen = new Set<string>();
-  const add = (value: string, place: StepNumberPlace, figure?: number) => {
-    const key = `${place}:${figure ?? ''}:${value}`;
+  const add = ({ value, unit }: { value: string; unit: NumberUnit }, place: StepNumberPlace, figure?: number) => {
+    const key = `${place}:${figure ?? ''}:${value}:${unit}`;
     if (seen.has(key) || out.length >= MAX_STEP_NUMBERS) return;
     seen.add(key);
-    out.push(figure === undefined ? { value, in: place } : { value, in: place, figure });
+    const n: StepNumber = { value, in: place };
+    if (figure !== undefined) n.figure = figure;
+    if (unit !== '') n.unit = unit;
+    out.push(n);
   };
   answer.figures.slice(0, MAX_STEP_FIGURES).forEach((f, i) => {
-    for (const text of [f.value, f.name, f.about]) for (const n of numbersIn(text)) add(n.value, 'FIGURE', i);
+    for (const text of [f.value, f.name, f.about]) for (const n of numbersIn(text)) add(n, 'FIGURE', i);
   });
-  for (const n of numbersIn(answer.summary)) add(n.value, 'SUMMARY');
-  for (const text of textsIn(answer.items)) for (const n of numbersIn(text)) add(n.value, 'DETAILS');
+  for (const n of numbersIn(answer.summary)) add(n, 'SUMMARY');
+  for (const text of textsIn(answer.items)) for (const n of numbersIn(text)) add(n, 'DETAILS');
   return out;
 }
 
@@ -167,7 +174,10 @@ export interface SavedExplanation {
   savedAt: string;
 }
 
-/** A finding's newest explanation. */
+/**
+ * A finding's newest explanation. Two saves in the same second are ordered by their ids; each needs the
+ * person to confirm it in Rovo first, so that is not a case a person meets.
+ */
 export function latestExplanationQuery(findingId: string): Statement {
   if (!isFindingId(findingId)) throw new Error('Invalid finding id');
   return {
@@ -200,9 +210,11 @@ export function sqlTimeMinus(at: string, ms: number): string {
 }
 
 /**
- * The steps an explanation of a finding may draw on: every step about the finding, by anyone, and the
- * person's own curves in the 2 hours before the save. Never a `save-explanation` step, whose verdict
- * names the numbers that didn't match. Newest first, one row past the cap.
+ * The steps an explanation of a finding may draw on: every step about the finding made by the time it
+ * was saved, by anyone, and the person's own curves in the 2 hours before the save. Never a
+ * `save-explanation` step, whose verdict names the numbers that didn't match. Newest first, one row past
+ * the cap. Steps made after the save never count, so the page always checks against what the agent
+ * could have read, and agrees with the verdict the action gave.
  */
 export function explanationStepsQuery(explanation: Pick<SavedExplanation, 'findingId' | 'accountId' | 'savedAt'>): Statement {
   if (!isFindingId(explanation.findingId)) throw new Error('Invalid finding id');
@@ -211,11 +223,11 @@ export function explanationStepsQuery(explanation: Pick<SavedExplanation, 'findi
   return {
     // Two selects, each on its own index, rather than one with OR, which TiDB answers by reading every
     // step without a finding.
-    query: `SELECT ${COLUMNS.join(', ')} FROM agent_step WHERE finding_id = ? AND action_key <> ?
+    query: `SELECT ${COLUMNS.join(', ')} FROM agent_step WHERE finding_id = ? AND created_at <= ? AND action_key <> ?
 UNION ALL
 SELECT ${COLUMNS.join(', ')} FROM agent_step WHERE account_id = ? AND created_at >= ? AND created_at <= ? AND finding_id IS NULL AND action_key = ?
 ORDER BY created_at DESC, step_id ${limitClause(MAX_STEPS_CHECKED)}`,
-    params: [explanation.findingId, SAVE_EXPLANATION, explanation.accountId, from, explanation.savedAt, CURVES_ACTION],
+    params: [explanation.findingId, explanation.savedAt, SAVE_EXPLANATION, explanation.accountId, from, explanation.savedAt, CURVES_ACTION],
   };
 }
 
@@ -260,12 +272,14 @@ function parseNumbers(text: string, figures: number): StepNumber[] {
   return value.map((n: unknown) => {
     const o = n as Record<string, unknown> | null;
     if (!o || !isText(o.value) || canonical(o.value) !== o.value) throw new Error('numbers_json holds a number not written canonically');
+    if (o.unit !== undefined && (!isText(o.unit) || !STEP_UNITS.includes(o.unit))) throw new Error('numbers_json holds a number in an unknown unit');
+    const unit = o.unit === undefined ? {} : { unit: o.unit as Exclude<NumberUnit, ''> };
     if (o.in === 'FIGURE') {
       if (typeof o.figure !== 'number' || !Number.isInteger(o.figure) || o.figure < 0 || o.figure >= figures) throw new Error('numbers_json names a figure the step lacks');
-      return { value: o.value, in: 'FIGURE', figure: o.figure };
+      return { value: o.value, in: 'FIGURE', figure: o.figure, ...unit };
     }
     if (o.in !== 'SUMMARY' && o.in !== 'DETAILS') throw new Error('numbers_json holds a number from nowhere');
-    return { value: o.value, in: o.in };
+    return { value: o.value, in: o.in, ...unit };
   });
 }
 
@@ -313,7 +327,7 @@ export function explanationSources(steps: readonly AgentStep[]): NumberSource<Nu
         if (n.in !== place) continue;
         const origin: NumberOrigin = { stepId: s.stepId, actionKey: s.actionKey, at: s.createdAt, in: n.in };
         if (n.in === 'FIGURE' && n.figure !== undefined && s.figures[n.figure]) origin.figure = s.figures[n.figure];
-        out.push({ value: n.value, rounding: place !== 'DETAILS', ref: origin });
+        out.push({ value: n.value, rounding: place !== 'DETAILS', unit: n.unit ?? '', ref: origin });
       }
     }
   }

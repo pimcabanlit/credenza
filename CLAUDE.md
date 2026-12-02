@@ -169,7 +169,7 @@ container. It uses no secrets and never deploys.
   the reads, the three conditional status changes, each changing no row unless the status is the one before it, and
   `claimCreateStatement`, one search-and-create at a time),
   `src/agent/numbers.ts` (the number check, after Qorren's: `numbersIn`, what counts as a figure and what is a name,
-  `canonical`, and `checkNumbers`, each figure matched exactly or as a rounding to fewer decimals), `src/sql/agent.ts`
+  `canonical`, and `checkNumbers`, each figure matched exactly or as a rounding to fewer decimals in the same unit), `src/sql/agent.ts`
   (`agent_step`: `stepNumbers`, every number in an action's answer; the insert; `checkExplanationText`; the newest
   explanation and the steps it may draw on, two selects on the two indexes; and `checkExplanation`),
   `src/rng.ts` (the seeded random

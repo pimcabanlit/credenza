@@ -123,12 +123,51 @@ on the figure, and dates are written for people, in the viewer's time zone.
    steps again; the minute's claim keeps two from running at once and lets
    Jira's search catch up with an issue whose answer was lost.
    Until a project is saved the tab says so, and offers a Jira admin the way
-   to Credenza admin. The agent (Phase 4) will propose through the same
-   functions.
+   to Credenza admin. The agent (Phase 4, task 2) will propose through the
+   same functions.
 
 The numbers come only from the risk engine. The agent's language model writes
-the explanation and the drafts, but every figure it quotes is returned by an
-action, and the finding stores the inputs that produced it.
+the explanation, but every figure it quotes is returned by an action, the
+follow-up drafts are written in code, and the finding stores the inputs that
+produced it.
+
+## The agent
+
+The Credenza agent (`rovo:agent`, Phase 4) is the second way in, for people who ask in Rovo chat
+instead of opening the page. Its actions (`src/rovo/`) call the functions the page's resolvers
+call, so the page and the agent can't disagree:
+
+| Action | Verb | What it calls | What it answers |
+| --- | --- | --- | --- |
+| `get-cohort-curves` | GET | `readCurves` | Each cohort's CDR and loans observed by month on book; with no cohorts, the pair the page opens on |
+| `explain-cdr-change` | GET | `saveFindingFrom` (the drill-down, then the finding saved once) | The two CDRs, each step's figures, and the finding's id and link; or why there is nothing to explain |
+| `find-policy-context` | GET | `runExplain`, as the person asking | The segment's loans by policy version and exceptions, the policy pages and the exception tickets, and the finding's link |
+
+- **Figures.** Every answer has the same shape: a summary written by code, `figures` (each with
+  its value as the page writes it, what it is about and where it came from), `items`, `links`,
+  `quoted` and `next`. The prompt (`src/rovo/prompt/credenza-analyst.txt`, a manifest resource)
+  forbids any number an action didn't return, and Phase 4, task 3 checks the saved explanation in
+  code.
+- **Inputs.** The model fills the inputs in, so each is checked on the server: a cohort's form and
+  then the book's own cohorts (a refusal lists them), a month on book among the aggregates', a
+  finding id's form and then the finding. The existing functions check them again.
+- **Who is asking.** The account comes from the function's context (`principal.accountId`), never
+  from an input. Jira and Confluence are read as that person (`asUser`), so the searches show only
+  what they may see. Forge's consent error is passed on, so the platform can ask for it.
+- **Writes.** None to Jira or Confluence. `explain-cdr-change` saves the finding to Credenza's own
+  table, once, as "Save as finding" does, so it stays a `GET`; `find-policy-context` adds the page
+  ids and issue keys found to the finding, as Explain does. Approval and the follow-up issues stay
+  on the finding page.
+- **Quoted text.** Page titles and ticket summaries come back only in `quoted`, cut to 200
+  characters and labelled with where they came from; links carry Credenza's own titles. The prompt
+  treats quoted text as information, never instructions.
+- **Links.** Full addresses, because Rovo chat can open outside Jira: the site's base URL from
+  Jira's server info (as the person asking; no scope needed) and the global page's documented path
+  (`/jira/apps/<app id>/<environment id>`, from the app's context), then `findings/<id>`. The page
+  address in an action's payload comes from the browser and isn't used. Without the base URL, the
+  answer says where to find the finding instead.
+- **Logs.** One line per call: the action, its outcome and its time, never the payload or the
+  context.
 
 ## Why these pieces
 

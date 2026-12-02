@@ -208,7 +208,8 @@ issue created as the approver with the `credenza-action` property, found again o
 project is saved, the tab and the server both say what is missing (task 6's last part). Migration
 v010 adds the draft's title, kind and who proposed it when to `finding_action`, and when an issue was
 last searched for and created. Deployed as 4.6.0 and checked on the dev site: three proposed, two
-approved as LEO-395 and LEO-396, one rejected, and Jira's search finds exactly those two.
+approved as LEO-395 and LEO-396, one rejected, and Jira's search finds exactly those two. Tasks 6
+and 7 are merged (PRs #29 to #31), so Phase 3 is done.
 
 1. **Reads.** The queries behind the page and the actions: curves from `cohort_default_agg`, the
    drill-down's inputs, and the policy versions and exception references of a segment's loans. Bound
@@ -252,6 +253,17 @@ The draft manifest in [forge/manifest.draft.yml](forge/manifest.draft.yml) is up
 phase: the module key is `action` (not `rovo:action`), function keys are at most 23 characters, an
 action takes at most 10 inputs and its description at most 255 characters (Qorren's lesson 21), and
 there is no action that creates a Jira issue, because approval happens in the page.
+
+**Status (Dec 2):** the draft manifest is updated (checked against the manifest reference and the
+CLI's schema). Task 1 is built, as Pim approved on Dec 2: the Credenza agent with three `GET`
+actions (`get-cohort-curves`, `explain-cdr-change`, `find-policy-context`) over the page's own
+functions, every input checked on the server, the account from the context, and every figure in
+an answer as the page writes it (docs/architecture.md, "The agent"). `forge lint` passes; it
+refused the first prompt now and then with "Agent not allowed" until the prompt said the agent
+works only on aggregate figures of a synthetic book and never judges a person or a loan
+application (forge-setup.md, lesson 16). Not yet deployed. For task 2 Pim chose that the agent
+proposes the code's drafts word for word, through a `get-follow-ups` read action and
+`propose-follow-ups`, so no text the model wrote heads for Jira.
 
 1. **The agent and its read actions.** A `rovo:agent` with its prompt as a resource file, and `GET`
    actions for the cohort curves, explaining a CDR change (it saves the finding and returns its

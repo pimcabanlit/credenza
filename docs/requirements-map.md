@@ -78,7 +78,7 @@ bonus prize.
 
 | Prize | Eligibility in the rules | Status | Credenza's plan |
 | --- | --- | --- | --- |
-| Best Agents (Rovo / assignable agents) | A Forge app with `rovo:agent`, `rovo:agentConnector`, or reusable `rovo:skill` and `rovo:action` modules other agents can call | Not started | **Core.** The Credenza agent and its actions (cohort curves, explain a CDR change, policy context, propose follow-ups; drafted in [forge/manifest.draft.yml](forge/manifest.draft.yml)). Every number it quotes comes from an action, and nothing is written to Jira until a person approves |
+| Best Agents (Rovo / assignable agents) | A Forge app with `rovo:agent`, `rovo:agentConnector`, or reusable `rovo:skill` and `rovo:action` modules other agents can call | In progress (Phase 4, task 1 built: the agent and its three read actions, not yet deployed) | **Core.** The Credenza agent and its actions: cohort curves, explain a CDR change (it saves the finding), policy context, then the follow-up drafts and proposing them (task 2). Every number it quotes comes from an action, the follow-ups it proposes are the code's drafts word for word, and nothing is written to Jira until a person approves on the finding page ([architecture.md](architecture.md), "The agent") |
 | Best apps with Teamwork Graph integration | Connects data into the graph and/or consumes data from the Teamwork Graph API | Not started | **Core, after a spike.** Read the policy pages, tickets and owners linked to a finding through curated or persisted queries, as the user. Stretch: a `graph:connector` that sends aggregated findings, never loan-level data |
 | Best app with Atlassian MCP | A Forge app exposing tools through the Atlassian MCP server with `rovo:mcp` (optionally with skill.md files) | Not planned | A judge would have to switch it on and connect their own client |
 | Best Marketplace published app | Published to Marketplace or submitted for listing, with the link to the listing or its review ticket | Not planned | Forge's docs say a listed app can't also be shared through an installation link, which judging needs |
@@ -89,7 +89,7 @@ Things judges did not ask for, built because they make Credenza trustworthy:
 
 | Item | Status | Where |
 | --- | --- | --- |
-| Every figure from the engine or a SQL query, never from the language model | In progress (the engine is built; the agent's actions are not) | [CLAUDE.md](../CLAUDE.md), Decisions already made |
+| Every figure from the engine or a SQL query, never from the language model | In progress (the engine and the agent's read actions are built: every figure an action returns is the engine's or a query's, written as the page writes it; the check on the agent's saved explanation is Phase 4, task 3) | [CLAUDE.md](../CLAUDE.md), Decisions already made |
 | A finding stores the inputs that produced it (cohorts, segment, metric, baseline, current) | Done: "Save as finding" stores the cohorts, cut-off, segment in order, metric, month on book and the engine's figures in `risk_finding`, once, and the finding page reads them back as saved (Phase 3, task 4) | [data-model.md](data-model.md) |
 | A planted story the drill-down finds on its own, checked on several seeds | Built (core tests) | [README.md](../README.md), The demo story |
 | Drill-down thresholds that stop false leads (share of change 0.25, lift 1.25, z-score 2) | Built (core) | [README.md](../README.md), The demo story |

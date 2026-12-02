@@ -1,0 +1,90 @@
+// The Forge entry points of the Credenza agent's actions (manifest.yml, `action` modules), after Qorren's
+// src/rovo/handlers.ts. Each one takes the account from the function's context, never from an input
+// (Forge: "Your app should never rely on values passed as inputs ... read it from the context"), checks
+// that Credenza's tables are ready, runs the action with Jira and Confluence as the person asking, and
+// logs one line: the action, its outcome and its time, never the payload or the context (REVIEW.md
+// rule 1). The agent gets the action's answer; a failure is one plain sentence, with the detail in the
+// log. Forge's consent error is passed on, so the platform can ask the person.
+
+import { isAuthError } from '../atlassian/admin';
+import { asUserClient, confluenceInstalled, hasScopes } from '../atlassian/client';
+import { forgeSql } from '../db/forge-sql';
+import { isSetupReady } from '../setup/service';
+import { explainCdrChange, findPolicyContext, getCohortCurves, type AgentDeps } from './actions';
+import type { Inputs } from './inputs';
+import { globalPagePath, siteUrl, type LinkBase } from './links';
+import { plain, type ActionResponse, type Outcome } from './respond';
+
+const log = (line: string) => console.log(`[credenza-rovo] ${line}`);
+
+/**
+ * Who is asking, from the function's context: Forge documents `accountId` there for actions, and other
+ * Forge functions carry it as `principal.accountId` (where Qorren's agent reads it), so both are read.
+ * The payload, which the model fills in, is never looked at for it.
+ */
+export function accountFrom(context: unknown): string | null {
+  if (!context || typeof context !== 'object') return null;
+  const c = context as { accountId?: unknown; principal?: unknown };
+  const principal = c.principal && typeof c.principal === 'object' ? (c.principal as { accountId?: unknown }).accountId : c.principal;
+  for (const v of [principal, c.accountId]) if (typeof v === 'string' && /^[A-Za-z0-9:_-]{1,128}$/.test(v)) return v;
+  return null;
+}
+
+/** The action's inputs: the payload without the context Forge adds to it. */
+export function inputsOf(payload: unknown): Inputs {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return {};
+  const inputs: Inputs = { ...(payload as Inputs) };
+  delete inputs.context;
+  return inputs;
+}
+
+export const NO_ACCOUNT = 'Credenza could not tell who is asking, so it did nothing. Ask again from Rovo while signed in.';
+export const NOT_READY = 'Credenza is still setting up its tables on this site. Try again in a few minutes.';
+export const FAILED = 'Credenza hit a problem answering that. Try again in a moment.';
+
+export type Run = (deps: AgentDeps, inputs: Inputs, accountId: string) => Promise<Outcome>;
+
+/** The deps on Forge: SQL, Jira and Confluence as the person asking, the site's address read once if needed. */
+function forgeDeps(): AgentDeps {
+  const atl = asUserClient();
+  let base: Promise<LinkBase> | null = null;
+  return {
+    runner: forgeSql,
+    atl,
+    confluenceInstalled,
+    hasScopes,
+    linkBase: () => (base ??= siteUrl(atl).then((site) => ({ site, page: globalPagePath() }))),
+    clock: () => new Date(),
+    now: () => performance.now(),
+    log,
+  };
+}
+
+/** Wraps an action: who is asking, setup, the run, and the log line. Tests pass their own deps. */
+export async function runAction(key: string, run: Run, payload: unknown, context: unknown, deps: () => AgentDeps = forgeDeps, ready: () => Promise<boolean> = isSetupReady): Promise<ActionResponse> {
+  const started = performance.now();
+  const accountId = accountFrom(context);
+  if (!accountId) {
+    log(`${key}: NO_ACCOUNT`);
+    return plain(NO_ACCOUNT);
+  }
+  let outcome: Outcome;
+  try {
+    outcome = (await ready()) ? await run(deps(), inputsOf(payload), accountId) : { outcome: 'NO_SETUP', response: plain(NOT_READY) };
+  } catch (error) {
+    if (isAuthError(error)) throw error;
+    log(`${key} failed: ${error instanceof Error ? error.message : String(error)}`);
+    outcome = { outcome: 'ERROR', response: plain(FAILED) };
+  }
+  log(`${key}: ${outcome.outcome} in ${Math.round(performance.now() - started)} ms`);
+  return outcome.response;
+}
+
+const handler =
+  (key: string, run: Run) =>
+  (payload: unknown, context: unknown): Promise<ActionResponse> =>
+    runAction(key, run, payload, context);
+
+export const rovoCurves = handler('get-cohort-curves', getCohortCurves);
+export const rovoExplain = handler('explain-cdr-change', explainCdrChange);
+export const rovoPolicy = handler('find-policy-context', findPolicyContext);

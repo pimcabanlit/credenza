@@ -10,6 +10,25 @@ import * as entry from '../src/index';
 import { JOBS_QUEUE_KEY } from '../src/jobs/queue';
 import { ADMIN_PAGE_KEY } from '../src/shared/investigation';
 
+interface Action {
+  key: string;
+  name: string;
+  function: string;
+  actionVerb: string;
+  description: string;
+  inputs: Record<string, { title: string; type: string; required: boolean; description: string }>;
+}
+
+interface Agent {
+  key: string;
+  name: string;
+  description: string;
+  prompt: string;
+  conversationStarters: string[];
+  followUpPrompt: string;
+  actions: string[];
+}
+
 interface Manifest {
   modules: Record<string, { key: string; function?: string; resolver?: { function: string }; resource?: string; queue?: string; handler?: string; timeoutSeconds?: number }[]>;
   resources: { key: string; path: string }[];
@@ -79,5 +98,51 @@ describe('manifest.yml', () => {
     ]);
     // The module needs both Jira scopes, which the manifest already asks for.
     for (const scope of ['read:jira-work', 'write:jira-work']) expect(manifest.permissions.scopes).toContain(scope);
+  });
+
+  describe('the Credenza agent and its actions', () => {
+    const agents = (manifest.modules['rovo:agent'] ?? []) as unknown as Agent[];
+    const actions = (manifest.modules.action ?? []) as unknown as Action[];
+    const agent = agents[0]!;
+
+    it('has one agent, within the limits forge lint holds it to (Qorren lesson 21)', () => {
+      expect(agents.map((a) => a.key)).toEqual(['credenza-agent']);
+      expect(agent.name.length).toBeLessThanOrEqual(30);
+      expect(agent.description.length).toBeLessThanOrEqual(255);
+      for (const starter of agent.conversationStarters) expect(starter.length, starter).toBeLessThanOrEqual(85);
+    });
+
+    it('offers the agent exactly the actions the manifest defines, each within the limits', () => {
+      expect(new Set(agent.actions)).toEqual(new Set(actions.map((a) => a.key)));
+      for (const a of actions) {
+        expect(a.description.length, a.key).toBeLessThanOrEqual(255);
+        expect(Object.keys(a.inputs).length, a.key).toBeLessThanOrEqual(10);
+        expect(a.function.length, a.function).toBeLessThanOrEqual(23);
+        expect(functions.has(a.function), a.function).toBe(true);
+        for (const [name, input] of Object.entries(a.inputs)) {
+          expect(['string', 'integer', 'number', 'boolean'], `${a.key}.${name}`).toContain(input.type);
+          expect(input.description.length, `${a.key}.${name}`).toBeGreaterThan(0);
+        }
+      }
+    });
+
+    it('only reads: no action creates, changes or deletes, so Rovo never needs to ask and nothing reaches Jira', () => {
+      expect(actions.map((a) => [a.key, a.actionVerb])).toEqual([
+        ['get-cohort-curves', 'GET'],
+        ['explain-cdr-change', 'GET'],
+        ['find-policy-context', 'GET'],
+      ]);
+    });
+
+    it("reads its prompt from a resource file that names every one of its actions, and only those", () => {
+      const match = /^resource:([\w-]+);(.+)$/.exec(agent.prompt);
+      expect(match).not.toBeNull();
+      const resource = manifest.resources.find((r) => r.key === match![1]);
+      const file = new URL(`../${resource!.path}/${match![2]}`, import.meta.url);
+      expect(existsSync(file)).toBe(true);
+      const prompt = readFileSync(file, 'utf8');
+      const named = new Set([...prompt.matchAll(/\b([a-z]+(?:-[a-z]+){1,3})\b/g)].map((m) => m[1]!).filter((w) => actions.some((a) => a.key === w) || /^(get|find|explain|propose|save|create)-/.test(w)));
+      expect(named).toEqual(new Set(agent.actions));
+    });
   });
 });

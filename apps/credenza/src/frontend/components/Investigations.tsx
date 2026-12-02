@@ -10,7 +10,7 @@ import { Box, Button, DynamicTable, Heading, Inline, Lozenge, SectionMessage, Sp
 import { segmentWords } from '../findings-text';
 import { useNavigation } from '../router';
 import type { Part } from '../routing';
-import { useActivity, useAnalysis, useExplain, useExplanation, useFinding, useFindings, useFollowUps, useOpenings, useRelatedWork } from '../useInvestigation';
+import { useActivity, useAnalysis, useExplain, useExplanation, useFinding, useFindings, useChanges, useFollowUps, useOpenings, useRelatedWork } from '../useInvestigation';
 import { useSectionHeight } from '../useSectionHeight';
 import { investigationRows, MENU, menuCounts, STATUS } from '../workspace-text';
 import { ActivitySection } from './Activity';
@@ -23,17 +23,15 @@ import { RelatedWorkTab } from './RelatedWork';
 import { SectionNav, type NavGroup, type NavIcon } from './SectionNav';
 import { SummarySection } from './Summary';
 import { End, tableHead } from './table-head';
-import type { CurvesView, FindingBookCheck, FindingView } from '../../shared/investigation';
-
-type Curves = Extract<CurvesView, { state: 'READY' }>;
+import type { FindingBookCheck, FindingView } from '../../shared/investigation';
 
 /** The section's title (measured like the pinned header in Investigation.tsx) and a margin under the list. */
 const TITLE = 70;
 const scrolls = (height: number) => xcss({ maxHeight: `${height}px`, overflowY: 'auto', overflowX: 'auto' });
 
-/** The list, or the investigation the address names. `curves` is the book's, once loaded, for the Analysis. */
-export function InvestigationsSection({ findingId, part, curves }: { findingId: string | null; part: Part | null; curves?: Curves }) {
-  return findingId ? <InvestigationPage findingId={findingId} part={part ?? 'summary'} curves={curves} /> : <InvestigationsList />;
+/** The list, or the investigation the address names. */
+export function InvestigationsSection({ findingId, part }: { findingId: string | null; part: Part | null }) {
+  return findingId ? <InvestigationPage findingId={findingId} part={part ?? 'summary'} /> : <InvestigationsList />;
 }
 
 /** Each column's name and share of the width, so no short value wraps onto a second line. */
@@ -110,7 +108,7 @@ function InvestigationsList() {
   );
 }
 
-function InvestigationPage({ findingId, part, curves }: { findingId: string; part: Part; curves?: Curves }) {
+function InvestigationPage({ findingId, part }: { findingId: string; part: Part }) {
   const { navigate } = useNavigation();
   const { value, error } = useFinding(findingId);
   const parent = { title: 'Investigations', open: () => navigate('investigations') };
@@ -130,19 +128,18 @@ function InvestigationPage({ findingId, part, curves }: { findingId: string; par
   }
 
   // Keyed by the investigation, so another one starts on its own sections, folds and reads.
-  return <Workspace key={value.finding.findingId} finding={value.finding} book={value.book} part={part} curves={curves} parent={parent} />;
+  return <Workspace key={value.finding.findingId} finding={value.finding} book={value.book} part={part} parent={parent} />;
 }
 
 interface WorkspaceProps {
   finding: FindingView;
   book: FindingBookCheck;
   part: Part;
-  curves?: Curves;
   parent: { title: string; open: () => void };
 }
 
 /** One investigation: the breadcrumbs (which the menu's height allows for, pinned-height.ts), then the menu with the title, status and "Ask Rovo" beside it, above the open section. */
-function Workspace({ finding: f, book, part, curves, parent }: WorkspaceProps) {
+function Workspace({ finding: f, book, part, parent }: WorkspaceProps) {
   const { navigate } = useNavigation();
   const go = (to: Part) => navigate({ section: 'investigations', findingId: f.findingId, part: to });
 
@@ -157,7 +154,9 @@ function Workspace({ finding: f, book, part, curves, parent }: WorkspaceProps) {
   const related = useRelatedWork(f.findingId, useOpenings(part === 'related'), explained);
   const analysis = useAnalysis(f.findingId, useOpenings(part === 'analysis') > 0);
   // Read with the investigation, for the menu's count, and again each time Activity opens.
-  const activity = useActivity(f.findingId, useOpenings(part === 'activity'));
+  // A follow-up proposed or decided adds to it, so the menu's count follows those too.
+  const followUpChanges = useChanges(followUps.view?.outcome === 'READY' ? followUps.view.actions.map((a) => `${a.actionId} ${a.status}`).join() : undefined);
+  const activity = useActivity(f.findingId, `${useOpenings(part === 'activity')} ${followUpChanges}`);
 
   const [rovoProblem, setRovoProblem] = useState<string | null>(null);
   const askRovo = () => {
@@ -167,7 +166,7 @@ function Workspace({ finding: f, book, part, curves, parent }: WorkspaceProps) {
 
   const content: Record<Part, React.ReactNode> = {
     summary: <SummarySection finding={f} book={book} followUps={followUps.view} onOpen={go} />,
-    analysis: <AnalysisSection finding={f} analysis={analysis} curves={curves} />,
+    analysis: <AnalysisSection finding={f} analysis={analysis} />,
     policies: <PoliciesTab finding={f} explain={explain} onAnalysis={() => go('analysis')} />,
     tickets: <TicketsTab finding={f} explain={explain} />,
     related: <RelatedWorkTab related={related} />,
@@ -182,28 +181,27 @@ function Workspace({ finding: f, book, part, curves, parent }: WorkspaceProps) {
   }));
 
   const header = (
-    <Stack space="space.100">
-      <Inline space="space.200" spread="space-between" alignBlock="center">
-        <Inline space="space.150" alignBlock="center" shouldWrap>
-          <Heading as="h1" size="medium">
-            {segmentWords(f.segment)}
-          </Heading>
-          <Lozenge appearance={STATUS[f.status].appearance}>{STATUS[f.status].text}</Lozenge>
-        </Inline>
-        <Button onClick={askRovo}>Ask Rovo</Button>
+    <Inline space="space.200" spread="space-between" alignBlock="center">
+      <Inline space="space.150" alignBlock="center">
+        <Heading as="h1" size="medium">
+          {segmentWords(f.segment)}
+        </Heading>
+        <Lozenge appearance={STATUS[f.status].appearance}>{STATUS[f.status].text}</Lozenge>
       </Inline>
-      {rovoProblem ? (
-        <SectionMessage appearance="warning">
-          <Text>{rovoProblem}</Text>
-        </SectionMessage>
-      ) : null}
-    </Stack>
+      <Button onClick={askRovo}>Ask Rovo</Button>
+    </Inline>
   );
+  // Shown at the top of the open section, inside what scrolls, so the header keeps its height.
+  const notice = rovoProblem ? (
+    <SectionMessage appearance="warning">
+      <Text>{rovoProblem}</Text>
+    </SectionMessage>
+  ) : null;
 
   return (
     <Stack space="space.200">
       <Crumbs parent={parent} />
-      <SectionNav groups={groups} selected={part} onSelect={go} header={header} />
+      <SectionNav groups={groups} selected={part} onSelect={go} header={header} notice={notice} />
     </Stack>
   );
 }

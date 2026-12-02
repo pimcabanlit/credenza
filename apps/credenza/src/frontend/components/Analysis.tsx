@@ -19,7 +19,7 @@ type Curves = Extract<CurvesView, { state: 'READY' }>;
 /** The chart's height here: Analysis scrolls, so the chart needn't shrink to fit. */
 const CHART_SPACE = 372;
 
-export function AnalysisSection({ finding: f, analysis, curves }: { finding: FindingView; analysis: Loaded<AnalysisView>; curves?: Curves }) {
+export function AnalysisSection({ finding: f, analysis }: { finding: FindingView; analysis: Loaded<AnalysisView> }) {
   if (analysis.error) return <Card>
       <Text>{analysis.error}</Text>
     </Card>;
@@ -38,6 +38,7 @@ export function AnalysisSection({ finding: f, analysis, curves }: { finding: Fin
     </Card>;
 
   const { drill, request } = view;
+  const curves: Curves | undefined = view.curves.state === 'READY' ? view.curves : undefined;
   const note = analysisNote(view);
   const charted = curves && [request.target, request.baseline].every((g) => curves.curves.some((c) => c.group === g));
   return (

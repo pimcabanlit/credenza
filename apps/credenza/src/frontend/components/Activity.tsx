@@ -5,13 +5,16 @@
 // and titles are a person's text, shown as text only.
 
 import React from 'react';
-import { DynamicTable, Inline, Link, Spinner, Stack, Text, User } from '@forge/react';
+import { Box, DynamicTable, Inline, Link, Spinner, Stack, Text, User, xcss } from '@forge/react';
 import type { ActivityView } from '../../shared/decisions';
 import type { FollowUpsView } from '../../shared/follow-ups';
 import type { Loaded } from '../useInvestigation';
 import { activityNotes, activityWords } from '../workspace-text';
 import { Card, CardHeading, LinkText } from './page';
 import { tableHead } from './table-head';
+
+/** The head band and about five lines (a line with a person is about 40px), then the list scrolls inside its box. */
+const fiveLines = xcss({ maxHeight: '250px', overflowY: 'auto' });
 
 interface Props {
   activity: Loaded<ActivityView>;
@@ -39,6 +42,7 @@ export function ActivitySection({ activity, followUps, onFollowUps }: Props) {
       <Card>
         <Stack space="space.150">
           <CardHeading title="Activity" hint="Every change to this investigation and its follow-ups, newest first, from Credenza's decision log. The log is only ever added to." />
+          <Box xcss={fiveLines}>
           <DynamicTable
             label="The investigation's activity, newest first"
             head={tableHead([
@@ -78,6 +82,7 @@ export function ActivitySection({ activity, followUps, onFollowUps }: Props) {
               };
             })}
           />
+          </Box>
         </Stack>
       </Card>
       {activityNotes(view).map((note) => (

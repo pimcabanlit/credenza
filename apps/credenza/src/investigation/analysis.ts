@@ -8,6 +8,7 @@ import { findingQuery, isFindingId, parseFinding, type Finding, type FindingRow 
 import { forgeSql } from '../db/forge-sql';
 import { isSetupReady } from '../setup/service';
 import type { AnalysisView, DrillDownView } from '../shared/investigation';
+import { NO_BOOK, readCurves } from './curves';
 import { runDrillDown, type DrillDownDeps } from './drilldown';
 import { groupName } from './findings';
 
@@ -33,7 +34,9 @@ export async function runAnalysis(payload: unknown, deps: DrillDownDeps): Promis
   if (finding.monthsOnBook === null) return { outcome: 'NOT_ANALYSED' };
   const request = { target: groupName(finding.targetCohorts), baseline: groupName(finding.baselineCohorts), monthsOnBook: finding.monthsOnBook };
   const drill = await runDrillDown(request, deps);
-  return { outcome: 'READY', request, drill, asSaved: endsAsSaved(finding, drill) };
+  // Read here, not taken from the page's own curves, which may be from a book loaded before this one.
+  const curves = drill.outcome === 'NO_BOOK' ? NO_BOOK : await readCurves(deps.runner);
+  return { outcome: 'READY', request, drill, curves, asSaved: endsAsSaved(finding, drill) };
 }
 
 const log = (line: string) => console.log(`[credenza-analysis] ${line}`);

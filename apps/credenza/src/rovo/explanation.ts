@@ -49,10 +49,10 @@ export async function saveExplanation(deps: AgentDeps, inputs: Inputs, accountId
     insertStepStatement({ stepId: deps.newId(), accountId, actionKey: SAVE_EXPLANATION, findingId, outcome, figures: [], numbers: [], explanation: text, createdAt: savedAt }),
   );
 
-  const url = findingUrl(await deps.linkBase(), findingId);
+  const url = findingUrl(await deps.linkBase(), findingId, 'explanation');
   const summary =
     `Saved the explanation on the finding for ${segmentWords(finding.segment)}. ${verdictWords(checked, result.unchecked)} ` +
-    `It shows on the finding's Explanation tab${url ? '' : `; find the finding in ${FINDINGS_WHERE}`}.`;
+    `It shows on the finding's Explanation section${url ? '' : `; find the finding in ${FINDINGS_WHERE}`}.`;
   return {
     outcome,
     findingId,
@@ -60,7 +60,7 @@ export async function saveExplanation(deps: AgentDeps, inputs: Inputs, accountId
       summary,
       figures: [],
       items: [{ findingId, savedAt: `${savedAt} UTC`, numbersChecked: checked, numbersNotChecked: result.unchecked }],
-      links: url ? [{ title: 'The finding in Credenza, where its Explanation tab shows it', url }] : [],
+      links: url ? [{ title: 'The finding in Credenza, where its Explanation section shows it', url }] : [],
       quoted: [],
       next: [],
     },

@@ -1,5 +1,5 @@
-// The Follow-ups tab's words (docs/architecture.md, "Act"), pure so they are tested in plain Node.
-// Titles and descriptions are a person's text: the tab shows them as text only.
+// The Follow-ups section's words (docs/architecture.md, "Act"), pure so they are tested in plain Node.
+// Titles and descriptions are a person's text: the section shows them as text only.
 
 import type { ApproveState, FollowUpStatus, FollowUpsView, FollowUpView } from '../shared/follow-ups';
 import { whenText } from './book-text';
@@ -69,7 +69,7 @@ export function approveLead(view: Pick<Ready, 'project'>): string {
   return p ? `Credenza creates a ${p.issueTypeName} in ${p.projectName} (${p.projectKey}), as you, with this title and text.` : '';
 }
 
-/** The tab's line when there is nothing to show yet. */
+/** The section's line when there is nothing to show yet. */
 export function emptyLine(view: Pick<Ready, 'drafts' | 'draftsBlocked' | 'actions'>): string | null {
   if (view.actions.length > 0 || view.drafts.length > 0) return null;
   return view.draftsBlocked ?? 'Every follow-up drafted from this finding has been proposed.';

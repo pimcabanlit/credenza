@@ -140,7 +140,7 @@ export const useExplain = (findingId: string): Loaded<ExplainView> =>
  * Reads once `enabled`, and again each time `round` changes, keeping what was read before on screen until
  * the new answer is in, so a count in the menu doesn't blink. A result for another `scope` is never shown.
  */
-function useRefreshed<T>(scope: string, round: number, read: () => Promise<T>, failure: string, enabled = true): Loaded<T> {
+function useRefreshed<T>(scope: string, round: number | string, read: () => Promise<T>, failure: string, enabled = true): Loaded<T> {
   const [state, setState] = useState<Loaded<T> & { scope?: string }>({});
 
   useEffect(() => {
@@ -164,13 +164,23 @@ function useRefreshed<T>(scope: string, round: number, read: () => Promise<T>, f
   return state.scope === scope ? { value: state.value, error: state.error } : {};
 }
 
-/** How many times something has been opened: 0 until the first time, then one more each time it opens again. */
+/** How many times something has been opened: 1 when it is open from the start, then one more each time it opens again. */
 export function useOpenings(open: boolean): number {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    if (open) setCount((n) => n + 1);
-  }, [open]);
-  return count;
+  const [state, setState] = useState({ open, count: open ? 1 : 0 });
+  // Set during render, so the count is right in the render that opens it.
+  if (state.open !== open) {
+    const next = { open, count: open ? state.count + 1 : state.count };
+    setState(next);
+    return next.count;
+  }
+  return state.count;
+}
+
+/** How many times a value has changed since it was first known; `undefined` is not known yet. */
+export function useChanges(value: string | undefined): number {
+  const [state, setState] = useState<{ value?: string; count: number }>({ value, count: 0 });
+  if (value !== undefined && value !== state.value) setState({ value, count: state.value === undefined ? state.count : state.count + 1 });
+  return state.count;
 }
 
 /**
@@ -185,9 +195,9 @@ export const useRelatedWork = (findingId: string, opened: number, ready: boolean
 export const useAnalysis = (findingId: string, opened: boolean): Loaded<AnalysisView> =>
   useRead(`analysis ${findingId}`, () => invoke('getAnalysis', { findingId }), 'Credenza could not run the analysis', opened);
 
-/** An investigation's activity: read when it opens, for the menu's count, and again each time Activity opens. */
-export const useActivity = (findingId: string, opened: number): Loaded<ActivityView> =>
-  useRefreshed(`activity ${findingId}`, opened, () => invoke('getActivity', { findingId }), 'Credenza could not read the activity');
+/** An investigation's activity: read with the investigation, for the menu's count, and again whenever `round` changes (Activity opening, a follow-up changing). */
+export const useActivity = (findingId: string, round: string): Loaded<ActivityView> =>
+  useRefreshed(`activity ${findingId}`, round, () => invoke('getActivity', { findingId }), 'Credenza could not read the activity');
 
 /**
  * The agent's newest explanation of a finding, checked: read each time its tab opens (`opened` counts the

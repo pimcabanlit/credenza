@@ -423,7 +423,7 @@ describe('get-follow-ups', () => {
     expect(drafts).toEqual(page.drafts.map((d) => ({ kind: d.draft, title: d.title, description: d.description })));
     expect(r.summary).toContain('Drafted by Credenza and not yet proposed: 3 (POLICY_LIMIT, INCOME_CHECKS, EXCEPTIONS). None proposed yet.');
     expect(r.summary).toContain("A person who can create issues in Credit risk (RISK) approves or rejects each one on the finding's page; only an approved one becomes a Task issue there, created as them.");
-    expect(r.links[0]).toEqual({ title: 'The finding in Credenza, where its Follow-ups tab approves them', url: `${SITE.site}${SITE.page}/investigations/${findingId}` });
+    expect(r.links[0]).toEqual({ title: 'The finding in Credenza, where its Follow-ups section approves them', url: `${SITE.site}${SITE.page}/investigations/${findingId}/follow-ups` });
     expect(r.next).toEqual([`propose-follow-ups with findingId ${findingId} and the kinds the user picks (or none for all 3), only once the user asks to propose them`]);
     expect(db.writes).toHaveLength(0);
     expect(atl.writes()).toEqual([]);
@@ -621,6 +621,8 @@ describe('links', () => {
     log.mockRestore();
     const id = 'ca9d4ea6-2236-8e43-aea8-25fa2ee87cd1';
     expect(findingUrl(SITE, id)).toBe(`https://example.atlassian.net/jira/apps/app-1/env-1/investigations/${id}`);
+    // A link can open the section it names.
+    expect(findingUrl(SITE, id, 'related')).toBe(`https://example.atlassian.net/jira/apps/app-1/env-1/investigations/${id}/related`);
     expect(findingUrl({ site: SITE.site, page: null }, id)).toBeNull();
     expect(siteLink({ site: null, page: null }, '/browse/RISK-1')).toBeNull();
   });
@@ -674,8 +676,8 @@ describe("save-explanation and the finding's Explanation tab (task 3)", () => {
     const log = quiet();
     const saved = await runAction('save-explanation', saveExplanation, { findingId, explanation: `"${text}"` }, as('user-1'), () => deps, ready);
     log.mockRestore();
-    expect(saved.summary).toMatch(/^Saved the explanation on the finding for Channel: Web, Risk band: C, Income: Not verified\. Every number in it is one a Credenza action returned for this finding \(7 checked\)\. It shows on the finding's Explanation tab\.$/);
-    expect(saved.links).toEqual([{ title: 'The finding in Credenza, where its Explanation tab shows it', url: `${SITE.site}${SITE.page}/investigations/${findingId}` }]);
+    expect(saved.summary).toMatch(/^Saved the explanation on the finding for Channel: Web, Risk band: C, Income: Not verified\. Every number in it is one a Credenza action returned for this finding \(7 checked\)\. It shows on the finding's Explanation section\.$/);
+    expect(saved.links).toEqual([{ title: 'The finding in Credenza, where its Explanation section shows it', url: `${SITE.site}${SITE.page}/investigations/${findingId}/explanation` }]);
 
     const clean = await tabOf(db, findingId);
     expect(clean.unchecked).toEqual([]);

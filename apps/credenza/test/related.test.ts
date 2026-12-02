@@ -177,7 +177,7 @@ describe("a finding's related work from Teamwork Graph", () => {
       const view = await runRelated({ findingId: s.finding.findingId }, s.deps);
       expect(view).toEqual({ outcome: 'UNAVAILABLE' });
       expect(relatedNotReady(view)).toBe(
-        "Teamwork Graph didn't answer, so related work can't be shown now. The Policies and Exception tickets tabs still list what Jira and Confluence search found.",
+        "Teamwork Graph didn't answer, so related work can't be shown now. The Policies and Exception tickets sections still list what Jira and Confluence search found.",
       );
     }
   });

@@ -183,7 +183,8 @@ export type AnalysisView =
   | { outcome: 'NOT_FOUND' }
   /** The finding has no month on book, so there is no drill-down to run for it. */
   | { outcome: 'NOT_ANALYSED' }
-  | { outcome: 'READY'; request: DrillDownRequest; drill: DrillDownView; asSaved: boolean };
+  /** `curves` are the curves of the book the drill-down ran on, so the chart and the steps are one book's. */
+  | { outcome: 'READY'; request: DrillDownRequest; drill: DrillDownView; curves: CurvesView; asSaved: boolean };
 
 export type FindingPage =
   | { outcome: 'NO_SETUP' }

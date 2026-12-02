@@ -1,5 +1,5 @@
 // The Credenza agent's follow-up actions (docs/build-plan.md, Phase 4 task 2; docs/architecture.md, "The
-// agent"). get-follow-ups reads a finding's Follow-ups tab as the page does (readFollowUps): the drafts
+// agent"). get-follow-ups reads a finding's Follow-ups section as the page does (readFollowUps): the drafts
 // code wrote and not yet proposed, and those proposed with their status. propose-follow-ups saves some of
 // those drafts, word for word, as PROPOSED through the page's own runPropose, with the person asking (from
 // the function's context) as the proposer.
@@ -38,7 +38,7 @@ const followUpsDeps = (deps: AgentDeps): FollowUpsDeps => ({
   log: deps.log,
 });
 
-/** The finding and its Follow-ups tab, or why not. */
+/** The finding and its Follow-ups section, or why not. */
 async function read(deps: AgentDeps, findingId: string): Promise<{ finding: FindingView; view: Ready } | Outcome> {
   const finding = await readFindingView(deps.runner, findingId);
   if (!finding) return refusal(NO_FINDING);
@@ -70,8 +70,8 @@ const kindList = (kinds: readonly string[]) => kinds.join(', ');
 /** The finding's link, and each created issue's, as Credenza names them. */
 function linksFor(base: LinkBase, findingId: string, view: Ready): ActionLink[] {
   const links: ActionLink[] = [];
-  const page = findingUrl(base, findingId);
-  if (page) links.push({ title: 'The finding in Credenza, where its Follow-ups tab approves them', url: page });
+  const page = findingUrl(base, findingId, 'follow-ups');
+  if (page) links.push({ title: 'The finding in Credenza, where its Follow-ups section approves them', url: page });
   for (const a of view.actions) {
     const url = a.jiraKey ? siteLink(base, issueHref(a.jiraKey)) : null;
     if (url) links.push({ title: `Follow-up issue ${a.jiraKey}`, url });
@@ -106,7 +106,7 @@ const draftItems = (view: Ready) => view.drafts.map((d) => ({ kind: d.draft, tit
 
 // get-follow-ups
 
-/** A finding's follow-ups as its Follow-ups tab shows them. Writes nothing. */
+/** A finding's follow-ups as its Follow-ups section shows them. Writes nothing. */
 export async function getFollowUps(deps: AgentDeps, inputs: Inputs): Promise<Outcome> {
   const findingId = findingIdOf(inputs.findingId);
   if (typeof findingId !== 'string') return refusal(findingId.reason);

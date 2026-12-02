@@ -122,7 +122,8 @@ npm test            # Vitest for every workspace: core's schema (held to data-mo
                     #   set's cases (held to the engine) and scoring, metrics, events,
                     #   generator, drill-down and planted-story checks; the app's
                     #   resolvers, setup rules, migration job, install trigger, admin check, the book's load, the cohort curves, the drill-down,
-                    #   saving and reading a finding, explaining it (the loans by policy, its pages and tickets), the sample content
+                    #   saving and reading a finding (an investigation: its status and owner, its analysis run again on the book loaded now, the
+                    #   workspace's words and evidence levels), explaining it (the loans by policy, its pages and tickets), the sample content
                     #   on a fake Jira and Confluence, the follow-up project, a finding's follow-ups proposed, approved and
                     #   created, the investigation's status, owner, decision log and activity, the agent's actions (inputs, figures, the finding saved once, its policies and tickets, links,
                     #   the account from the context, its follow-ups read and proposed with nothing created in Jira, each call recorded

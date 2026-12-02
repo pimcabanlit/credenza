@@ -10,6 +10,7 @@ vi.mock('../src/setup/service', () => ({ isSetupReady: vi.fn(async () => false) 
 vi.mock('../src/db/forge-sql', () => ({ forgeSql: { read: vi.fn(), write: vi.fn() } }));
 
 const { runAnalysis, getAnalysis, endsAsSaved } = await import('../src/investigation/analysis');
+const { readCurves } = await import('../src/investigation/curves');
 const { runDrillDown } = await import('../src/investigation/drilldown');
 const { runSaveFinding } = await import('../src/investigation/findings');
 const { analysisNote } = await import('../src/frontend/workspace-text');
@@ -37,6 +38,9 @@ describe("an investigation's analysis", () => {
     if (view.outcome !== 'READY') throw new Error(`expected READY, got ${view.outcome}`);
     expect(view.request).toEqual(PICKS);
     expect(view.drill).toEqual(await runDrillDown(PICKS, deps));
+    // The curves are read with the run, so the chart and the steps are one book's.
+    expect(view.curves).toEqual(await readCurves(db.runner));
+    expect(view.curves.state).toBe('READY');
     expect(view.asSaved).toBe(true);
     expect(analysisNote(view)).toEqual({ warning: false, text: 'Run again on the book loaded now, the drill-down ends on the segment this investigation was saved with, with the same figures.' });
     // Reads only.
@@ -72,6 +76,7 @@ describe("an investigation's analysis", () => {
     const later = await runAnalysis({ findingId }, { ...deps, runner: unloaded.runner });
     if (later.outcome !== 'READY') throw new Error(`expected READY, got ${later.outcome}`);
     expect(later.drill).toEqual({ outcome: 'NO_BOOK' });
+    expect(later.curves).toEqual({ state: 'NO_BOOK' });
     expect(later.asSaved).toBe(false);
     expect(analysisNote(later)).toEqual({ warning: false, text: "The book isn't loaded now, so the drill-down can't be run again. The figures on Summary are as saved." });
   });

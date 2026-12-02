@@ -74,11 +74,13 @@ interface Props<K extends string> {
   onSelect: (key: K) => void;
   /** Shown above whichever section is open: the page's title and main button. */
   header?: React.ReactNode;
+  /** Shown at the top of the open section, inside what scrolls: a notice the header has no room for. */
+  notice?: React.ReactNode;
   /** What is above the menu besides Jira's bar and the breadcrumbs, in pixels. */
   above?: number;
 }
 
-export function SectionNav<K extends string>({ groups, selected, onSelect, header, above = 0 }: Props<K>) {
+export function SectionNav<K extends string>({ groups, selected, onSelect, header, notice, above = 0 }: Props<K>) {
   const [open, setOpen] = useState(true);
   // Follows the window: going full screen, leaving it, or resizing the window changes the space there is.
   const height = useSectionHeight(above);
@@ -106,7 +108,14 @@ export function SectionNav<K extends string>({ groups, selected, onSelect, heade
           .filter((s) => s.key === selected || visited.has(s.key))
           .map((s) => (
             <Box key={s.key} xcss={s.key !== selected ? hidden : open && header ? pinned(height - HEADER) : undefined}>
-              {s.content}
+              {s.key === selected && notice ? (
+                <Stack space="space.200">
+                  {notice}
+                  {s.content}
+                </Stack>
+              ) : (
+                s.content
+              )}
             </Box>
           ))}
       </Stack>

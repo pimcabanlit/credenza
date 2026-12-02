@@ -13,6 +13,8 @@ type Ready = Extract<CurvesView, { state: 'READY' }>;
 
 const chartBox = xcss({ flexGrow: 1, width: '0px', minWidth: '420px' });
 const tableBox = xcss({ width: '320px' });
+/** With an evidence level beside the heading, which needs the room to stay on one line. */
+const tableBoxLabelled = xcss({ width: '380px' });
 
 interface Props {
   view: Ready;
@@ -48,7 +50,7 @@ export function CurvesSection({ view, target, baseline, monthsOnBook, height, le
         </Card>
       </Box>
       {target !== baseline ? (
-        <Box xcss={tableBox}>
+        <Box xcss={level ? tableBoxLabelled : tableBox}>
           <Card>
             <Stack space="space.150">
               <CardHeading title="CDR by months on book" hint={CURVES_HINT} level={level} />

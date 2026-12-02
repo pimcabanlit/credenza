@@ -8,7 +8,7 @@
 import { getAppContext, route } from '@forge/api';
 import { isAuthError } from '../atlassian/admin';
 import { jiraCall, type Atlassian } from '../atlassian/client';
-import { routePath } from '../frontend/routing';
+import { routePath, type Part } from '../frontend/routing';
 
 /** An https origin, nothing after the host: what Jira's server info should answer. */
 const ORIGIN = /^https:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/;
@@ -43,8 +43,9 @@ export interface LinkBase {
   page: string | null;
 }
 
-/** A finding's page, or null when the site's address or the page's path is unknown. */
-export const findingUrl = (base: LinkBase, findingId: string) => (base.site && base.page ? `${base.site}${base.page}${routePath({ section: 'investigations', findingId })}` : null);
+/** A finding's page (its investigation), or one section of it, or null when the site's address or the page's path is unknown. */
+export const findingUrl = (base: LinkBase, findingId: string, part: Part | null = null) =>
+  base.site && base.page ? `${base.site}${base.page}${routePath({ section: 'investigations', findingId, part })}` : null;
 
 /** A path on the site, such as `/browse/CRX-1` (src/investigation/explain.ts), as a full address. */
 export const siteLink = (base: LinkBase, path: string) => (base.site ? `${base.site}${path}` : null);

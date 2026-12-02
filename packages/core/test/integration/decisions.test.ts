@@ -261,6 +261,8 @@ VALUES (?, '["2024Q1","2024Q2","2024Q3","2024Q4"]', '["2023Q1","2023Q2","2023Q3"
     const s = recentEventsQuery();
     const plan = await db.rows<Record<string, unknown>>(`EXPLAIN ${s.query}`, s.params as never[]);
     expect(JSON.stringify(plan)).toContain('idx_event_created');
+    // In the index's order, so no sort over the whole log.
+    expect(JSON.stringify(plan)).not.toContain('TopN');
     const { events: recent, more } = parseRecentEvents(await runner.read<EventRow>(s));
     expect(more).toBe(false);
     expect(recent.every((e, i) => i === 0 || e.createdAt <= recent[i - 1]!.createdAt)).toBe(true);

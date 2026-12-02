@@ -518,9 +518,14 @@ export function activityOf(finding: Finding, actions: readonly FindingAction[], 
 /** The most events Decision history reads across every investigation; it says when the log holds more. */
 export const MAX_RECENT_EVENTS = 300;
 
-/** The newest events across every investigation, one row past the cap (on `idx_event_created`). */
+/**
+ * The newest events across every investigation, one row past the cap, read in `idx_event_created`'s order so
+ * that only the rows returned are read. No second sort key: one would make TiDB read every row and sort them.
+ * Events in the same second come in any order, which nothing here depends on (each investigation's events are
+ * put in order by their number).
+ */
 export function recentEventsQuery(): Statement {
-  return { query: `SELECT ${COLUMNS.join(', ')} FROM decision_event ORDER BY created_at DESC, event_id ${limitClause(MAX_RECENT_EVENTS)}`, params: [] };
+  return { query: `SELECT ${COLUMNS.join(', ')} FROM decision_event USE INDEX (idx_event_created) ORDER BY created_at DESC ${limitClause(MAX_RECENT_EVENTS)}`, params: [] };
 }
 
 /** `recentEventsQuery`'s rows: at most the cap, and whether there were more. */

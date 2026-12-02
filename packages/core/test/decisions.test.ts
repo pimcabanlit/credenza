@@ -464,7 +464,7 @@ describe('Decision history', () => {
 
   it('reads the newest events across the log on the created_at index, one past the cap', () => {
     const q = recentEventsQuery();
-    expect(q.query).toMatch(/FROM decision_event ORDER BY created_at DESC, event_id LIMIT 301$/);
+    expect(q.query).toMatch(/FROM decision_event USE INDEX \(idx_event_created\) ORDER BY created_at DESC LIMIT 301$/);
     expect(q.params).toEqual([]);
     expect(q.query).not.toMatch(/WHERE/);
     const row = eventRowOf(insertEventStatement(statusEvent()));

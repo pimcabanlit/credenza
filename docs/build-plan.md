@@ -477,6 +477,11 @@ investigation's own status and owner, and keeps the four evidence levels apart.
     what each rule checked that raised nothing. The agent's `get-portfolio-overview` (GET, no inputs) and
     two test-set cases (Q13 signals, Q14 NPL and 30+ DPD against the month before; Q01 now takes either
     action) make 14, pass mark 13. No migration and no new scope.
+    On the dev site (5.20.0, Dec 3), at 1280 × 609: the Signals tab lists 2024 against 2023 first (7.88% against
+    6.21%, z 4.62) and Channel: Web second, 2023 against 2022 is under "Checked, nothing raised" (z -0.39), Start
+    investigation opens Potential drivers on 2024, 2023 and 12 months without running, Ask Rovo calls
+    get-portfolio-overview, and the test set passed 14 of 14 in Rovo (screenshots in the project's
+    `credenza/screenshots/phase7-task-10/`).
 
 **If behind on Thu Dec 10:** Phase 7 keeps tasks 8 and 9; task 10's agent action and test cases move to
 the stretch goals. The feature freeze stays at the end of Mon Dec 14.

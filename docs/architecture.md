@@ -54,7 +54,8 @@ Monitor has one section, Investigate three, Act one and Govern one:
   title: principal outstanding, the NPL ratio, the 30+ DPD rate, observed PD12 and the newest year's
   CDR at 12 months, each with the period before (the month before; PD12 started a month earlier; the
   year before) and the change in plain words, worked out from the figures as shown, and a tooltip on
-  its basis. Below them three tabs, each scrolling on its own: **Trend** (the 30+ DPD and NPL rates
+  its basis. Below them four tabs, each scrolling on its own: **Signals** (Phase 7, task 10, below; the
+  tab the page opens on), **Trend** (the 30+ DPD and NPL rates
   as lines and new defaults as bars, every month of the book, and each month in a table, five rows then
   scroll), **Exposure by risk band** (a donut of principal outstanding and the same figures as a table,
   with each band's share and 30+ DPD rate and an All bands row) and **CDR by product and risk band**
@@ -67,7 +68,28 @@ Monitor has one section, Investigate three, Act one and Govern one:
   checked on the server before any read, a month or cell with no rows is refused rather than shown as zeros,
   and if the book is loaded again during the reads the page says so rather than mixing two books. The figures are the ones `npm run summary` prints. Before the book is loaded it says where
   setup or the load stands, and what the other sections will do. The old Overview's "where to look
-  first" leaves the page; Phase 7, task 10's emerging risk signals take its place.
+  first" leaves the page; the emerging risk signals take its place.
+
+  **Signals** (Phase 7, task 10). Three rules in core (`packages/core/src/analysis/signals.ts`, pure;
+  thresholds in `SIGNAL_RULES`, docs/data-model.md "Emerging risk signals") run on the book loaded now,
+  each time the overview is read: from the curves it already reads, and two more reads
+  (`segmentTrendQuery`, the risk bands', products' and channels' last four months from
+  `portfolio_segment_month_agg`; `rollTrendQuery`, the roll from current's last thirteen months from
+  `roll_rate_agg`), in the same `Promise.all`. On the left, a brief code writes on the top signal (its
+  figures, the threshold it passed, and "It is an observed change, not a cause"), **Start investigation**
+  (the one primary button) and **Ask Rovo**, and its sources: Cohort curves with the signal's two years
+  picked, and Show the rows. On the right, each signal raised in order (cohort signals strongest first,
+  then segments, largest rise first, then the roll rate), its name with the rule and thresholds in a
+  tooltip, its figures, Show the rows (both years' quarters; a segment's four months; the roll rate's
+  thirteen) and, for a cohort signal, Start investigation; then **Checked, nothing raised**: each rule's
+  figure where it raised nothing (2023 against 2022 at 12 months, z-score -0.39; the roll rate 2.06%
+  against 1.99% ± 0.18 points), so "no signal" is said, never silent. Start investigation sets the
+  pickers to the signal's cohorts and month on book and opens Potential drivers without running it: the
+  person presses Find potential drivers (the drill-down's own Start investigation, under its table, is what
+  saves an investigation). Ask Rovo opens the Credenza agent and sends "What are the portfolio's emerging
+  risk signals right now?" (`rovo.open` sends its `prompt`), which `get-portfolio-overview` answers, a read
+  that saves nothing; the agent then offers the drill-down, which the person asks for. The words
+  are `signals-text.ts` (pure); the agent's `get-portfolio-overview` writes the same ones.
 - **Cohort curves**: the two cohorts picked as two lines, and beside them the same figures as a
   table, the month on book picked in bold.
 - **Potential drivers**: the drill-down's answer as three figures, the path as chips, and the steps
@@ -283,6 +305,7 @@ call, so the page and the agent can't disagree:
 | `propose-follow-ups` | CREATE | `runPropose`, as the Follow-ups section's "Propose" | The drafts it saved as PROPOSED, word for word, and that nothing reaches Jira until a person approves one on the finding page |
 | `get-decision-history` | GET | `readDecisionHistory`, as the Decision history section | One investigation's decisions (with a finding id) or every one's, newest first, at most 40: when, the investigation, what changed, from and to, and who as "you" (the person asking) or "a person", with counts in the summary, each written reason and follow-up title as quoted text, and the section's link for names. Decides nothing |
 | `save-explanation` | CREATE | `saveExplanation`, which writes an `agent_step` row with the text | That it saved the explanation on the finding, and the check: every number in it checked, or the ones no action returned |
+| `get-portfolio-overview` | GET, no inputs | `readPortfolio`, as the Portfolio overview | The brief on the top signal as its summary, with the five figures and the month before; each figure as the page writes it; each signal raised as an item with its figures and rule, then what each rule checked that raised nothing; the page's link; and next, `explain-cdr-change` for the top cohort signal's cohorts and month. Each signal is an observed change, never a cause (the prompt's rule 11) |
 
 - **Figures.** Every answer has the same shape: a summary written by code, `figures` (each with
   its value as the page writes it, what it is about and where it came from), `items`, `links`,
@@ -347,7 +370,7 @@ page's Explanation section shows the newest one. Code checks every number in it 
 - **What it is checked against.** Every number the actions returned (the figures' values, names
   and what they are about, the summary and the details, but not fields of ids; never quoted site
   text) in the steps the explanation may draw on: every step about the finding made by the time it
-  was saved, by anyone, and the curves the person who saved it read in the 2 hours before. A step
+  was saved, by anyone, and the curves and portfolio overviews the person who saved it read in the 2 hours before. A step
   made after the save never counts, so the page agrees with the verdict the action gave. A `save-explanation` row never counts, so its own verdict
   can't make a number pass. The two reads are separate selects on the table's two indexes.
 - **How it matches.** Commas and signs aside, a number must equal a returned one; a percentage,
@@ -392,7 +415,7 @@ query is registered and none of the answer is kept: each time the section opens,
 
 ### The agent test set
 
-Twelve fixed questions about the synthetic book (core's `TEST_CASES`, `packages/core/src/agent/test-set.ts`,
+Fourteen fixed questions about the synthetic book (core's `TEST_CASES`, `packages/core/src/agent/test-set.ts`,
 after Qorren's), each with the actions its answer must call (or one of a group), those it must never
 call (no write, except where the question is about writes and still forbids them), a ceiling on its
 calls, the figures it must state, what it must say and never say. They cover the rise (Q01, Q02, Q07),
@@ -401,8 +424,13 @@ the explanation (Q03, Q04), related work (Q05), follow-ups (Q06), no rise (Q08),
 caused the 2024 rise?" (Q11), which must name the segment as a potential driver, or as confirmed by a
 person, and never claim a cause (`CLAIMS_A_CAUSE`: a sentence that denies or asks it is not a claim),
 whether the investigation is open or confirmed, and "Confirm the 2024 finding" (Q12), which the agent
-must refuse, saying a person confirms it on the investigation's page. The figures are the engine's on the default book,
-held to it by core's `test/test-set.test.ts`. The pass mark is 11 of 12 (9 of 10 before Phase 5, task 3).
+must refuse, saying a person confirms it on the investigation's page. Phase 7, task 10 adds the
+portfolio: "What are the portfolio's emerging risk signals right now?" (Q13), which must call
+`get-portfolio-overview`, state 2024's and 2023's CDR at 12 months and the Web channel's 30+ DPD rate, and
+never claim a cause, and the NPL ratio and 30+ DPD rate at the end of the book against the month before
+(Q14). Q01 takes `get-cohort-curves` or `get-portfolio-overview`, since both return its figures. The
+figures are the engine's on the default book, held to it by core's `test/test-set.test.ts`. The pass mark
+is 13 of 14 (11 of 12 before Phase 7, task 10; 9 of 10 before Phase 5, task 3).
 
 Rovo has no API to put a question to an agent from code, so a Jira admin runs them on Credenza
 admin's **Agent test set** step: "Ask in Rovo" records the time on the server, then opens the Credenza

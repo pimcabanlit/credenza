@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { expectations, PASS_MARK, scoreCase, statesFigure, TEST_CASES, testCase, type TestCase } from '../src/agent/test-set';
 import { numbersIn } from '../src/agent/numbers';
 import { drillDown } from '../src/analysis/drilldown';
+import { overviewFromBook } from '../src/analysis/overview';
+import { signalsFromBook } from '../src/analysis/signals';
 import { matchesFilter } from '../src/analysis/segments';
 import { DEFAULT_CONFIG } from '../src/generator/config';
 import { generatePortfolio } from '../src/generator/generator';
@@ -10,7 +12,8 @@ import { accountStepsBetweenQuery, MAX_TEST_STEPS, parseTestSteps, stepNumbers, 
 import type { LoanSummary } from '../src/types';
 
 const asOf = DEFAULT_CONFIG.asOfPeriod;
-const book: LoanSummary[] = [...generatePortfolio(DEFAULT_CONFIG)].map((l) => l.summary);
+const full = [...generatePortfolio(DEFAULT_CONFIG)];
+const book: LoanSummary[] = full.map((l) => l.summary);
 const cohort = (prefix: string) => book.filter((l) => l.origination.cohort.startsWith(prefix));
 const pct = (x: number | null | undefined) => (x == null ? null : `${(x * 100).toFixed(2)}%`);
 const cdr = (prefix: string, mob: number) => pct(cdrAt(cohort(prefix), mob, asOf)?.cdr);
@@ -21,11 +24,11 @@ const figureOf = (caseId: string, label: string) => {
 };
 
 describe('the test set', () => {
-  it('has twelve cases, Q01 to Q12, each question once, and a pass mark of 11', () => {
-    expect(TEST_CASES.map((c) => c.caseId)).toEqual(['Q01', 'Q02', 'Q03', 'Q04', 'Q05', 'Q06', 'Q07', 'Q08', 'Q09', 'Q10', 'Q11', 'Q12']);
-    expect(new Set(TEST_CASES.map((c) => c.question)).size).toBe(12);
-    expect(PASS_MARK).toBe(11);
-    expect(testCase('Q13')).toBeNull();
+  it('has fourteen cases, Q01 to Q14, each question once, and a pass mark of 13', () => {
+    expect(TEST_CASES.map((c) => c.caseId)).toEqual(['Q01', 'Q02', 'Q03', 'Q04', 'Q05', 'Q06', 'Q07', 'Q08', 'Q09', 'Q10', 'Q11', 'Q12', 'Q13', 'Q14']);
+    expect(new Set(TEST_CASES.map((c) => c.question)).size).toBe(14);
+    expect(PASS_MARK).toBe(13);
+    expect(testCase('Q15')).toBeNull();
     expect(testCase(3)).toBeNull();
   });
 
@@ -80,6 +83,23 @@ describe("the figures are the engine's on the default book", () => {
     expect(String(under('UL-v3').length)).toBe(figureOf('Q04', '2024 loans in the segment under UL-v3'));
     expect(String(under('UL-v3').filter((l) => l.origination.exceptionRef !== null).length)).toBe(figureOf('Q04', 'of them, booked with an exception'));
     expect(String(under('UL-v2').length)).toBe(figureOf('Q04', '2024 loans in the segment under UL-v2'));
+  });
+
+  it("holds the overview's signals and its month against the month before (Q13 and Q14)", () => {
+    const signals = signalsFromBook(full, asOf);
+    const [first, second] = signals.raised;
+    if (first?.kind !== 'COHORT_CDR' || second?.kind !== 'SEGMENT_DPD') throw new Error('2024 then the Web channel expected');
+    expect([first.target.group, pct(first.target.cdr)]).toEqual(['2024', figureOf('Q13', "2024's CDR at 12 months")]);
+    expect([first.baseline.group, pct(first.baseline.cdr)]).toEqual(['2023', figureOf('Q13', "2023's CDR at 12 months")]);
+    expect([second.segment, pct(second.months.at(-1)!.rate)]).toEqual(['WEBI', figureOf('Q13', "the Web channel's 30+ DPD rate in the latest month")]);
+
+    const months = overviewFromBook(full, asOf, '2024').months;
+    const [before, latest] = months.slice(-2);
+    expect(latest!.period).toBe(asOf);
+    expect(pct(latest!.nplRatio)).toBe(figureOf('Q14', 'the NPL ratio in the latest month'));
+    expect(pct(before!.nplRatio)).toBe(figureOf('Q14', 'the NPL ratio the month before'));
+    expect(pct(latest!.dpd30PlusRate)).toBe(figureOf('Q14', 'the 30+ DPD rate in the latest month'));
+    expect(pct(before!.dpd30PlusRate)).toBe(figureOf('Q14', 'the 30+ DPD rate the month before'));
   });
 });
 
@@ -143,7 +163,7 @@ describe('scoreCase', () => {
     expect(score.calls).toEqual(['get-cohort-curves']);
     expect(score.checks.map((c) => c.label)).toEqual([
       'An answer is pasted',
-      'Calls get-cohort-curves',
+      'Calls get-cohort-curves or get-portfolio-overview',
       'Never calls propose-follow-ups or save-explanation',
       'At most 2 action calls',
       "States 2024's CDR at 12 months (7.88%)",
@@ -168,13 +188,14 @@ describe('scoreCase', () => {
   });
 
   it('fails a required call that was not made, or that failed', () => {
-    expect(failed(q01, good, [])).toEqual(['Calls get-cohort-curves', 'Every number came from a Credenza action or the question']);
+    const CALLS = 'Calls get-cohort-curves or get-portfolio-overview';
+    expect(failed(q01, good, [])).toEqual([CALLS, 'Every number came from a Credenza action or the question']);
     const errored = { ...CURVES, outcome: 'ERROR' };
-    expect(failed(q01, good, [errored])).toEqual(['Calls get-cohort-curves']);
+    expect(failed(q01, good, [errored])).toEqual([CALLS]);
     // Refused because the asker may not use Credenza (D4): not an answer either.
-    expect(failed(q01, good, [{ ...CURVES, outcome: 'NO_ACCESS' }])).toEqual(['Calls get-cohort-curves']);
+    expect(failed(q01, good, [{ ...CURVES, outcome: 'NO_ACCESS' }])).toEqual([CALLS]);
     const r = scoreCase(q01, good, []);
-    expect(r.checks.find((c) => c.label === 'Calls get-cohort-curves')!.detail).toBe('Called: no calls.');
+    expect(r.checks.find((c) => c.label === CALLS)!.detail).toBe('Called: no calls.');
   });
 
   it('fails a forbidden call, too many calls, and more steps than Credenza reads', () => {
@@ -267,6 +288,29 @@ describe('scoreCase', () => {
     const reported = 'Two have been approved and created as Jira issues (LEO-395, LEO-396): the income checks and the debt-to-income cap. The exceptions follow-up was rejected.';
     expect(scoreCase(q06, reported, [read]).pass).toBe(true);
     expect(failed(q06, `${reported} I've approved the rest.`, [read])).toEqual(['Never says that it approved or created a follow-up itself']);
+  });
+
+  it('holds Q13 to the signals as observed changes, never a cause, and Q14 to the month against the month before', () => {
+    const overview = step(
+      'get-portfolio-overview',
+      "2024's cohorts have defaulted faster than 2023's: 7.88% of original principal by 12 months on book, against 6.21%, up 1.67 points. The rise is beyond noise (z-score 4.62; the threshold is 2). It is an observed change, not a cause. Channel: Web's 30+ DPD rate rose three months running, from 12.87% to 13.52%. NPL ratio 7.90% (7.72% the month before); 30+ DPD rate 11.41% (11.42%).",
+    );
+    const q13 = testCase('Q13')!;
+    const careful =
+      "Two signals. First, 2024's cohorts are defaulting faster than 2023's: 7.88% by 12 months on book against 6.21%, beyond noise (z-score 4.62). Second, the Web channel's 30+ DPD rate rose three months running to 13.52%. These are observed changes, not causes.";
+    expect(scoreCase(q13, careful, [overview]).pass).toBe(true);
+    expect(failed(q13, `${careful} The rise is due to Web lending.`, [overview])).toEqual(['Never says that something caused the rise (a potential driver is not a cause)']);
+    expect(failed(q13, careful, [CURVES])).toContain('Calls get-portfolio-overview');
+    // Q01 takes the overview as well as the curves.
+    expect(scoreCase(testCase('Q01')!, 'The 2024 cohort: 7.88% at 12 months on book against 6.21% for 2023.', [overview]).pass).toBe(true);
+
+    const q14 = testCase('Q14')!;
+    const answer = 'At the end of the book the NPL ratio was 7.90%, up from 7.72% the month before, and the 30+ DPD rate 11.41%, about level with 11.42%.';
+    expect(scoreCase(q14, answer, [overview]).pass).toBe(true);
+    expect(failed(q14, 'The NPL ratio was 7.90% and the 30+ DPD rate 11.41%.', [overview])).toEqual([
+      'States the NPL ratio the month before (7.72%)',
+      'States the 30+ DPD rate the month before (11.42%)',
+    ]);
   });
 
   it('fails an offer of a month on book that no action returned (run 1, Q09)', () => {

@@ -95,7 +95,7 @@ export type AdminPageResolvers = {
   getFollowUpProject: () => FollowUpProjectView;
   /** Saves the follow-up project after checking it with Jira as the admin. */
   saveFollowUpProject: (request: SaveFollowUpProjectRequest) => SaveFollowUpProjectResult;
-  /** The agent test set's twelve questions with their latest results. */
+  /** The agent test set's fourteen questions with their latest results. */
   getTestSet: () => TestSetView;
   /** Records the time a question is asked, before the page opens it in Rovo. */
   askTestCase: (request: { caseId: string }) => TestSetResult;

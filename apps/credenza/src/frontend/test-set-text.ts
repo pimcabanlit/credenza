@@ -5,7 +5,7 @@ import type { ReadyTestSet, TestCaseView } from '../shared/test-set';
 import { whenText } from './book-text';
 
 export const TEST_SET_INTRO =
-  "Twelve fixed questions about the synthetic book. Open a question, ask it in Rovo, copy the agent's whole answer, paste it here and score it. Each score uses the calls the agent recorded for you after you asked, not what the answer says it did.";
+  "Fourteen fixed questions about the synthetic book. Open a question, ask it in Rovo, copy the agent's whole answer, paste it here and score it. Each score uses the calls the agent recorded for you after you asked, not what the answer says it did.";
 export const ASK_ONE_AT_A_TIME = 'Ask one question at a time: a question is scored with the calls made until you ask the next one.';
 export const ROVO_OFF = "Rovo isn't on for this site, so the questions can't be asked here.";
 export const ROVO_FAILED = 'Rovo chat did not open. Open Rovo from the top bar, pick the Credenza agent and paste the question.';
@@ -14,7 +14,7 @@ export const ANSWER_LABEL = "The agent's answer, copied from Rovo";
 export const LOAD_FAILED = 'Credenza could not read the agent test set. Reload the page to try again.';
 export const failed = (what: string) => `Credenza could not ${what}. Reload the page and try again.`;
 
-/** "7 of 12 passed, 2 failed, 3 not scored yet. At least 11 must pass." */
+/** "7 of 14 passed, 2 failed, 5 not scored yet. At least 13 must pass." */
 export function scoreLine(view: Pick<ReadyTestSet, 'passed' | 'scored' | 'total' | 'passMark'>): string {
   const failedCount = view.scored - view.passed;
   const left = view.total - view.scored;

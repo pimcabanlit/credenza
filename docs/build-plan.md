@@ -465,6 +465,18 @@ investigation's own status and owner, and keeps the four evidence levels apart.
     Done when: on the synthetic book the 2024 cohort is the first signal with its figures, 2023 against
     2022 at 12 months raises none, Start investigation opens 2024 against 2023, and the test set passes
     at least 13 of 14.
+    **Built (Dec 3, plan in the project's `credenza/plans/phase-7-task-10-plan.md`):** core's
+    `analysis/signals.ts` holds the three rules and `SIGNAL_RULES` (docs/data-model.md, "Emerging risk
+    signals"), with two new reads, `segmentTrendQuery` and `rollTrendQuery`, joining the overview's
+    parallel reads; `npm run summary` prints the signals. The cohort rule compares at 12 months, where
+    2024's rise is z 4.62; at 18 months only 6,000 of 2024's loans are observed and it hides (z 0.87). On
+    seed 2 the year-level rise is z 1.72, so no cohort signal is raised there: the guard against noise
+    works as meant, and the drill-down still finds the segment on that seed. The overview opens on a new
+    **Signals** tab: the brief, Start investigation (picks 2024, 2023 and 12 on Potential drivers without
+    running), Ask Rovo sending the signals question (a read: it saves nothing), each signal with its rule in a tooltip and its rows, and
+    what each rule checked that raised nothing. The agent's `get-portfolio-overview` (GET, no inputs) and
+    two test-set cases (Q13 signals, Q14 NPL and 30+ DPD against the month before; Q01 now takes either
+    action) make 14, pass mark 13. No migration and no new scope.
 
 **If behind on Thu Dec 10:** Phase 7 keeps tasks 8 and 9; task 10's agent action and test cases move to
 the stretch goals. The feature freeze stays at the end of Mon Dec 14.

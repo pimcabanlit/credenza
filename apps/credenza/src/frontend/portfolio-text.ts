@@ -117,7 +117,7 @@ export function figureTiles(view: Ready): FigureTile[] {
   return tiles;
 }
 
-export const TABS = ['Trend', 'Exposure by risk band', 'CDR by product and risk band'] as const;
+export const TABS = ['Signals', 'Trend', 'Exposure by risk band', 'CDR by product and risk band'] as const;
 
 export const TREND_HINT = 'Each month, summed over every cohort on the book. The rates are in %.';
 export const DPD_SERIES = '30+ days past due';
@@ -202,6 +202,9 @@ export interface RowsTable {
   /** The figure as its parts add up to it, such as `82,214,000 of 1,040,953,344 = 7.90%`. */
   sum: string;
 }
+
+/** A table the rows dialog shows: rows behind a figure, or a series of months (a signal's), which add up to nothing. */
+export type ShownTable = Omit<RowsTable, 'total'> & { total: string[] | null };
 
 /**
  * A month by cohort, for the whole book or one band: the rows behind principal outstanding, the NPL ratio, the

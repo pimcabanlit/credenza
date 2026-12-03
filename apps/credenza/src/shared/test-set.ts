@@ -7,7 +7,7 @@ export const CREDENZA_AGENT = { key: 'credenza-agent', name: 'Credenza' } as con
 
 /** The longest pasted answer scored. */
 export const ANSWER_MAX = 6_000;
-/** How much of a scored answer is kept, so all ten stay well inside one Forge KVS value. */
+/** How much of a scored answer is kept, so all fourteen stay well inside one Forge KVS value. */
 export const ANSWER_KEPT = 1_500;
 
 export interface TestCheckView {

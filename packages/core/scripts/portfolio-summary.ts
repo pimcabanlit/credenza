@@ -18,6 +18,8 @@ import {
   withAll,
   yearsObserved,
   recoveryRate,
+  signalsFromBook,
+  SIGNAL_RULES,
   type GeneratedLoan,
   type LoanPerformanceMonth,
   type LoanSummary,
@@ -90,6 +92,21 @@ console.log(`  NPL ratio: ${pct(now.nplRatio)}; ${pct(before.nplRatio)}`);
 console.log(`  30+ days past due: ${pct(now.dpd30PlusRate)}; ${pct(before.dpd30PlusRate)}`);
 console.log(`  Observed PD12: ${pct(overview.pd12.all.pd)} from ${overview.pd12.at} to ${overview.pd12.end}; ${pct(pdBefore.all.pd)} from ${pdBefore.at} to ${pdBefore.end} (${pdBefore.all.defaults} of ${pdBefore.all.performing})`);
 console.log(`  ${latest?.group}'s CDR at ${mob} months: ${pct(latest?.cdr)}; ${yearBefore?.group}: ${pct(yearBefore?.cdr)}`);
+
+// The emerging risk signals the Portfolio overview lists (Phase 7, task 10), then every check that raised nothing.
+const signals = signalsFromBook(book, asOf);
+const z = (x: number) => x.toFixed(2);
+console.log(`\nEmerging risk signals as of ${asOf} (cohort z-score at least ${SIGNAL_RULES.cohortMinZ}; a segment's 30+ DPD up ${SIGNAL_RULES.segmentRises} months running by ${pct(SIGNAL_RULES.segmentMinRise)} or more; roll rate ${SIGNAL_RULES.rollMinZ} sd above ${SIGNAL_RULES.rollWindow} months)`);
+const line = (c: (typeof signals.raised)[number]) =>
+  c.kind === 'COHORT_CDR'
+    ? `${c.target.group} vs ${c.baseline.group} at ${c.monthsOnBook} months: ${pct(c.target.cdr)} vs ${pct(c.baseline.cdr)} (${c.target.defaults} of ${c.target.loans} vs ${c.baseline.defaults} of ${c.baseline.loans}), z ${z(c.zScore)}`
+    : c.kind === 'SEGMENT_DPD'
+      ? `${c.dimension} ${c.segment} 30+ DPD: ${c.months.map((m) => `${m.period} ${pct(m.rate)}`).join(', ')}; up ${pct(c.rise)}, share ${pct(c.share, 1)}`
+      : `roll rate current to 30 DPD ${c.months.at(-1)!.period}: ${pct(c.rate, 3)} vs mean ${pct(c.mean, 3)} sd ${pct(c.sd, 3)}, z ${z(c.zScore)}`;
+signals.raised.forEach((c, i) => console.log(`  ${i + 1}. ${line(c)}`));
+if (signals.raised.length === 0) console.log('  none');
+console.log('  Checked, not raised:');
+for (const c of [...signals.cohorts, ...signals.segments, ...(signals.roll ? [signals.roll] : [])].filter((x) => !x.raised)) console.log(`    ${line(c)}`);
 
 for (const dimension of ['riskBand', 'channel', 'incomeVerified', 'dtiBand'] as const) {
   const breakdown = cdrChangeBySegment(c2024, c2023, dimension, mob, asOf);

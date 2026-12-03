@@ -13,6 +13,8 @@ import { limitClause, type Statement } from './queries';
 export const SAVE_EXPLANATION = 'save-explanation';
 /** The action whose answers belong to the book, not to one finding. */
 export const CURVES_ACTION = 'get-cohort-curves';
+/** Phase 7, task 10: the Portfolio overview's figures and emerging risk signals, about no finding, like the curves. */
+export const OVERVIEW_ACTION = 'get-portfolio-overview';
 /** How long before a save the same person's curves count: 2 hours. */
 export const CURVES_WINDOW_MS = 2 * 60 * 60 * 1000;
 /** The longest explanation the action takes. */
@@ -211,7 +213,7 @@ export function sqlTimeMinus(at: string, ms: number): string {
 
 /**
  * The steps an explanation of a finding may draw on: every step about the finding made by the time it
- * was saved, by anyone, and the person's own curves in the 2 hours before the save. Never a
+ * was saved, by anyone, and the person's own curves and portfolio overviews in the 2 hours before the save. Never a
  * `save-explanation` step, whose verdict names the numbers that didn't match. Newest first, one row past
  * the cap. Steps made after the save never count, so the page always checks against what the agent
  * could have read, and agrees with the verdict the action gave.
@@ -225,9 +227,9 @@ export function explanationStepsQuery(explanation: Pick<SavedExplanation, 'findi
     // step without a finding.
     query: `SELECT ${COLUMNS.join(', ')} FROM agent_step WHERE finding_id = ? AND created_at <= ? AND action_key <> ?
 UNION ALL
-SELECT ${COLUMNS.join(', ')} FROM agent_step WHERE account_id = ? AND created_at >= ? AND created_at <= ? AND finding_id IS NULL AND action_key = ?
+SELECT ${COLUMNS.join(', ')} FROM agent_step WHERE account_id = ? AND created_at >= ? AND created_at <= ? AND finding_id IS NULL AND action_key IN (?, ?)
 ORDER BY created_at DESC, step_id ${limitClause(MAX_STEPS_CHECKED)}`,
-    params: [explanation.findingId, explanation.savedAt, SAVE_EXPLANATION, explanation.accountId, from, explanation.savedAt, CURVES_ACTION],
+    params: [explanation.findingId, explanation.savedAt, SAVE_EXPLANATION, explanation.accountId, from, explanation.savedAt, CURVES_ACTION, OVERVIEW_ACTION],
   };
 }
 

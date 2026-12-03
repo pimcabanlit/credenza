@@ -54,20 +54,27 @@ import {
   parseRecoveryRows,
   parseSegmentRows,
   parseTrendRows,
+  parseRollTrendRows,
+  parseSegmentTrendRows,
   portfolioTrendQuery,
   recoveryQuery,
+  rollTrendQuery,
   segmentFiguresQuery,
+  segmentTrendQuery,
   type CohortCdrSqlRow,
   type CohortMonthSqlRow,
   type GridRow,
   type PdRow,
   type RecoveryRow,
+  type RollTrendSqlRow,
+  type SegmentTrendSqlRow,
   type SegmentRow,
   type TrendRow,
 } from '../../src/sql/portfolio';
 import { PORTFOLIO_SEGMENT_DIMENSIONS, portfolioMonths, portfolioSegmentMonths, type PortfolioMonth, type PortfolioSegmentMonth } from '../../src/sql/rows';
 import { cdrByCohort, monthByCohort, segmentFigures, segmentMonthByCohort, totalOfCdr, totalOfCohorts } from '../../src/analysis/overview';
 import { newestPolicy } from '../../src/generator/sample-content';
+import { emergingSignals, signalsFromBook, signalWindows, type Signals } from '../../src/analysis/signals';
 import type { LoanSummary } from '../../src/types';
 import { createTestDatabase, TIDB_URL, type TestDatabase } from '../support/tidb';
 
@@ -83,6 +90,8 @@ describe.skipIf(!TIDB_URL).each([DEFAULT_CONFIG.seed, 7])('the page reads on TiD
   /** The cohort months the engine folds, for the rows behind each figure (task 9). */
   let cohortMonths: PortfolioMonth[] = [];
   let segmentMonthsAll: PortfolioSegmentMonth[] = [];
+  /** The emerging risk signals from the generated book (task 10). */
+  let engineSignals: Signals;
   /** Each read's time, for the last test. */
   const times: { ms: number; query: string }[] = [];
 
@@ -106,6 +115,7 @@ describe.skipIf(!TIDB_URL).each([DEFAULT_CONFIG.seed, 7])('the page reads on TiD
     segments = Object.fromEntries(PORTFOLIO_SEGMENT_DIMENSIONS.map((d) => [d, segmentFigures(segmentMonths, d, asOf)]));
     cohortMonths = portfolioMonths(book);
     segmentMonthsAll = segmentMonths;
+    engineSignals = signalsFromBook(book, asOf);
     db = await createTestDatabase();
     await db.migrate();
     runner = {
@@ -344,6 +354,33 @@ describe.skipIf(!TIDB_URL).each([DEFAULT_CONFIG.seed, 7])('the page reads on TiD
     rate(year.cdr, cdrAt(inGroup('2024'), 12, asOf)!.cdr);
   });
 
+  it('gives the emerging risk signals the engine gives, from the stored tables (Phase 7, task 10)', async () => {
+    const rate = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThan(1e-6);
+    const { segmentFrom, rollFrom, to } = signalWindows(asOf);
+    const curveRows = parseCurveRows(await read<CurveRow>(cohortCurveQuery()));
+    const segmentRows = parseSegmentTrendRows(await read<SegmentTrendSqlRow>(segmentTrendQuery(segmentFrom, to)));
+    const rollRows = parseRollTrendRows(await read<RollTrendSqlRow>(rollTrendQuery(rollFrom, to)));
+    const got = emergingSignals({ asOf, curveRows, segmentRows, rollRows });
+
+    expect(got.raised.map((s) => s.kind)).toEqual(engineSignals.raised.map((s) => s.kind));
+    expect(got.cohorts.map((c) => [c.target.group, c.baseline.group, c.monthsOnBook, c.raised, c.target.loans, c.target.defaults])).toEqual(
+      engineSignals.cohorts.map((c) => [c.target.group, c.baseline.group, c.monthsOnBook, c.raised, c.target.loans, c.target.defaults]),
+    );
+    for (const [i, c] of got.cohorts.entries()) rate(c.zScore, engineSignals.cohorts[i]!.zScore);
+    expect(got.segments.map((s) => [s.dimension, s.segment, s.raised])).toEqual(engineSignals.segments.map((s) => [s.dimension, s.segment, s.raised]));
+    for (const [i, s] of got.segments.entries()) {
+      rate(s.share, engineSignals.segments[i]!.share);
+      s.months.forEach((m, j) => rate(m.rate, engineSignals.segments[i]!.months[j]!.rate));
+    }
+    expect(got.roll!.raised).toBe(engineSignals.roll!.raised);
+    rate(got.roll!.rate, engineSignals.roll!.rate);
+    rate(got.roll!.mean, engineSignals.roll!.mean);
+    if (seed === DEFAULT_CONFIG.seed) {
+      // The done-when: 2024 against 2023 at 12 months is the first signal.
+      expect(got.raised[0]).toMatchObject({ kind: 'COHORT_CDR', target: { group: '2024' }, baseline: { group: '2023' }, monthsOnBook: 12 });
+    }
+  });
+
   it('answers each read, run alone, in well under the 5-second limit', async () => {
     // The drill-down sends a level's grouped queries together, and this test's one connection runs
     // them in turn, so those timings include the wait. Each read is timed again here on its own.
@@ -359,6 +396,8 @@ describe.skipIf(!TIDB_URL).each([DEFAULT_CONFIG.seed, 7])('the page reads on TiD
       monthByCohortQuery(asOf),
       monthByCohortQuery(asOf, 'C'),
       cdrCellQuery('2024', 12, 'PERSONAL', 'C'),
+      segmentTrendQuery(signalWindows(asOf).segmentFrom, asOf),
+      rollTrendQuery(signalWindows(asOf).rollFrom, asOf),
     ];
     for (const filter of [{}, ...steps.map((s) => s.filter)]) {
       for (const dimension of DRILL_DIMENSIONS.filter((d) => !(d in filter))) {

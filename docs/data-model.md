@@ -351,7 +351,7 @@ explanation. Primary key `step_id`; index on `(finding_id, created_at)`; index o
 The finding page checks each number in the explanation against the numbers of
 the steps it may draw on (docs/architecture.md, "The checked explanation"):
 every step about the finding, by anyone, and the same person's
-`get-cohort-curves` steps in the 2 hours before the save. A `save-explanation`
+`get-cohort-curves` and `get-portfolio-overview` steps in the 2 hours before the save. A `save-explanation`
 row is never one of them. Text quoted from Jira or Confluence is not kept: a
 person wrote it, so a number in it is not a figure. A failure to write a row is
 logged and never changes the action's answer.
@@ -468,3 +468,35 @@ in TiDB).
   one reduces it. Stored: the drill-down's counts come from `bucketQuery`
   (`packages/core/src/sql/queries.ts`), a GROUP BY over `loan_origination`
   joined to `loan_outcome`, and give the same path and figures as in memory.
+
+### Emerging risk signals
+
+Three rules in [`packages/core/src/analysis/signals.ts`](../packages/core/src/analysis/signals.ts)
+(Phase 7, task 10), pure, over the stored aggregates; every threshold is in `SIGNAL_RULES`. Each signal
+is an observed change with its figures, never a cause. Every check is returned, raised or not.
+
+- **Cohort CDR** (`cohortCdrChecks`, `COHORT_CDR`): each year of cohorts against the year before at
+  12 months on book (`HEADLINE_MOB`), or, when the newer year hasn't reached 12, at the furthest of
+  `AGGREGATE_MOBS` both years have. Raised when its CDR is higher and the two-proportion z-score on
+  loan counts (`twoProportionZ`, the drill-down's) is at least 2. Stored: `cohort_default_agg`, the
+  curves' rows summed by year (`curveFor`, `pointAt`). On the default book 2024 against 2023 is
+  raised (7.88% against 6.21%, z 4.62); 2023 against 2022 is not (z -0.39); 2025 against 2024 at 9
+  months is not (z 0.31). At 18 months only 6,000 of 2024's loans are observed, which hides the rise
+  (z 0.87), so the rule compares at the headline month rather than the deepest both reached.
+- **Segment 30+ DPD** (`segmentDpdChecks`, `SEGMENT_DPD`): each risk band, product and channel
+  holding at least 5% of its dimension's principal in the latest month. Raised when its 30+ DPD rate
+  rose in each of the last 3 months and by at least 0.50 points in all. The tables keep principal, not
+  a count of loans past due, so the run of rises and its size stand in for a z-score. Stored:
+  `portfolio_segment_month_agg`, `dpd30_plus_principal / outstanding_principal` summed over cohorts,
+  the latest month and the three before (`segmentTrendQuery`, at most 600 rows). On the default book,
+  Channel: Web is raised (12.87%, 13.07%, 13.27%, 13.52% from Jul to Oct 2025).
+- **Roll rate** (`rollRateCheck`, `ROLL_RATE`): the whole book's share of last month's current
+  principal that is 30 to 59 days past due this month, in the latest month, against the mean of the 12
+  months before. Raised when it is at least 2 sample standard deviations above that mean. Stored:
+  `roll_rate_agg` where `from_bucket = 0`, `to_dpd30 / exposure` summed over cohorts
+  (`rollTrendQuery`, 13 months, at most 50 rows). Not raised on the default book (2.06% against
+  1.99% ± 0.18 points, z 0.39). `roll_rate_agg` has no segment, so there is no roll rate by segment.
+
+Raised signals are ordered cohort signals first (strongest z first), then segments (largest rise
+first), then the roll rate. `signalsFromBook` builds the same inputs from the generated book;
+`test/signals.test.ts` and `test/integration/reads.test.ts` hold the reads to it.

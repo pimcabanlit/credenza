@@ -629,6 +629,7 @@ describe('access (D4)', () => {
   it('refuses every action in the manifest to someone without access, in one sentence, reading and writing nothing but the step', { timeout: 30_000 }, async () => {
     const { ACCESS_TEXT } = await import('../src/access/access');
     const { getDecisionHistory } = await import('../src/rovo/history');
+    const { getPortfolioOverview } = await import('../src/rovo/overview');
     const { parse } = await import('yaml');
     const { readFileSync } = await import('node:fs');
     const runs: Record<string, Parameters<typeof runAction>[1]> = {
@@ -640,6 +641,7 @@ describe('access (D4)', () => {
       'propose-follow-ups': proposeFollowUps,
       'save-explanation': saveExplanation,
       'get-decision-history': getDecisionHistory,
+      'get-portfolio-overview': getPortfolioOverview,
     };
     const manifest = parse(readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8')) as { modules: { action: Array<{ key: string }> } };
     expect(Object.keys(runs).sort()).toEqual(manifest.modules.action.map((a) => a.key).sort());

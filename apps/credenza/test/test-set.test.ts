@@ -5,6 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CONFIG, explanationSources, generatePortfolio, matchNumber, numbersIn, parseStep, statesFigure, TEST_CASES, testCase, type StepRow } from '@credenza/core';
 import { fakeBookDb } from './support/fake-book-db';
+import { fakePortfolioDb } from './support/fake-portfolio-db';
 import { FakeAtlassian } from './support/fake-atlassian';
 import { FakeGraph } from './support/fake-graph';
 
@@ -13,6 +14,7 @@ vi.mock('../src/db/forge-sql', () => ({ forgeSql: { read: vi.fn(), write: vi.fn(
 
 const { explainCdrChange, findPolicyContext, getCohortCurves } = await import('../src/rovo/actions');
 const { proposeFollowUps } = await import('../src/rovo/follow-ups');
+const { getPortfolioOverview } = await import('../src/rovo/overview');
 const { runAction } = await import('../src/rovo/handlers');
 const { askTestCase, readTestSet, scoreTestCase, NO_SETUP, NOT_ADMIN } = await import('../src/test-set/runs');
 const { askedLine, callsLine, resultWord, scoreAppearance, scoreLine } = await import('../src/frontend/test-set-text');
@@ -20,7 +22,10 @@ type AgentDeps = Parameters<typeof getCohortCurves>[0];
 type TestSetDeps = Parameters<typeof readTestSet>[0];
 type StoredTestSet = Awaited<ReturnType<TestSetDeps['store']['read']>>;
 
-const loans = [...generatePortfolio(DEFAULT_CONFIG)].map((l) => l.summary);
+const book = [...generatePortfolio(DEFAULT_CONFIG)];
+const loans = book.map((l) => l.summary);
+/** The Portfolio overview's reads (get-portfolio-overview), answered for the same book. */
+const portfolio = fakePortfolioDb(DEFAULT_CONFIG, book);
 const ADMIN = 'admin-1';
 const GOOD_Q01 = 'The 2024 cohort is defaulting faster: 7.88% at 12 months on book, against 6.21% for 2023.';
 
@@ -62,9 +67,11 @@ function setup(options: { admin?: boolean; ready?: boolean } = {}) {
     now: () => 0,
     log: () => undefined,
   };
+  // get-portfolio-overview reads the overview's tables; its step is written with the rest.
+  const overviewAgent: AgentDeps = { ...agent, runner: { read: portfolio.runner.read, write: db.runner.write } };
   /** One action, as Rovo calls it for `accountId`: recorded as a step. */
   const call = (key: string, run: Parameters<typeof runAction>[1], inputs: Record<string, unknown> = {}, accountId = ADMIN) =>
-    runAction(key, run, inputs, { principal: { accountId } }, () => agent, async () => true);
+    runAction(key, run, inputs, { principal: { accountId } }, () => (key === 'get-portfolio-overview' ? overviewAgent : agent), async () => true);
   return { db, deps, call, lines, stored: () => stored, saves: () => saves };
 }
 
@@ -77,7 +84,7 @@ describe('the agent test set', () => {
   it('scores an answer against the calls the agent recorded for the admin after the ask', async () => {
     const s = setup();
     const first = await readTestSet(s.deps, ADMIN);
-    expect(first).toMatchObject({ state: 'READY', passed: 0, scored: 0, total: 12, passMark: 11 });
+    expect(first).toMatchObject({ state: 'READY', passed: 0, scored: 0, total: 14, passMark: 13 });
     if (first.state !== 'READY') throw new Error('not ready');
     expect(first.cases.map((c) => c.caseId)).toEqual(TEST_CASES.map((c) => c.caseId));
     expect(first.cases[0]).toMatchObject({ question: 'Which cohort is defaulting faster than the one before?', askedAt: null, pass: null });
@@ -149,7 +156,7 @@ describe('the agent test set', () => {
     expect(again).toMatchObject({ pass: null, calls: [], checks: [], answer: null });
     const unbacked = ready(await scoreTestCase(s.deps, { caseId: 'Q01', answer: GOOD_Q01 }, ADMIN)).view.cases[0]!;
     expect(unbacked.calls).toEqual([]);
-    expect(unbacked.checks.filter((c) => !c.pass).map((c) => c.label)).toEqual(['Calls get-cohort-curves', 'Every number came from a Credenza action or the question']);
+    expect(unbacked.checks.filter((c) => !c.pass).map((c) => c.label)).toEqual(['Calls get-cohort-curves or get-portfolio-overview', 'Every number came from a Credenza action or the question']);
   });
 
   it("scores another admin's question with that admin's calls, and says so", async () => {
@@ -179,7 +186,7 @@ describe('the agent test set', () => {
 
   it('refuses a question not in the set, a score before the ask, and an empty answer', async () => {
     const s = setup();
-    for (const caseId of ['Q13', 'q01', 1, null, '__proto__']) expect(await askTestCase(s.deps, { caseId }, ADMIN)).toEqual({ ok: false, message: 'That question is not in the test set.' });
+    for (const caseId of ['Q15', 'q01', 1, null, '__proto__']) expect(await askTestCase(s.deps, { caseId }, ADMIN)).toEqual({ ok: false, message: 'That question is not in the test set.' });
     expect(await askTestCase(s.deps, null, ADMIN)).toMatchObject({ ok: false });
     expect(await scoreTestCase(s.deps, { caseId: 'Q01', answer: GOOD_Q01 }, ADMIN)).toEqual({ ok: false, message: 'Ask this question in Rovo first, then paste its answer.' });
     ready(await askTestCase(s.deps, { caseId: 'Q01' }, ADMIN));
@@ -221,6 +228,8 @@ describe("each case's figures are ones its actions return", () => {
       Q04: await run('find-policy-context', findPolicyContext, { findingId }),
       Q07: await run('get-cohort-curves', getCohortCurves, { cohorts: '2024Q1, 2023Q1', monthsOnBook: 12 }),
       Q08: await run('explain-cdr-change', explainCdrChange, { target: '2023', baseline: '2022' }),
+      Q13: await run('get-portfolio-overview', getPortfolioOverview, {}),
+      Q14: await run('get-portfolio-overview', getPortfolioOverview, {}),
     };
     expect(Object.keys(calls).sort()).toEqual(TEST_CASES.filter((c) => c.figures.length > 0).map((c) => c.caseId));
     for (const [caseId, steps] of Object.entries(calls)) {

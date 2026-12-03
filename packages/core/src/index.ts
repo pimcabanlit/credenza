@@ -13,6 +13,7 @@ export * from './analysis/segments';
 export * from './analysis/drilldown';
 export * from './analysis/aggregates';
 export * from './analysis/overview';
+export * from './analysis/signals';
 export * from './sql/schema';
 export * from './sql/rows';
 export * from './sql/queries';

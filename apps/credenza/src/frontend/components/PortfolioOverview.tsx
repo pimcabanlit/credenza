@@ -25,7 +25,7 @@ import { useCdrGrid, usePortfolio } from '../useInvestigation';
 import { useSectionHeight } from '../useSectionHeight';
 import type { PortfolioView } from '../../shared/portfolio';
 import { FigureRows, type RowsOpen } from './FigureRows';
-import { Card, CardHeading, Hinted, LinkText, SectionTitle, Tiles } from './page';
+import { Card, CardHeading, Hinted, LinkText, SectionTitle } from './page';
 import { End, tableHead } from './table-head';
 
 type Ready = Extract<PortfolioView, { state: 'READY' }>;
@@ -39,9 +39,11 @@ const scrolls = (height: number) => xcss({ maxHeight: `${height}px`, overflowY: 
 /** A long table shows five rows, then scrolls inside its card (docs/design-preferences.md). */
 const fiveRows = xcss({ maxHeight: '252px', overflowY: 'auto' });
 const half = xcss({ flexGrow: 1, width: '0px', minWidth: '360px' });
-const donutBox = xcss({ width: '360px' });
+const donutBox = xcss({ width: '260px' });
+/** Beside the donut at the real window size: about 860 wide, less the donut and the gap. */
 const wide = xcss({ flexGrow: 1, width: '0px', minWidth: '520px' });
-const tileBox = xcss({ flexGrow: 1, width: '0px', minWidth: '190px' });
+/** Five in one row at the real window size (1280 wide, about 860 of it beside Jira's sidebar). */
+const tileBox = xcss({ flexGrow: 1, width: '0px', minWidth: '150px' });
 const picker = xcss({ width: '140px' });
 /** A chart's card heading and padding, which the chart itself doesn't get. */
 const CHART_CHROME = 72;
@@ -73,11 +75,11 @@ function Overview({ view }: { view: Ready }) {
         <SectionTitle title="Portfolio overview" />
         <Text color="color.text.subtle">{asOfText(view.asOfPeriod)}</Text>
       </Inline>
-      <Tiles>
+      <Inline space="space.150" rowSpace="space.150" shouldWrap alignBlock="stretch">
         {tiles.map((t) => (
           <FigureTileView key={t.key} tile={t} onOpen={() => setOpen(rowsOf(t))} />
         ))}
-      </Tiles>
+      </Inline>
       <Tabs id="credenza-portfolio-tabs" selected={tab} onChange={(index: number) => setTab(index)}>
         <TabList>
           {TABS.map((t) => (
@@ -109,14 +111,14 @@ function Overview({ view }: { view: Ready }) {
 function FigureTileView({ tile, onOpen }: { tile: FigureTile; onOpen: () => void }) {
   return (
     <Box xcss={tileBox}>
-      <Card>
+      <Card padding="space.150">
         <Stack space="space.050">
           <Hinted hint={tile.hint}>
             <Text size="small" weight="medium" color="color.text.subtle">
               {tile.label}
             </Text>
           </Hinted>
-          <Heading as="h3" size="large">
+          <Heading as="h3" size="medium">
             {tile.value}
           </Heading>
           {tile.before ? (
@@ -124,12 +126,10 @@ function FigureTileView({ tile, onOpen }: { tile: FigureTile; onOpen: () => void
               {tile.before}
             </Text>
           ) : null}
-          <Inline space="space.100" spread="space-between" alignBlock="center">
-            <Text size="small" color="color.text.subtle">
-              {tile.change ?? ''}
-            </Text>
-            <LinkText onClick={onOpen}>Show the rows</LinkText>
-          </Inline>
+          <Text size="small" color="color.text.subtle">
+            {tile.change ?? ''}
+          </Text>
+          <LinkText onClick={onOpen}>Show the rows</LinkText>
         </Stack>
       </Card>
     </Box>
@@ -201,7 +201,7 @@ function Exposure({ view, height, onOpen }: { view: Ready; height: number; onOpe
       <Box xcss={donutBox}>
         <Card>
           <Stack space="space.100">
-            <CardHeading title="Principal outstanding by risk band" hint={BAND_HINT} />
+            <CardHeading title="Principal outstanding" hint={BAND_HINT} />
             <DonutChart data={donutRows(view.exposureByBand)} colorAccessor="band" labelAccessor="band" valueAccessor="principal" height={chartHeight(height)} showBorder={false} />
           </Stack>
         </Card>

@@ -434,7 +434,9 @@ investigation's own status and owner, and keeps the four evidence levels apart.
    DPD stored as one column (defaults included). A new metric, the 30+ DPD rate (`delinquencyRate`). The
    reads are in `packages/core/src/sql/portfolio.ts`, the engine's side in `analysis/overview.ts`; observed
    PD12 starts 12 months before the book's last month. The TiDB comparison runs in CI's integration job
-   (no Docker here). No new scope and no page yet (task 9).
+   (no Docker here). No new scope and no page yet (task 9). On the dev site (5.15.0), setup ran v015 on its
+   own and the book loaded again in 4 min 33 s, against 5 min 18 s before, with 4,606 rows in the new table
+   (about 0.4 MiB; forge-setup.md, Verified).
 9. **The portfolio overview.** The Overview becomes **Portfolio overview**, as of the book's cut-off
    (Oct 31, 2025): five figures (principal outstanding, NPL ratio, 30+ DPD rate, observed PD12, the
    latest cohort's CDR at 12 months), each against the period before with a tooltip on its basis;
@@ -515,7 +517,7 @@ Only after the core demo works end to end, in this order:
 | Two submissions in the same week as Qorren | Small tasks, feature freeze on Dec 14, submit on Dec 20, stretch goals kept out of the critical path |
 | Judges see Credenza and Qorren as too alike | Different users, problems, data and engines; keep the descriptions and videos clearly distinct (requirements-map.md) |
 | Ten tasks in twelve days, with Qorren submitting on Dec 21 | Built in the order of value: the workspace first, the overview last; the cut on Dec 10 above; the freeze date doesn't move |
-| `v015` means loading the book again, and the seed writes more rows | Measured on a local TiDB before the deploy (task 8); a load already takes about 5 minutes on the dev site |
+| `v015` means loading the book again, and the seed writes more rows | Measured on the dev site (task 8, Dec 3): the load took 4 min 33 s, against 5 min 18 s before, and the chunks' writes 91 s against 94 s |
 | The follow-up project's create screen has no due date or assignee field | Jira is asked first; the dialog says which field is missing and the issue is created without it, with the date kept in Credenza |
 | The agent words a potential driver as a cause | The prompt's evidence levels, and test-set cases that fail on "caused" or "because of" before a person confirms |
 

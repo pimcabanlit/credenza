@@ -1,5 +1,5 @@
-// The global page's sections, under three of the four steps a risk manager works in (docs/build-plan.md,
-// "Who it is for"): Investigate, then Act (Remediation), then Govern (Decision history, at `history` for
+// The global page's sections, under the four steps a risk manager works in (docs/build-plan.md,
+// "Who it is for"): Monitor (the Portfolio overview, at `overview`), Investigate, then Act (Remediation), then Govern (Decision history, at `history` for
 // every investigation and `history/<id>` for one). Jira's sidebar lists them (manifest.yml, jira:globalPage sections) and only
 // changes the address; the app reads the path after its own URL and shows that section (router.tsx). An
 // investigation opens at `investigations/<id>`, under the Investigations section, which the sidebar doesn't
@@ -61,7 +61,7 @@ export function routePath(to: Section | Route): string {
 export function routeTitle(section: Section): string {
   switch (section) {
     case 'overview':
-      return 'Overview';
+      return 'Portfolio overview';
     case 'curves':
       return 'Cohort curves';
     case 'drivers':

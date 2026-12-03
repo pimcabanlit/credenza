@@ -23,7 +23,8 @@ describe("the global page's sections", () => {
   it("are the manifest's sidebar, under the steps a risk manager works in, each named as the page names it", () => {
     expect(globalPage!.layout).toBe('basic');
     expect(globalPage!.sections.map((s) => [s.header, s.pages.map((p) => p.route)])).toEqual([
-      ['Investigate', ['overview', 'curves', 'drivers', 'investigations']],
+      ['Monitor', ['overview']],
+      ['Investigate', ['curves', 'drivers', 'investigations']],
       ['Act', ['remediation']],
       ['Govern', ['history']],
     ]);

@@ -120,19 +120,19 @@ npm test            # Vitest for every workspace: core's schema (held to data-mo
                     #   follow-up drafts and their statements, the decision log's statements and rules (and that no source updates or deletes a
                     #   decision_event row), the number check and the agent's steps' statements, the agent test
                     #   set's cases (held to the engine) and scoring, metrics, events,
-                    #   generator, drill-down and planted-story checks, the portfolio overview's reads and its by-segment table; the app's
+                    #   generator, drill-down and planted-story checks, the portfolio overview's reads, its by-segment table and the rows behind each figure; the app's
                     #   resolvers, setup rules, migration job, install trigger, admin check, the book's load, the cohort curves, the drill-down,
                     #   saving and reading a finding (an investigation: its status and owner, its analysis run again on the book loaded now, the
                     #   workspace's words and evidence levels), explaining it (the loans by policy, its pages and tickets), the sample content
                     #   on a fake Jira and Confluence, the follow-up project, a finding's follow-ups proposed, approved (with an assignee
                     #   and a due date) and created, Remediation (Jira's status read as the viewer, Done and Overdue), access (D4: every global-page resolver and agent action refused without it), Decision history (the 2024 story read back as its
-                    #   Activity, for it and across investigations, and the agent's get-decision-history), the investigation's status, owner, decision log and activity, the agent's actions (inputs, figures, the finding saved once, its policies and tickets, links,
+                    #   Activity, for it and across investigations, and the agent's get-decision-history), the Portfolio overview (its reads on the generated book, the five figures against `npm run summary`, its words, and the rows behind each figure adding up to it), the investigation's status, owner, decision log and activity, the agent's actions (inputs, figures, the finding saved once, its policies and tickets, links,
                     #   the account from the context, its follow-ups read and proposed with nothing created in Jira, each call recorded
                     #   as a step, its explanation saved and checked on the finding's Explanation tab), a finding's related
                     #   work from Teamwork Graph (on a fake graph), the agent test set (asked, then scored against the asker's
                     #   own recorded calls), the sidebar's routes and manifest (the agent and its actions within forge lint's limits)
 npm run check       # lint, typecheck and test
-npm run summary     # generate the book and print the portfolio overview's figures and the investigation for 2024 vs 2023
+npm run summary     # generate the book and print the portfolio overview's figures (the five, each with the period before) and the investigation for 2024 vs 2023
 CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration: the schema run
                     #   twice, the full book's drill-down and metrics from the database, the book loaded chunk by
                     #   chunk as the seed job will, the page's reads on two seeds (the portfolio overview's among them), a finding saved twice and read back with
@@ -163,7 +163,8 @@ container. It uses no secrets and never deploys.
   recovery and LGD, roll rates), `src/analysis/` (`segments.ts`, `drilldown.ts`: rate and mix
   decomposition, driver ranking, the drill-down and its thresholds, `DRILL_DEFAULTS`; `aggregates.ts`: the cohort
   aggregates and `HEADLINE_MOB`, 12; `overview.ts`: the overview's figures in the shapes the page reads, from the generated book,
-  `overviewFromBook`, which `npm run summary` prints), `src/sql/schema.ts` (the Forge SQL migrations, JSON stored as TEXT, and the seed run log),
+  `overviewFromBook`, which `npm run summary` prints; and the engine's side of the rows behind each figure: `monthByCohort`,
+  `segmentMonthByCohort`, `cdrByCohort`, their totals, and `yearsObserved`), `src/sql/schema.ts` (the Forge SQL migrations, JSON stored as TEXT, and the seed run log),
   `src/sql/rows.ts` (each table's columns and the rows
   built from the generated book: origination, outcome, cohort, portfolio and roll-rate rows),
   `src/sql/queries.ts` (read statements with bound parameters and a whitelist of dimension columns:
@@ -172,7 +173,8 @@ container. It uses no secrets and never deploys.
   query, a year's or quarter's curve added up in code, the years and quarters, and `defaultComparison`, the pair the
   page opens on, taken from the data), `src/sql/portfolio.ts` (Phase 7, task 8: the portfolio overview's reads, each a statement and a parser:
   `portfolioTrendQuery`, every month's totals over cohorts; `segmentFiguresQuery`, one month by risk band, product or channel from
-  `portfolio_segment_month_agg`; `recoveryQuery`; `observedPd12Query`; `cdrGridQuery`, CDR by product and risk band), `src/sql/seed.ts` (the seed job's writes and log,
+  `portfolio_segment_month_agg`; `recoveryQuery`; `observedPd12Query`; `cdrGridQuery`, CDR by product and risk band; task 9: the rows behind a figure, `monthByCohortQuery`, one month's
+  cohort quarters for the book or one risk band, and `cdrCellQuery`, a grid cell's quarters, each capped at 100), `src/sql/seed.ts` (the seed job's writes and log,
   behind a `SqlRunner` the app gives it: one cohort quarter's rows as deletes then batched inserts,
   `writeChunk`, and the `seed_run` and `seed_chunk` statements), `src/sql/findings.ts` (`risk_finding`: the input checked,
   `findingKey`, the insert that keeps a finding saved before, the reads by id and newest first, a segment's loan count,
@@ -268,19 +270,22 @@ container. It uses no secrets and never deploys.
   failure in plain words) and `src/seed/service.ts` (what the resolvers call). The investigation:
   `src/investigation/curves.ts` (`getCurves`: the cohort curves once the latest load is DONE, one read
   of `cohort_default_agg` added up by core; `getViewer`: whether the viewer is a Jira admin). The global
-  page has six sections in Jira's sidebar, four under Investigate, Remediation under Act and Decision history under Govern (manifest `sections`, `layout: basic`; docs/architecture.md,
+  page has six sections in Jira's sidebar: Portfolio overview under Monitor, three under Investigate, Remediation under Act and Decision history under Govern (manifest `sections`, `layout: basic`; docs/architecture.md,
   "The global page"): `routing.ts` (the routes, `investigations/<id>/<part>`, `history/<id>` and the older `findings/<id>`, pure), `router.tsx` (`view.createHistory()`, the tab
   title) and `pinned-height.ts` (from Qorren: how tall a section may be under its pinned header, followed by `useSectionHeight.ts`).
   `components/Investigation.tsx` picks the section, holds the picks and the last drill-down, and pins the
   pickers and "Find potential drivers" above the section; before the book is loaded it says where things
   stand, and a Jira admin gets "Open Credenza admin" (`router.navigate` to `ADMIN_PAGE_KEY`).
-  `components/Overview.tsx` (three figures, where to look first, each year at 12 months; the steps before
-  a book), `components/CohortCurves.tsx` (a `LineChart` and the same figures as a table),
+  `components/PortfolioOverview.tsx` (Phase 7, task 9: Monitor > Portfolio overview, read by `src/investigation/portfolio.ts`
+  behind `getPortfolioOverview`, `getCdrGrid` and `getPortfolioRows`, with its contract in `src/shared/portfolio.ts`: five pinned
+  figures with the period before, and three tabs, the trend, exposure by risk band and CDR by product and risk band;
+  `components/FigureRows.tsx`, "Show the rows", the rows that add up to a figure; the words in `portfolio-text.ts`, pure),
+  `components/Overview.tsx` (the steps before a book), `components/CohortCurves.tsx` (a `LineChart` and the same figures as a table),
   `components/page.tsx` (cards, figure tiles, a name with an info icon and its tooltip, link text, the section title
   with a link back to its section)
   and `components/table-head.tsx` (Qorren's table head band, `End` right-aligns a figure);
   `useInvestigation.ts` and `investigation-text.ts` (the pickers, the pair the page opens on, the chart's
-  rows, the tiles, tables and tooltips' words, pure).
+  rows, the curves' table and tooltips' words, pure).
   `src/investigation/drilldown.ts` (`drillDown`, on "Find potential drivers": every input checked on the
   server, then NO_BOOK, INVALID, NOT_OBSERVED, NO_RISE, SPREAD or FOUND, and one log line with its
   queries and time), shown by `components/DrillDown.tsx` (three figures, the path as chips and a
@@ -332,7 +337,11 @@ container. It uses no secrets and never deploys.
   checked", one with a planted number has it marked, checked against the finding's steps and the saver's own curves only,
   each call recorded, a failed record leaving the answer as it was), `test/explanation.test.ts` (the Explanation tab's
   words), `test/investigation.test.ts` (the curves
-  on a stub runner and the page's pure helpers), `test/routing.test.ts` (the routes against the manifest's
+  on a stub runner and the page's pure helpers), `test/portfolio.test.ts` (the Portfolio overview's reads on
+  `test/support/fake-portfolio-db.ts`, which answers core's statements from a generated book through the engine: the five
+  figures and the period before as `npm run summary` prints them, the trend, bands and grid, the rows behind each adding up
+  to it, and each refusal before any read), `test/portfolio-page.test.ts` (the overview's words, tables and each rows
+  table's total row against the same figures), `test/routing.test.ts` (the routes against the manifest's
   sidebar, an investigation's sections and the older Findings addresses, and the pinned height), `test/workspace.test.ts` (the
   workspace's words: the four evidence levels, never "caused", the list's rows, the menu against the routes, its counts, the next
   step and the activity's lines), `test/analysis.test.ts` (an investigation's analysis ends where it was saved, takes only the id,

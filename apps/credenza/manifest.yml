@@ -12,10 +12,12 @@ modules:
       title: Credenza
       layout: basic
       sections:
+        - header: Monitor
+          pages:
+            - title: Portfolio overview
+              route: overview
         - header: Investigate
           pages:
-            - title: Overview
-              route: overview
             - title: Cohort curves
               route: curves
             - title: Potential drivers

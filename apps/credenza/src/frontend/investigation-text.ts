@@ -82,8 +82,6 @@ export const share = (x: number) => `${(x * 100).toFixed(0)}%`;
 
 const pointAt = (view: Ready, group: string, monthsOnBook: number) => view.curves.find((c) => c.group === group)?.points.find((p) => p.monthsOnBook === monthsOnBook);
 
-const n = (x: number) => x.toLocaleString('en-US');
-
 // The table beside the chart (Cohort curves).
 
 export interface CurveTableRow {
@@ -116,55 +114,10 @@ export function curveTable(view: Ready, target: string, baseline: string, months
 
 // The overview.
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** The months the book's cohorts were booked in: `Jan 2022 to Sep 2025`, from its first and last quarter. */
-export function bookSpan(view: Ready): string | null {
-  const first = /^(\d{4})Q([1-4])$/.exec(view.quarters[0] ?? '');
-  const last = /^(\d{4})Q([1-4])$/.exec(view.quarters.at(-1) ?? '');
-  if (!first || !last) return null;
-  return `${MONTHS[(Number(first[2]) - 1) * 3]} ${first[1]} to ${MONTHS[Number(last[2]) * 3 - 1]} ${last[1]}`;
-}
-
 export interface Tile {
   label: string;
   value: string;
   hint?: string;
-}
-
-/** The comparison the page opens on, as a tile: `2024 against 2023, at 12 months`, `+1.67 points`. */
-export function comparisonTile(view: Ready): Tile | null {
-  const d = view.defaults;
-  if (!d) return null;
-  const t = pointAt(view, d.target, d.monthsOnBook);
-  const b = pointAt(view, d.baseline, d.monthsOnBook);
-  if (!t || !b) return null;
-  return { label: `${d.target} against ${d.baseline}, at ${d.monthsOnBook} months`, value: `${points(t.cdr - b.cdr)} points`, hint: `${percent(t.cdr)} against ${percent(b.cdr)}` };
-}
-
-/** The overview's sentence on that comparison, or null without one. */
-export function whereToLook(view: Ready): string | null {
-  const d = view.defaults;
-  if (!d) return null;
-  const t = pointAt(view, d.target, d.monthsOnBook);
-  const b = pointAt(view, d.baseline, d.monthsOnBook);
-  if (!t || !b) return null;
-  return `By ${d.monthsOnBook} months on book, ${percent(t.cdr)} of the ${d.target} cohort's balance had defaulted, against ${percent(b.cdr)} for ${d.baseline}.`;
-}
-
-export interface YearRow {
-  cohort: string;
-  cdr: string;
-  /** The loans counted at that month: only those observed for that long. */
-  loans: string;
-}
-
-/** Each year's CDR at the headline month on book, and how many loans it counts. */
-export function yearRows(view: Ready): YearRow[] {
-  return view.years.map((year) => {
-    const p = pointAt(view, year, view.headlineMonthsOnBook);
-    return { cohort: year, cdr: p ? percent(p.cdr) : 'Not reached yet', loans: p ? n(p.loans) : 'None yet' };
-  });
 }
 
 // Potential drivers (the drill-down).

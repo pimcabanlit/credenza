@@ -10,6 +10,7 @@ import type { ExplanationView } from '../shared/explanation';
 import type { FollowUpsResult, FollowUpsView, ProposeFollowUpsRequest } from '../shared/follow-ups';
 import type { ActivityView, DecisionHistoryView, DecisionResult, InvestigationState, InvestigationStatus } from '../shared/decisions';
 import type { AnalysisView, CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, RelatedWorkView, SaveFindingResult, Viewer } from '../shared/investigation';
+import type { CdrGridResult, PortfolioView, RowsRequest, RowsView } from '../shared/portfolio';
 import type { RemediationView } from '../shared/remediation';
 
 const invoke = makeInvoke<GlobalPageResolvers>();
@@ -133,6 +134,15 @@ export const useFindings = (): Loaded<FindingsList> => useRead('list', () => inv
 export const useRemediation = (): Loaded<RemediationView> => useRead('remediation', () => invoke('getRemediation'), 'Credenza could not read the follow-ups');
 export const useDecisionHistory = (findingId: string | null): Loaded<DecisionHistoryView> =>
   useRead(`history ${findingId ?? 'all'}`, () => invoke('getDecisionHistory', findingId ? { findingId } : {}), 'Credenza could not read the decision history');
+
+/** The Portfolio overview, read each time it opens. */
+export const usePortfolio = (): Loaded<PortfolioView> => useRead('portfolio', () => invoke('getPortfolioOverview'), 'Credenza could not read the portfolio overview');
+/** The CDR grid for a year picked other than the one the overview opens on; nothing is read for that one. */
+export const useCdrGrid = (group: string | null): Loaded<CdrGridResult> =>
+  useRead(`grid ${group ?? ''}`, () => invoke('getCdrGrid', { group: group ?? '' }), 'Credenza could not read the CDR grid', group !== null);
+/** The rows behind one figure, read when its dialog opens. */
+export const usePortfolioRows = (request: RowsRequest | null): Loaded<RowsView> =>
+  useRead(`rows ${JSON.stringify(request)}`, () => invoke('getPortfolioRows', request!), 'Credenza could not read the rows behind this figure', request !== null);
 
 /** One finding as saved, and the book loaded now against it. */
 export const useFinding = (findingId: string): Loaded<FindingPage> =>

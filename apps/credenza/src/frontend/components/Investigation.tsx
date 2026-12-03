@@ -1,5 +1,5 @@
-// The global page's sections, one per view (docs/design-preferences.md): Overview, Cohort curves, Potential
-// drivers and Investigations, then Remediation, then Decision history, as Jira's sidebar lists them. The cohorts and the month on book picked carry over
+// The global page's sections, one per view (docs/design-preferences.md): Portfolio overview (Monitor), then
+// Cohort curves, Potential drivers and Investigations, then Remediation, then Decision history, as Jira's sidebar lists them. The cohorts and the month on book picked carry over
 // from one section to the next, and so does the last drill-down. On Cohort curves and Potential drivers the
 // title, the pickers and "Find potential drivers" stay at the top while the section under them scrolls.
 // Investigations needs no book: an investigation is read back as saved, so it opens once setup is done.
@@ -20,7 +20,8 @@ import { BookStatus } from './BookStatus';
 import { CurvesSection } from './CohortCurves';
 import { DriversSection } from './DrillDown';
 import { InvestigationsSection } from './Investigations';
-import { NotLoadedOverview, Overview } from './Overview';
+import { NotLoadedOverview } from './Overview';
+import { PortfolioOverviewSection } from './PortfolioOverview';
 import { DecisionHistorySection } from './DecisionHistory';
 import { RemediationSection } from './Remediation';
 import { SectionTitle } from './page';
@@ -43,7 +44,7 @@ export function Investigation({ setup, book, curves, viewer }: Props) {
   const { route } = useNavigation();
   const ready = setup.status?.state === 'READY';
   const state = book.book?.state;
-  if (ready && state === 'DONE' && curves.curves?.state === 'READY') return <Loaded view={curves.curves} book={book} />;
+  if (ready && state === 'DONE' && curves.curves?.state === 'READY') return <Loaded view={curves.curves} />;
   if (ready && NEEDS_NO_BOOK.includes(route.section)) {
     // With a book loaded the section is drawn inside Loaded, which keeps the picks and the last drill-down
     // while it is open. Until the book's reads say which it is, wait, so a section and its reads
@@ -82,7 +83,7 @@ const HEADER = 115;
 const NOTE = 28;
 const scrolls = (height: number) => xcss({ maxHeight: `${height}px`, overflowY: 'auto', overflowX: 'hidden' });
 
-function Loaded({ view, book }: { view: Ready; book: BookStatusView }) {
+function Loaded({ view }: { view: Ready }) {
   const { route, navigate } = useNavigation();
   const pair = initialPair(view);
   const [target, setTarget] = useState(pair?.target ?? view.years.at(-1) ?? '');
@@ -104,14 +105,7 @@ function Loaded({ view, book }: { view: Ready; book: BookStatusView }) {
   if (route.section === 'investigations') return <InvestigationsSection findingId={route.findingId} part={route.part ?? null} />;
   if (route.section === 'remediation') return <RemediationSection />;
   if (route.section === 'history') return <DecisionHistorySection findingId={route.findingId} />;
-  if (route.section === 'overview') {
-    return (
-      <Stack space="space.300">
-        <SectionTitle title="Overview" />
-        <Overview view={view} book={book.book} onFind={view.defaults ? () => find(view.defaults!) : undefined} running={drill.running} />
-      </Stack>
-    );
-  }
+  if (route.section === 'overview') return <PortfolioOverviewSection />;
 
   const options = groupOptions(view);
   const all = options.flatMap((g) => g.options);

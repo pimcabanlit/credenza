@@ -1,0 +1,302 @@
+// Monitor > Portfolio overview (Phase 7, task 9; docs/architecture.md, "The global page"): the book as of its
+// last month in five figures, each against the period before, and three tabs, one idea each: the trend, exposure
+// by risk band, and CDR by product and risk band. Every figure opens the rows that add up to it (FigureRows).
+// The title, the figures and the tabs stay put while a tab scrolls. Reads only.
+
+import React, { useState } from 'react';
+import { BarChart, Box, DonutChart, DynamicTable, Heading, Inline, Label, LineChart, Select, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Text, Tooltip, xcss } from '@forge/react';
+import {
+  asOfText,
+  BAND_HINT,
+  bandTable,
+  defaultRows,
+  donutRows,
+  figureTiles,
+  gridHint,
+  NO_BANDS,
+  gridTable,
+  rateRows,
+  TABS,
+  TREND_HINT,
+  trendTable,
+  type FigureTile,
+} from '../portfolio-text';
+import { useCdrGrid, usePortfolio } from '../useInvestigation';
+import { useSectionHeight } from '../useSectionHeight';
+import type { PortfolioView } from '../../shared/portfolio';
+import { FigureRows, type RowsOpen } from './FigureRows';
+import { Card, CardHeading, Hinted, LinkText, SectionTitle, Tiles } from './page';
+import { End, tableHead } from './table-head';
+
+type Ready = Extract<PortfolioView, { state: 'READY' }>;
+
+/**
+ * What the tab under the pinned part doesn't get: the title with the date, the figures, the tab list and the
+ * margins, measured on the development site at 1280 × 609.
+ */
+const HEADER = 262;
+const scrolls = (height: number) => xcss({ maxHeight: `${height}px`, overflowY: 'auto', overflowX: 'hidden' });
+/** A long table shows five rows, then scrolls inside its card (docs/design-preferences.md). */
+const fiveRows = xcss({ maxHeight: '252px', overflowY: 'auto' });
+const half = xcss({ flexGrow: 1, width: '0px', minWidth: '360px' });
+const donutBox = xcss({ width: '360px' });
+const wide = xcss({ flexGrow: 1, width: '0px', minWidth: '520px' });
+const tileBox = xcss({ flexGrow: 1, width: '0px', minWidth: '190px' });
+const picker = xcss({ width: '140px' });
+/** A chart's card heading and padding, which the chart itself doesn't get. */
+const CHART_CHROME = 72;
+const chartHeight = (space: number) => Math.min(300, Math.max(200, space - CHART_CHROME));
+
+export function PortfolioOverviewSection() {
+  const { value, error } = usePortfolio();
+  return (
+    <Stack space="space.200">
+      {value?.state === 'READY' ? null : <SectionTitle title="Portfolio overview" />}
+      {error ? <Text>{error}</Text> : !value ? <Spinner label="Reading the portfolio" /> : value.state === 'NO_BOOK' ? <Text>The portfolio overview shows once the book is loaded.</Text> : <Overview view={value} />}
+    </Stack>
+  );
+}
+
+function Overview({ view }: { view: Ready }) {
+  const [tab, setTab] = useState(0);
+  const [open, setOpen] = useState<RowsOpen | null>(null);
+  const height = useSectionHeight(HEADER);
+  const tiles = figureTiles(view);
+  const rowsOf = (tile: FigureTile): RowsOpen => {
+    if (tile.key === 'pd12') return { kind: 'pd12' };
+    if (tile.key === 'cdr') return { kind: 'year' };
+    return { kind: 'month', figure: tile.key, period: view.asOfPeriod, band: null };
+  };
+  return (
+    <Stack space="space.200">
+      <Inline space="space.200" alignBlock="end" spread="space-between">
+        <SectionTitle title="Portfolio overview" />
+        <Text color="color.text.subtle">{asOfText(view.asOfPeriod)}</Text>
+      </Inline>
+      <Tiles>
+        {tiles.map((t) => (
+          <FigureTileView key={t.key} tile={t} onOpen={() => setOpen(rowsOf(t))} />
+        ))}
+      </Tiles>
+      <Tabs id="credenza-portfolio-tabs" selected={tab} onChange={(index: number) => setTab(index)}>
+        <TabList>
+          {TABS.map((t) => (
+            <Tab key={t}>{t}</Tab>
+          ))}
+        </TabList>
+        <TabPanel>
+          <Box xcss={scrolls(height)} paddingBlockStart="space.200">
+            <Trend view={view} height={height} onOpen={setOpen} />
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box xcss={scrolls(height)} paddingBlockStart="space.200">
+            <Exposure view={view} height={height} onOpen={setOpen} />
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box xcss={scrolls(height)} paddingBlockStart="space.200">
+            <Grid view={view} onOpen={setOpen} />
+          </Box>
+        </TabPanel>
+      </Tabs>
+      {open ? <FigureRows view={view} open={open} onClose={() => setOpen(null)} /> : null}
+    </Stack>
+  );
+}
+
+/** One figure: its name with the basis on hover, the figure, the period before and the change, and its rows. */
+function FigureTileView({ tile, onOpen }: { tile: FigureTile; onOpen: () => void }) {
+  return (
+    <Box xcss={tileBox}>
+      <Card>
+        <Stack space="space.050">
+          <Hinted hint={tile.hint}>
+            <Text size="small" weight="medium" color="color.text.subtle">
+              {tile.label}
+            </Text>
+          </Hinted>
+          <Heading as="h3" size="large">
+            {tile.value}
+          </Heading>
+          {tile.before ? (
+            <Text size="small" color="color.text.subtlest">
+              {tile.before}
+            </Text>
+          ) : null}
+          <Inline space="space.100" spread="space-between" alignBlock="center">
+            <Text size="small" color="color.text.subtle">
+              {tile.change ?? ''}
+            </Text>
+            <LinkText onClick={onOpen}>Show the rows</LinkText>
+          </Inline>
+        </Stack>
+      </Card>
+    </Box>
+  );
+}
+
+function Trend({ view, height, onOpen }: { view: Ready; height: number; onOpen: (o: RowsOpen) => void }) {
+  const rows = trendTable(view.months);
+  return (
+    <Stack space="space.200">
+      <Inline space="space.200" rowSpace="space.200" shouldWrap alignBlock="start">
+        <Box xcss={half}>
+          <Card>
+            <Stack space="space.100">
+              <CardHeading title="30+ days past due and NPL ratio" hint={TREND_HINT} />
+              <LineChart data={rateRows(view.months)} xAccessor="month" yAccessor="rate" colorAccessor="series" height={chartHeight(height)} showBorder={false} />
+            </Stack>
+          </Card>
+        </Box>
+        <Box xcss={half}>
+          <Card>
+            <Stack space="space.100">
+              <CardHeading title="New defaults" hint="Loans that defaulted in each month, across the book." />
+              <BarChart data={defaultRows(view.months)} xAccessor="month" yAccessor="defaults" height={chartHeight(height)} showBorder={false} />
+            </Stack>
+          </Card>
+        </Box>
+      </Inline>
+      <Card>
+        <Stack space="space.150">
+          <CardHeading title="Each month" hint={`${TREND_HINT} Open a month to see each cohort's part of it.`} />
+          <Box xcss={fiveRows}>
+            <DynamicTable
+              label="The portfolio each month"
+              head={tableHead([
+                { key: 'month', content: 'Month' },
+                { key: 'principal', content: <End>Principal outstanding</End> },
+                { key: 'dpd30', content: <End>30+ days past due</End> },
+                { key: 'npl', content: <End>NPL ratio</End> },
+                { key: 'defaults', content: <End>New defaults</End> },
+                { key: 'ead', content: <End>Their exposure at default</End> },
+              ])}
+              rows={rows.map((r) => ({
+                key: r.period,
+                cells: [
+                  { key: 'month', content: <LinkText onClick={() => onOpen({ kind: 'month', figure: 'month', period: r.period, band: null })}>{r.month}</LinkText> },
+                  { key: 'principal', content: <End>{r.principal}</End> },
+                  { key: 'dpd30', content: <End>{r.dpd30}</End> },
+                  { key: 'npl', content: <End>{r.npl}</End> },
+                  { key: 'defaults', content: <End>{r.defaults}</End> },
+                  { key: 'ead', content: <End>{r.ead}</End> },
+                ],
+              }))}
+            />
+          </Box>
+        </Stack>
+      </Card>
+    </Stack>
+  );
+}
+
+function Exposure({ view, height, onOpen }: { view: Ready; height: number; onOpen: (o: RowsOpen) => void }) {
+  if (view.exposureByBand.length === 0) return <Text>{NO_BANDS}</Text>;
+  const now = view.months.at(-1)!;
+  const rows = bandTable(view.exposureByBand, now);
+  const open = (band: string) => onOpen({ kind: 'month', figure: 'band', period: view.asOfPeriod, band });
+  return (
+    <Inline space="space.200" rowSpace="space.200" shouldWrap alignBlock="start">
+      <Box xcss={donutBox}>
+        <Card>
+          <Stack space="space.100">
+            <CardHeading title="Principal outstanding by risk band" hint={BAND_HINT} />
+            <DonutChart data={donutRows(view.exposureByBand)} colorAccessor="band" labelAccessor="band" valueAccessor="principal" height={chartHeight(height)} showBorder={false} />
+          </Stack>
+        </Card>
+      </Box>
+      <Box xcss={wide}>
+        <Card>
+          <Stack space="space.150">
+            <CardHeading title="Each risk band" hint={`${BAND_HINT} Open a band to see each cohort's part of it.`} />
+            <DynamicTable
+              label="Exposure by risk band"
+              head={tableHead([
+                { key: 'band', content: 'Risk band' },
+                { key: 'loans', content: <End>Loans</End> },
+                { key: 'principal', content: <End>Principal outstanding</End> },
+                { key: 'share', content: <End>Share</End> },
+                { key: 'dpd30', content: <End>30+ days past due</End> },
+                { key: 'npl', content: <End>NPL ratio</End> },
+              ])}
+              rows={rows.map((r) => {
+                const text = (s: string) => (r.total ? <Text weight="bold">{s}</Text> : s);
+                return {
+                  key: r.key,
+                  cells: [
+                    { key: 'band', content: r.total ? text(r.band) : <LinkText onClick={() => open(r.key)}>{r.band}</LinkText> },
+                    { key: 'loans', content: <End>{text(r.loans)}</End> },
+                    { key: 'principal', content: <End>{text(r.principal)}</End> },
+                    { key: 'share', content: <End>{text(r.share)}</End> },
+                    { key: 'dpd30', content: <End>{text(r.dpd30)}</End> },
+                    { key: 'npl', content: <End>{text(r.npl)}</End> },
+                  ],
+                };
+              })}
+            />
+          </Stack>
+        </Card>
+      </Box>
+    </Inline>
+  );
+}
+
+function Grid({ view, onOpen }: { view: Ready; onOpen: (o: RowsOpen) => void }) {
+  const first = view.gridYears[0] ?? null;
+  const [year, setYear] = useState(first);
+  const other = useCdrGrid(year !== null && year !== first ? year : null);
+  if (!view.grid || year === null) return <Text>No year of cohorts has been observed long enough for a CDR yet.</Text>;
+  const grid = year === first ? view.grid : other.value?.state === 'READY' ? other.value.grid : null;
+  const options = view.gridYears.map((y) => ({ label: y, value: y }));
+  return (
+    <Card>
+      <Stack space="space.150">
+        <Inline space="space.200" spread="space-between" alignBlock="end">
+          <CardHeading title={`CDR at ${view.grid.monthsOnBook} months by product and risk band`} hint={`${gridHint(view.grid.monthsOnBook)} Open a cell to see each cohort quarter's part of it.`} />
+          <Box xcss={picker}>
+            <Label labelFor="credenza-grid-year">Cohort</Label>
+            <Select inputId="credenza-grid-year" options={options} value={options.find((o) => o.value === year) ?? null} onChange={(o: { value: string } | null) => o && setYear(o.value)} />
+          </Box>
+        </Inline>
+        {other.error ? <Text>{other.error}</Text> : null}
+        {other.value && other.value.state !== 'READY' ? <Text>{other.value.state === 'INVALID' ? other.value.reason : 'The book is being loaded again.'}</Text> : null}
+        {!grid ? (
+          other.error || other.value ? null : <Spinner label={`Reading ${year}`} />
+        ) : (
+          <GridTable grid={grid} onOpen={onOpen} />
+        )}
+      </Stack>
+    </Card>
+  );
+}
+
+function GridTable({ grid, onOpen }: { grid: NonNullable<Ready['grid']>; onOpen: (o: RowsOpen) => void }) {
+  const table = gridTable(grid);
+  return (
+    <DynamicTable
+      label={`CDR at ${grid.monthsOnBook} months by product and risk band, ${grid.group}`}
+      head={tableHead([{ key: 'product', content: 'Product' }, ...table.bands.map((b) => ({ key: b, content: <End>{`Band ${b}`}</End> }))])}
+      rows={table.rows.map((r) => ({
+        key: r.product,
+        cells: [
+          { key: 'product', content: r.label },
+          ...r.cells.map((c) => ({
+            key: c.band,
+            content: (
+              <End>
+                {c.text && c.hint ? (
+                  <Tooltip content={c.hint}>
+                    <LinkText onClick={() => onOpen({ kind: 'cell', group: grid.group, product: r.product, band: c.band })}>{c.text}</LinkText>
+                  </Tooltip>
+                ) : (
+                  <Text color="color.text.subtlest">None observed</Text>
+                )}
+              </End>
+            ),
+          })),
+        ],
+      }))}
+    />
+  );
+}

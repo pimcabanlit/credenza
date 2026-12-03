@@ -21,7 +21,7 @@ vi.mock('../src/atlassian/admin', () => ({ isJiraAdmin: vi.fn(async () => true) 
 vi.mock('../src/db/forge-sql', () => ({ forgeSql: { read: vi.fn(), write: vi.fn() } }));
 
 const { getCurves, getViewer, readCurves } = await import('../src/investigation/curves');
-const { bookSpan, chartRows, comparisonTile, curveTable, groupOptions, initialPair, percent, pickNote, points, whereToLook, yearRows } = await import('../src/frontend/investigation-text');
+const { chartRows, curveTable, groupOptions, initialPair, percent, pickNote, points } = await import('../src/frontend/investigation-text');
 const { isSetupReady } = await import('../src/setup/service');
 const { isJiraAdmin } = await import('../src/atlassian/admin');
 
@@ -176,19 +176,6 @@ describe('the page picks and draws', async () => {
     expect(rows[5]).toMatchObject({ target: 'Not yet', change: '' });
     // A month neither cohort has reached has no row.
     expect(curveTable(view, '2025', '2025Q3', 12).map((r) => r.monthsOnBook)).toEqual([3, 6, 9]);
-  });
-
-  it('sums the book up on the overview', () => {
-    expect(bookSpan(view)).toBe('Jan 2022 to Sep 2025');
-    expect(bookSpan({ ...view, quarters: [] })).toBeNull();
-    const at = (g: string) => view.curves.find((c) => c.group === g)!.points.find((p) => p.monthsOnBook === 12)!;
-    expect(comparisonTile(view)).toEqual({ label: '2024 against 2023, at 12 months', value: `${points(at('2024').cdr - at('2023').cdr)} points`, hint: `${percent(at('2024').cdr)} against ${percent(at('2023').cdr)}` });
-    expect(comparisonTile({ ...view, defaults: null })).toBeNull();
-    expect(whereToLook(view)).toBe(`By 12 months on book, ${percent(at('2024').cdr)} of the 2024 cohort's balance had defaulted, against ${percent(at('2023').cdr)} for 2023.`);
-    expect(yearRows(view)).toEqual([
-      ...['2022', '2023', '2024'].map((y) => ({ cohort: y, cdr: percent(at(y).cdr), loans: at(y).loans.toLocaleString('en-US') })),
-      { cohort: '2025', cdr: 'Not reached yet', loans: 'None yet' },
-    ]);
   });
 
   it('writes a CDR as a percentage with two decimals', () => {

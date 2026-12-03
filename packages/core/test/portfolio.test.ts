@@ -4,7 +4,10 @@
 // are held to the engine too.
 
 import { describe, expect, it } from 'vitest';
-import { overviewFromBook, pd12Start, segmentFigures } from '../src/analysis/overview';
+import { cdrByCohort, monthByCohort, overviewFromBook, pd12Start, segmentFigures, segmentMonthByCohort, totalOfCdr, totalOfCohorts, yearsObserved } from '../src/analysis/overview';
+import { cohortCurveQuery, curveFor, parseCurveRows, pointAt } from '../src/sql/curves';
+import { aggregateRow } from '../src/sql/rows';
+import { buildCohortAggregates } from '../src/analysis/aggregates';
 import { DEFAULT_CONFIG } from '../src/generator/config';
 import { generatePortfolio } from '../src/generator/generator';
 import { cdrAt } from '../src/metrics/cdr';
@@ -13,7 +16,12 @@ import { delinquencyRate, nplRatio } from '../src/metrics/portfolio';
 import { addMonths } from '../src/period';
 import {
   asOfOf,
+  cdrCellQuery,
   cdrGridQuery,
+  MAX_COHORT_ROWS,
+  monthByCohortQuery,
+  parseCohortCdrRows,
+  parseCohortMonthRows,
   MAX_GRID_CELLS,
   MAX_TREND_MONTHS,
   observedPd12Query,
@@ -224,5 +232,107 @@ describe("the overview's reads", () => {
     expect(() => parseTrendRows([{ ...trend[0]!, outstanding_principal: '' }])).toThrow('not a number');
     expect(() => parseTrendRows([{ ...trend[0]!, period: '2025-10' }])).toThrow('Invalid period');
     expect(() => parseGridRows('2024', 12, Array.from({ length: MAX_GRID_CELLS + 1 }, () => ({ product: 'P', risk_band: 'A', loans: 1, exposure: 1, defaults: 0, defaulted_exposure: 0 })))).toThrow('More than 200 grid cells');
+  });
+});
+
+describe('the rows behind each figure (Phase 7, task 9)', () => {
+  const before = addMonths(asOf, -1);
+
+  it("add up to the month's figures, for the whole book and for each risk band", () => {
+    for (const period of [asOf, before]) {
+      const total = totalOfCohorts(monthByCohort(cohortMonths, period));
+      const month = overview.months.find((m) => m.period === period)!;
+      close(total.outstandingPrincipal, month.outstandingPrincipal, 1e-3);
+      expect(total.loansOutstanding).toBe(month.loansOutstanding);
+      expect(total.newDefaults).toBe(month.newDefaults);
+      close(total.nplRatio, month.nplRatio);
+      close(total.dpd30PlusRate, month.dpd30PlusRate);
+    }
+    for (const band of overview.exposureByBand) {
+      const rows = segmentMonthByCohort(segmentMonths, 'riskBand', band.segment, asOf);
+      const total = totalOfCohorts(rows);
+      close(total.outstandingPrincipal, band.outstandingPrincipal, 1e-3);
+      expect(total.loansOutstanding).toBe(band.loansOutstanding);
+      close(total.dpd30PlusRate, band.dpd30PlusRate);
+      close(total.nplRatio, band.nplRatio);
+      expect(rows.map((r) => r.cohort)).toEqual([...rows.map((r) => r.cohort)].sort());
+    }
+  });
+
+  it("add up to a year's CDR, which is the curves' figure, and to each cell of the grid", () => {
+    const years = yearsObserved(summaries, 12, asOf);
+    expect(years.map((y) => y.group)).toEqual(['2024', '2023', '2022']);
+    const curveRows = parseCurveRows(buildCohortAggregates(summaries, asOf).map(aggregateRow).filter((r) => r.dimension === 'all').map((r) => ({ cohort: String(r.cohort), months_on_book: n(r.months_on_book), loans: n(r.loans), exposure: String(r.exposure), defaults: n(r.defaults), defaulted_exposure: String(r.defaulted_exposure) })));
+    for (const y of years) {
+      const rows = cdrByCohort(summaries, y.group, 12, asOf);
+      const point = pointAt(curveFor(curveRows, y.group), 12)!;
+      close(totalOfCdr(rows).cdr, point.cdr, 1e-6);
+      close(y.cdr, point.cdr, 1e-6);
+      expect(totalOfCdr(rows).loans).toBe(point.loans);
+    }
+    expect(cohortCurveQuery().query).toContain('FROM cohort_default_agg');
+    for (const cell of overview.cdrGrid.cells) {
+      const total = totalOfCdr(cdrByCohort(summaries, '2024', 12, asOf, cell));
+      expect([total.loans, total.defaults]).toEqual([cell.loans, cell.defaults]);
+      close(total.cdr, cell.cdr);
+    }
+    // The cells add up to the year: every loan observed 12 months is in exactly one product and band.
+    const all = overview.cdrGrid.cells.reduce((t, c) => ({ e: t.e + c.exposure, d: t.d + c.defaultedExposure }), { e: 0, d: 0 });
+    close(all.d / all.e, cdrAt(summaries.filter((s) => s.origination.cohort.startsWith('2024')), 12, asOf)!.cdr);
+  });
+
+  it('bind every value and refuse what is not a period, a risk band, a product, a group or a month on book', () => {
+    const whole = monthByCohortQuery(asOf);
+    expect(whole.params).toEqual([asOf]);
+    expect(whole.query).toContain('FROM portfolio_month_agg');
+    expect(whole.query).toContain(`LIMIT ${MAX_COHORT_ROWS + 1}`);
+    const band = monthByCohortQuery(asOf, 'C');
+    expect(band.params).toEqual([asOf, 'riskBand', 'C']);
+    expect(band.query).toContain('FROM portfolio_segment_month_agg');
+    expect(() => monthByCohortQuery('2025-10')).toThrow('Invalid period');
+    expect(() => monthByCohortQuery(asOf, "C' OR 1=1")).toThrow('Not a risk band');
+    const cell = cdrCellQuery('2024', 12, 'PERSONAL', 'C');
+    expect(cell.params).toEqual([12, 12, '2024Q1', '2024Q2', '2024Q3', '2024Q4', 'PERSONAL', 'C', 12]);
+    for (const q of [whole, band, cell]) expect(q.query).not.toMatch(/'(PERSONAL|C|2024Q1|202510)'/);
+    expect(() => cdrCellQuery('2024', 12, 'CAR', 'C')).toThrow('Not a product');
+    expect(() => cdrCellQuery('2024', 12, 'PERSONAL', 'Z')).toThrow('Not a risk band');
+    expect(() => cdrCellQuery('20x4', 12, 'PERSONAL', 'C')).toThrow();
+    expect(() => cdrCellQuery('2024', 0, 'PERSONAL', 'C')).toThrow('monthsOnBook');
+  });
+
+  it("parse the stored rows into the engine's, and refuse past the cap", () => {
+    const stored = cohortMonths.filter((m) => m.period === asOf).map(portfolioRow);
+    const parsed = parseCohortMonthRows(
+      [...stored].reverse().map((r) => ({
+        cohort: String(r.cohort),
+        loans_outstanding: n(r.loans_outstanding),
+        outstanding_principal: String(r.outstanding_principal),
+        dpd30_plus_principal: (n(r.dpd30_principal) + n(r.dpd60_principal) + n(r.non_performing_principal)).toFixed(2),
+        non_performing_principal: String(r.non_performing_principal),
+        new_defaults: String(r.new_defaults),
+        new_default_ead: String(r.new_default_ead),
+      })),
+    );
+    const engine = monthByCohort(cohortMonths, asOf);
+    expect(parsed.map((r) => [r.cohort, r.loansOutstanding, r.newDefaults])).toEqual(engine.map((r) => [r.cohort, r.loansOutstanding, r.newDefaults]));
+    for (const [i, r] of parsed.entries()) close(r.dpd30PlusPrincipal, engine[i]!.dpd30PlusPrincipal, 0.01);
+
+    const joined = book.map((l) => ({ o: originationRow(l.origination), u: outcomeRow(l.summary, asOf) }));
+    const rows = joined.filter(({ o, u }) => String(o.cohort).startsWith('2024') && o.product === 'PERSONAL' && o.risk_band === 'C' && n(u.observed_months) >= 12);
+    const cohorts = [...new Set(rows.map(({ o }) => String(o.cohort)))].sort();
+    const cdrRows = parseCohortCdrRows(
+      cohorts.map((cohort) => {
+        const mine = rows.filter(({ o }) => o.cohort === cohort);
+        const hit = mine.filter(({ u }) => u.default_loan_age !== null && n(u.default_loan_age) <= 12);
+        return { cohort, loans: mine.length, exposure: mine.reduce((t, { o }) => t + n(o.original_principal), 0).toFixed(2), defaults: String(hit.length), defaulted_exposure: hit.reduce((t, { o }) => t + n(o.original_principal), 0).toFixed(2) };
+      }),
+    );
+    const expected = cdrByCohort(summaries, '2024', 12, asOf, { product: 'PERSONAL', riskBand: 'C' });
+    expect(cdrRows.map((r) => [r.cohort, r.loans, r.defaults])).toEqual(expected.map((r) => [r.cohort, r.loans, r.defaults]));
+    for (const [i, r] of cdrRows.entries()) close(r.cdr, expected[i]!.cdr);
+
+    const many = Array.from({ length: MAX_COHORT_ROWS + 1 }, () => ({ cohort: '2024Q1', loans: 1, exposure: 1, defaults: 0, defaulted_exposure: 0 }));
+    expect(() => parseCohortCdrRows(many)).toThrow('More than 100 cohorts');
+    expect(() => parseCohortMonthRows([{ cohort: '2024Q1', loans_outstanding: 1, outstanding_principal: 'x', dpd30_plus_principal: 0, non_performing_principal: 0, new_defaults: 0, new_default_ead: 0 }])).toThrow('not a number');
   });
 });

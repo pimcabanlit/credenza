@@ -443,6 +443,15 @@ investigation's own status and owner, and keeps the four evidence levels apart.
    a trend chart (30+ DPD, NPL, new defaults); exposure by risk band (a donut and the same figures as a
    table); CDR at 12 months by product and risk band (a table). Every figure opens the rows behind it.
    Done when: every figure on the dev site matches `npm run summary`, and each opens its rows.
+   **Built (Dec 3, plan in the project's `credenza/plans/phase-7-task-9-plan.md`):** a new Monitor group in
+   Jira's sidebar holds Portfolio overview (route `overview`); Investigate keeps Cohort curves, Potential
+   drivers and Investigations. Three new resolvers behind the access check: `getPortfolioOverview`,
+   `getCdrGrid` (another year) and `getPortfolioRows` (a month, a band's month or a grid cell, every input
+   checked before any read). Core adds the rows' statements, `monthByCohortQuery` and `cdrCellQuery`, held
+   to the engine's `monthByCohort`, `segmentMonthByCohort` and `cdrByCohort` in unit tests and on TiDB in
+   CI; `npm run summary` now prints the five figures with the period before. The words, tables and
+   totals are pure (`src/frontend/portfolio-text.ts`) and tested against the summary's figures. The old
+   "where to look first" card leaves the page for task 10's signals. No migration and no new scope.
 10. **Emerging risk signals.** Rules in core (pure, tested), each signal an observed change with its
     figures and thresholds in a tooltip, never a cause: a cohort's CDR above the one before at the same
     month on book beyond noise (z-score 2); a segment's 30+ DPD rate up over three months; the roll rate

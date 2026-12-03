@@ -46,11 +46,28 @@ issues in the follow-up project, and Jira, Confluence and Teamwork Graph are sti
 The global page follows `docs/design-preferences.md`: one view at a time, chosen from Jira's
 sidebar (the manifest's `sections`, with `layout: basic`), the way Qorren does it. Under
 Apps > Credenza are the steps a risk manager works in (docs/build-plan.md, "Who it is for"):
-Investigate has four sections, and Act has one:
+Monitor has one section, Investigate three, Act one and Govern one:
 
-- **Overview**: the book in three figures (loans, data to, the comparison the page opens on),
-  where to look first with "Find potential drivers", and each year's CDR at 12 months. Before the
-  book is loaded it says where setup or the load stands, and what the other sections will do.
+- **Portfolio overview** (Monitor, Phase 7, task 9; route `overview`): the book as of its last month
+  (Oct 31, 2025 on the default book), read from the stored tables by `readPortfolio`
+  (`src/investigation/portfolio.ts`, behind `getPortfolioOverview`). Five figures stay pinned under the
+  title: principal outstanding, the NPL ratio, the 30+ DPD rate, observed PD12 and the newest year's
+  CDR at 12 months, each with the period before (the month before; PD12 started a month earlier; the
+  year before) and the change in plain words, worked out from the figures as shown, and a tooltip on
+  its basis. Below them three tabs, each scrolling on its own: **Trend** (the 30+ DPD and NPL rates
+  as lines and new defaults as bars, every month of the book, and each month in a table, five rows then
+  scroll), **Exposure by risk band** (a donut of principal outstanding and the same figures as a table,
+  with each band's share and 30+ DPD rate and an All bands row) and **CDR by product and risk band**
+  (a table for one year, newest first, picked from the years with loans observed 12 months; another
+  year is read by `getCdrGrid`). Every figure opens **Show the rows**: a dialog with what adds up to it
+  (a month's or a band's cohort quarters, read by `getPortfolioRows` from `portfolio_month_agg` or
+  `portfolio_segment_month_agg`; a grid cell's quarters from `loan_origination` and `loan_outcome`;
+  PD12's risk bands and the year's quarters, which came with the overview), a total row that is the
+  figure, and the sum that makes it, both added up by core on the server. Every input to those reads is
+  checked on the server before any read, a month or cell with no rows is refused rather than shown as zeros,
+  and if the book is loaded again during the reads the page says so rather than mixing two books. The figures are the ones `npm run summary` prints. Before the book is loaded it says where
+  setup or the load stands, and what the other sections will do. The old Overview's "where to look
+  first" leaves the page; Phase 7, task 10's emerging risk signals take its place.
 - **Cohort curves**: the two cohorts picked as two lines, and beside them the same figures as a
   table, the month on book picked in bold.
 - **Potential drivers**: the drill-down's answer as three figures, the path as chips, and the steps

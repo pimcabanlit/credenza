@@ -12,7 +12,11 @@ import {
   generatePortfolio,
   nplRatio,
   observedPd12,
+  addMonths,
   overviewFromBook,
+  pd12Start,
+  withAll,
+  yearsObserved,
   recoveryRate,
   type GeneratedLoan,
   type LoanPerformanceMonth,
@@ -75,6 +79,17 @@ console.log(`  Exposure by risk band: ${overview.exposureByBand.map((s) => `${s.
 console.log(`  CDR at ${overview.cdrGrid.monthsOnBook} months, ${overview.cdrGrid.group}, by product and risk band:`);
 for (const c of overview.cdrGrid.cells) console.log(`    ${c.product.padEnd(9)} ${c.riskBand}: ${pct(c.cdr)} (${c.defaults} of ${c.loans} loans)`);
 console.log(`  Trend, the last 6 months: ${overview.months.slice(-6).map((m) => `${m.period} 30+ ${pct(m.dpd30PlusRate)} NPL ${pct(m.nplRatio)} new defaults ${m.newDefaults}`).join('; ')}`);
+
+// The five figures the Portfolio overview pins at the top, each against the period before (Phase 7, task 9).
+const pdBeforeAt = addMonths(pd12Start(asOf), -1);
+const pdBefore = withAll(pdBeforeAt, observedPd12(summaries, pdBeforeAt, asOf));
+const [latest, yearBefore] = yearsObserved(summaries, mob, asOf);
+console.log(`\nThe five figures, as the Portfolio overview shows them (now, then the period before)`);
+console.log(`  Principal outstanding: ${money(now.outstandingPrincipal)} in ${now.period}; ${money(before.outstandingPrincipal)} in ${before.period}`);
+console.log(`  NPL ratio: ${pct(now.nplRatio)}; ${pct(before.nplRatio)}`);
+console.log(`  30+ days past due: ${pct(now.dpd30PlusRate)}; ${pct(before.dpd30PlusRate)}`);
+console.log(`  Observed PD12: ${pct(overview.pd12.all.pd)} from ${overview.pd12.at} to ${overview.pd12.end}; ${pct(pdBefore.all.pd)} from ${pdBefore.at} to ${pdBefore.end} (${pdBefore.all.defaults} of ${pdBefore.all.performing})`);
+console.log(`  ${latest?.group}'s CDR at ${mob} months: ${pct(latest?.cdr)}; ${yearBefore?.group}: ${pct(yearBefore?.cdr)}`);
 
 for (const dimension of ['riskBand', 'channel', 'incomeVerified', 'dtiBand'] as const) {
   const breakdown = cdrChangeBySegment(c2024, c2023, dimension, mob, asOf);

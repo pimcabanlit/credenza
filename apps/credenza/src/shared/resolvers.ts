@@ -15,6 +15,7 @@ import type {
 } from './follow-ups';
 import type { ActivityView, DecisionHistoryView, DecisionResult, InvestigationStatus } from './decisions';
 import type { AnalysisView, CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, RelatedWorkView, SaveFindingResult, Viewer } from './investigation';
+import type { CdrGridResult, PortfolioView, RowsRequest, RowsView } from './portfolio';
 import type { RemediationView } from './remediation';
 import type { AddSampleRequest, AddSampleResult, SampleView } from './sample';
 import type { RunSetupAgainResult, SetupStatus } from './setup';
@@ -33,6 +34,12 @@ export type GlobalPageResolvers = {
   getCurves: () => CurvesView;
   /** Whether the viewer is a Jira admin, for the empty state's way to the admin page. */
   getViewer: () => Viewer;
+  /** The Portfolio overview, as of the book's last month, once the latest load is DONE. Reads only. */
+  getPortfolioOverview: () => PortfolioView;
+  /** CDR at 12 months by product and risk band for another year of cohorts. Reads only. */
+  getCdrGrid: (request: { group: string }) => CdrGridResult;
+  /** The rows behind one of the overview's figures. Reads only. */
+  getPortfolioRows: (request: RowsRequest) => RowsView;
   /** The drill-down for two groups of cohorts at one month on book, run when the page asks. */
   drillDown: (request: DrillDownRequest) => DrillDownView;
   /** Runs the drill-down for these picks again on the server and saves the segment it ends on. */

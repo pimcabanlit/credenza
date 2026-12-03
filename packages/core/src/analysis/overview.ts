@@ -170,6 +170,122 @@ export function cdrGrid(loans: readonly LoanSummary[], group: string, monthsOnBo
   return { group, monthsOnBook, cells: out.sort(byProductAndBand) };
 }
 
+/*
+ * The rows behind a figure (Phase 7, task 9): what adds up to it, by cohort quarter, so the page can open
+ * them and anyone can check the figure. The stored side is `src/sql/portfolio.ts`.
+ */
+
+/** One cohort quarter's part of a month's figures: the rows behind principal outstanding, the NPL ratio and the 30+ DPD rate. */
+export interface CohortMonthRow {
+  cohort: string;
+  loansOutstanding: number;
+  outstandingPrincipal: number;
+  dpd30PlusPrincipal: number;
+  nonPerformingPrincipal: number;
+  newDefaults: number;
+  newDefaultEad: number;
+}
+
+/** One month by cohort quarter, cohorts in order: the whole book from `portfolioMonths`. */
+export function monthByCohort(months: readonly PortfolioMonth[], period: Period): CohortMonthRow[] {
+  return months
+    .filter((m) => m.period === period)
+    .map((m) => ({
+      cohort: m.cohort,
+      loansOutstanding: m.loansOutstanding,
+      outstandingPrincipal: m.outstandingPrincipal,
+      dpd30PlusPrincipal: m.dpd30Principal + m.dpd60Principal + m.nonPerformingPrincipal,
+      nonPerformingPrincipal: m.nonPerformingPrincipal,
+      newDefaults: m.newDefaults,
+      newDefaultEad: m.newDefaultEad,
+    }))
+    .sort((a, b) => (a.cohort < b.cohort ? -1 : a.cohort > b.cohort ? 1 : 0));
+}
+
+/** One month by cohort quarter for one segment of one dimension, from `portfolioSegmentMonths`. */
+export function segmentMonthByCohort(months: readonly PortfolioSegmentMonth[], dimension: PortfolioSegmentDimension, segment: string, period: Period): CohortMonthRow[] {
+  return months
+    .filter((m) => m.period === period && m.dimension === dimension && m.segment === segment)
+    .map((m) => ({
+      cohort: m.cohort,
+      loansOutstanding: m.loansOutstanding,
+      outstandingPrincipal: m.outstandingPrincipal,
+      dpd30PlusPrincipal: m.dpd30PlusPrincipal,
+      nonPerformingPrincipal: m.nonPerformingPrincipal,
+      newDefaults: m.newDefaults,
+      newDefaultEad: m.newDefaultEad,
+    }))
+    .sort((a, b) => (a.cohort < b.cohort ? -1 : a.cohort > b.cohort ? 1 : 0));
+}
+
+/** The rows added up: the month's figures for the cohorts given, with the two rates. */
+export function totalOfCohorts(rows: readonly CohortMonthRow[]): Omit<CohortMonthRow, 'cohort'> & { nplRatio: number; dpd30PlusRate: number } {
+  const sum = (f: (r: CohortMonthRow) => number) => rows.reduce((n, r) => n + f(r), 0);
+  const outstandingPrincipal = sum((r) => r.outstandingPrincipal);
+  const dpd30PlusPrincipal = sum((r) => r.dpd30PlusPrincipal);
+  const nonPerformingPrincipal = sum((r) => r.nonPerformingPrincipal);
+  return {
+    loansOutstanding: sum((r) => r.loansOutstanding),
+    outstandingPrincipal,
+    dpd30PlusPrincipal,
+    nonPerformingPrincipal,
+    newDefaults: sum((r) => r.newDefaults),
+    newDefaultEad: sum((r) => r.newDefaultEad),
+    nplRatio: ratio(nonPerformingPrincipal, outstandingPrincipal),
+    dpd30PlusRate: ratio(dpd30PlusPrincipal, outstandingPrincipal),
+  };
+}
+
+/** One cohort quarter's part of a CDR at a month on book: the rows behind a year's CDR, or one cell of the grid. */
+export interface CohortCdrRow {
+  cohort: string;
+  /** Loans observed for that many months. */
+  loans: number;
+  exposure: number;
+  defaults: number;
+  defaultedExposure: number;
+  cdr: number;
+}
+
+/**
+ * CDR at `monthsOnBook` by cohort quarter for a year or quarter of cohorts, optionally one product and risk
+ * band: `cdrAt` for each quarter with loans observed that long. The rows behind a year's CDR and a grid cell.
+ */
+export function cdrByCohort(loans: readonly LoanSummary[], group: string, monthsOnBook: number, asOf: Period, cell?: { product: string; riskBand: string }): CohortCdrRow[] {
+  const byCohort = new Map<string, LoanSummary[]>();
+  for (const cohort of cohortsFor(group)) byCohort.set(cohort, []);
+  for (const loan of loans) {
+    const members = byCohort.get(loan.origination.cohort);
+    if (!members) continue;
+    if (cell && (loan.origination.product !== cell.product || loan.origination.riskBand !== cell.riskBand)) continue;
+    members.push(loan);
+  }
+  const rows: CohortCdrRow[] = [];
+  for (const [cohort, members] of byCohort) {
+    const point = cdrAt(members, monthsOnBook, asOf);
+    if (point) rows.push({ cohort, loans: point.loans, exposure: point.exposure, defaults: point.defaults, defaultedExposure: point.defaultedExposure, cdr: point.cdr });
+  }
+  return rows;
+}
+
+/** The rows added up: their CDR, defaulted exposure over exposure. */
+export function totalOfCdr(rows: readonly CohortCdrRow[]): Omit<CohortCdrRow, 'cohort'> {
+  const loans = rows.reduce((n, r) => n + r.loans, 0);
+  const exposure = rows.reduce((n, r) => n + r.exposure, 0);
+  const defaults = rows.reduce((n, r) => n + r.defaults, 0);
+  const defaultedExposure = rows.reduce((n, r) => n + r.defaultedExposure, 0);
+  return { loans, exposure, defaults, defaultedExposure, cdr: ratio(defaultedExposure, exposure) };
+}
+
+/** The years whose loans have been observed `monthsOnBook` months, newest first, each with its CDR then. */
+export function yearsObserved(loans: readonly LoanSummary[], monthsOnBook: number, asOf: Period): { group: string; cdr: number }[] {
+  const years = [...new Set(loans.map((l) => l.origination.cohort.slice(0, 4)))].sort().reverse();
+  return years.flatMap((group) => {
+    const rows = cdrByCohort(loans, group, monthsOnBook, asOf);
+    return rows.length > 0 ? [{ group, cdr: totalOfCdr(rows).cdr }] : [];
+  });
+}
+
 /** Everything the overview reads, as of the book's last month. */
 export interface PortfolioOverview {
   asOf: Period;

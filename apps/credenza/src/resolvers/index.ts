@@ -18,6 +18,7 @@ import { approveFollowUp, createFollowUpIssue, getFollowUps, proposeFollowUps, r
 import { getFinding, listFindings, saveFinding } from '../investigation/findings';
 import { getRelatedWork } from '../investigation/related';
 import { getDecisionHistory } from '../investigation/history';
+import { getCdrGrid, getPortfolioOverview, getPortfolioRows } from '../investigation/portfolio';
 import { getRemediation } from '../investigation/remediation';
 import { getBook } from '../seed/service';
 import { getSetupStatus } from '../setup/service';
@@ -55,6 +56,10 @@ export const globalPageHandlers: Handlers<GlobalPageResolvers> = guardAll<Handle
   getBook: () => getBook({ withTableRows: false }),
   getCurves,
   getViewer,
+  // Monitor: the Portfolio overview. Reads only; the year, month, product and band asked for are checked on the server.
+  getPortfolioOverview,
+  getCdrGrid: ({ payload }) => getCdrGrid(payload),
+  getPortfolioRows: ({ payload }) => getPortfolioRows(payload),
   // The payload is checked on the server, field by field, whatever the page sends.
   drillDown: ({ payload }) => drillDown(payload),
   // Only the picks are taken from the page; the figures saved are the server's own drill-down.

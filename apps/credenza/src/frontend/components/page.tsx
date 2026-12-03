@@ -17,7 +17,7 @@ const card = xcss({
 });
 
 /** A bordered card. */
-export const Card = ({ children, padding = 'space.200' }: { children: React.ReactNode; padding?: 'space.0' | 'space.200' }) => (
+export const Card = ({ children, padding = 'space.200' }: { children: React.ReactNode; padding?: 'space.0' | 'space.150' | 'space.200' }) => (
   <Box xcss={card} padding={padding}>
     {children}
   </Box>

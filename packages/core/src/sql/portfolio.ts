@@ -10,6 +10,10 @@
  * - `recoveryQuery`: the 12-month recovery rate, from `loan_outcome`.
  * - `observedPd12Query`: observed PD12 by risk band, from `loan_origination` joined to `loan_outcome`.
  * - `cdrGridQuery`: CDR at months on book by product and risk band for a group of cohorts, from the same two.
+ *
+ * And the rows behind a figure (task 9), so the page can open them:
+ * - `monthByCohortQuery`: one month by cohort quarter, for the whole book or one risk band.
+ * - `cdrCellQuery`: one cell of the CDR grid by cohort quarter.
  */
 import {
   byProductAndBand,
@@ -17,6 +21,8 @@ import {
   withRates,
   withShares,
   type CdrGrid,
+  type CohortCdrRow,
+  type CohortMonthRow,
   type MonthTotals,
   type Pd12Figures,
   type RecoveryFigures,
@@ -24,7 +30,7 @@ import {
 } from '../analysis/overview';
 import type { PdCell } from '../metrics/pd';
 import { addMonths } from '../period';
-import type { Period } from '../types';
+import { PRODUCTS, RISK_BANDS, type Period } from '../types';
 import { cohortsFor, limitClause, sqlNumber, TooManyRowsError, type Statement } from './queries';
 import { PORTFOLIO_SEGMENT_DIMENSIONS, type PortfolioSegmentDimension } from './rows';
 
@@ -242,4 +248,107 @@ export function parseGridRows(group: string, monthsOnBook: number, rows: readonl
     };
   });
   return { group, monthsOnBook, cells: cells.sort(byProductAndBand) };
+}
+
+/*
+ * The rows behind a figure (Phase 7, task 9): what adds up to it, so the page can open it and anyone can
+ * check it. The cap is the book's cohorts: 15 on the synthetic book, a hundred quarters at most.
+ */
+
+/** The most cohort quarters one figure's rows can hold. */
+export const MAX_COHORT_ROWS = 100;
+
+/**
+ * One month's figures by cohort quarter: from `portfolio_month_agg` for the whole book, or from
+ * `portfolio_segment_month_agg` (on `idx_segment_month_period`) for one risk band.
+ */
+export function monthByCohortQuery(period: string, riskBand?: string): Statement {
+  const p = checkPeriod(period);
+  if (riskBand === undefined) {
+    return {
+      query: `SELECT cohort, loans_outstanding, outstanding_principal, dpd30_principal + dpd60_principal + non_performing_principal AS dpd30_plus_principal,
+  non_performing_principal, new_defaults, new_default_ead
+FROM portfolio_month_agg
+WHERE period = ?
+ORDER BY cohort
+${limitClause(MAX_COHORT_ROWS)}`,
+      params: [p],
+    };
+  }
+  if (!(RISK_BANDS as readonly string[]).includes(riskBand)) throw new Error(`Not a risk band: "${riskBand}"`);
+  return {
+    query: `SELECT cohort, loans_outstanding, outstanding_principal, dpd30_plus_principal, non_performing_principal, new_defaults, new_default_ead
+FROM portfolio_segment_month_agg
+WHERE period = ? AND dimension = ? AND segment = ?
+ORDER BY cohort
+${limitClause(MAX_COHORT_ROWS)}`,
+    params: [p, 'riskBand', riskBand],
+  };
+}
+
+export interface CohortMonthSqlRow {
+  cohort: string;
+  loans_outstanding: SqlCell;
+  outstanding_principal: SqlCell;
+  dpd30_plus_principal: SqlCell;
+  non_performing_principal: SqlCell;
+  new_defaults: SqlCell;
+  new_default_ead: SqlCell;
+}
+
+export function parseCohortMonthRows(rows: readonly CohortMonthSqlRow[]): CohortMonthRow[] {
+  if (rows.length > MAX_COHORT_ROWS) throw new TooManyRowsError('cohorts', MAX_COHORT_ROWS);
+  return rows
+    .map((r) => ({
+      cohort: String(r.cohort),
+      loansOutstanding: sqlNumber(r.loans_outstanding, 'loans_outstanding'),
+      outstandingPrincipal: sqlNumber(r.outstanding_principal, 'outstanding_principal'),
+      dpd30PlusPrincipal: sqlNumber(r.dpd30_plus_principal, 'dpd30_plus_principal'),
+      nonPerformingPrincipal: sqlNumber(r.non_performing_principal, 'non_performing_principal'),
+      newDefaults: sqlNumber(r.new_defaults, 'new_defaults'),
+      newDefaultEad: sqlNumber(r.new_default_ead, 'new_default_ead'),
+    }))
+    .sort((a, b) => (a.cohort < b.cohort ? -1 : a.cohort > b.cohort ? 1 : 0));
+}
+
+/**
+ * One cell of the CDR grid by cohort quarter: the loans of one product and risk band in a year or quarter
+ * of cohorts, observed `monthsOnBook` months, by the same rules as `cdrGridQuery` and `cdrAt`.
+ */
+export function cdrCellQuery(group: string, monthsOnBook: number, product: string, riskBand: string): Statement {
+  const cohorts = cohortsFor(group);
+  if (!Number.isInteger(monthsOnBook) || monthsOnBook < 1 || monthsOnBook > 600) throw new Error('monthsOnBook must be a whole number from 1 to 600');
+  if (!(PRODUCTS as readonly string[]).includes(product)) throw new Error(`Not a product: "${product}"`);
+  if (!(RISK_BANDS as readonly string[]).includes(riskBand)) throw new Error(`Not a risk band: "${riskBand}"`);
+  return {
+    query: `SELECT o.cohort, COUNT(*) AS loans, SUM(o.original_principal) AS exposure,
+  SUM(CASE WHEN u.default_loan_age IS NOT NULL AND u.default_loan_age <= ? THEN 1 ELSE 0 END) AS defaults,
+  SUM(CASE WHEN u.default_loan_age IS NOT NULL AND u.default_loan_age <= ? THEN o.original_principal ELSE 0 END) AS defaulted_exposure
+FROM loan_origination o
+JOIN loan_outcome u ON u.loan_id = o.loan_id
+WHERE o.cohort IN (${cohorts.map(() => '?').join(', ')}) AND o.product = ? AND o.risk_band = ? AND u.observed_months >= ?
+GROUP BY o.cohort
+ORDER BY o.cohort
+${limitClause(MAX_COHORT_ROWS)}`,
+    params: [monthsOnBook, monthsOnBook, ...cohorts, product, riskBand, monthsOnBook],
+  };
+}
+
+export interface CohortCdrSqlRow {
+  cohort: string;
+  loans: SqlCell;
+  exposure: SqlCell;
+  defaults: SqlCell;
+  defaulted_exposure: SqlCell;
+}
+
+export function parseCohortCdrRows(rows: readonly CohortCdrSqlRow[]): CohortCdrRow[] {
+  if (rows.length > MAX_COHORT_ROWS) throw new TooManyRowsError('cohorts', MAX_COHORT_ROWS);
+  return rows
+    .map((r) => {
+      const exposure = sqlNumber(r.exposure, 'exposure');
+      const defaultedExposure = sqlNumber(r.defaulted_exposure, 'defaulted_exposure');
+      return { cohort: String(r.cohort), loans: sqlNumber(r.loans, 'loans'), exposure, defaults: sqlNumber(r.defaults, 'defaults'), defaultedExposure, cdr: exposure === 0 ? 0 : defaultedExposure / exposure };
+    })
+    .sort((a, b) => (a.cohort < b.cohort ? -1 : a.cohort > b.cohort ? 1 : 0));
 }

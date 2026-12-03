@@ -6,6 +6,7 @@ import {
   ORIGINATION_COLUMNS,
   OUTCOME_COLUMNS,
   PORTFOLIO_COLUMNS,
+  PORTFOLIO_SEGMENT_COLUMNS,
   ROLL_COLUMNS,
 } from '../src/sql/rows';
 import { origination } from './fixtures';
@@ -147,6 +148,7 @@ describe('Forge SQL migrations', () => {
     expect(columnsOf('cohort_default_agg')).toEqual([...AGGREGATE_COLUMNS]);
     expect(columnsOf('portfolio_month_agg')).toEqual([...PORTFOLIO_COLUMNS]);
     expect(columnsOf('roll_rate_agg')).toEqual([...ROLL_COLUMNS]);
+    expect(columnsOf('portfolio_segment_month_agg')).toEqual([...PORTFOLIO_SEGMENT_COLUMNS]);
   });
 
   it('store every field of the origination record', () => {

@@ -28,6 +28,28 @@ export function nplRatio(rows: Iterable<LoanPerformanceMonth>, period: Period): 
   };
 }
 
+export interface DelinquencyResult {
+  period: Period;
+  rate: number;
+  delinquentPrincipal: number;
+  outstandingPrincipal: number;
+}
+
+/**
+ * The 30+ DPD rate for one month: principal 30 or more days past due, or in default, over all
+ * principal outstanding that month. The same rows as `nplRatio`; only the threshold differs.
+ */
+export function delinquencyRate(rows: Iterable<LoanPerformanceMonth>, period: Period): DelinquencyResult {
+  let outstanding = 0;
+  let delinquent = 0;
+  for (const row of rows) {
+    if (row.period !== period || row.currentPrincipal <= 0) continue;
+    outstanding += row.currentPrincipal;
+    if (row.accountStatus === 'DFLT' || row.dpdBucket >= 1) delinquent += row.currentPrincipal;
+  }
+  return { period, rate: outstanding === 0 ? 0 : delinquent / outstanding, delinquentPrincipal: delinquent, outstandingPrincipal: outstanding };
+}
+
 export interface RecoveryResult {
   windowMonths: number;
   defaults: number;

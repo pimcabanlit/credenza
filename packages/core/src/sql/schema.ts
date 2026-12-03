@@ -242,6 +242,25 @@ export const MIGRATIONS: readonly Migration[] = [
   KEY idx_event_created (created_at)
 )`,
   },
+  {
+    // Phase 7, task 8: one cohort's month by one segment of risk band, product or channel, for the portfolio
+    // overview's exposure by segment and the emerging risk signals. A book table: the seed writes it with the rest.
+    name: 'v015_create_portfolio_segment_month_agg',
+    sql: `CREATE TABLE IF NOT EXISTS portfolio_segment_month_agg (
+  cohort VARCHAR(6) NOT NULL,
+  period CHAR(6) NOT NULL,
+  dimension VARCHAR(16) NOT NULL,
+  segment VARCHAR(32) NOT NULL,
+  loans_outstanding INT NOT NULL,
+  outstanding_principal DECIMAL(16,2) NOT NULL,
+  dpd30_plus_principal DECIMAL(16,2) NOT NULL,
+  non_performing_principal DECIMAL(16,2) NOT NULL,
+  new_defaults INT NOT NULL,
+  new_default_ead DECIMAL(16,2) NOT NULL,
+  PRIMARY KEY (cohort, period, dimension, segment),
+  KEY idx_segment_month_period (period, dimension)
+)`,
+  },
 ];
 
 /** Tables a reseed empties: the book and everything built from it. Findings and actions are kept. */
@@ -251,6 +270,7 @@ export const DATA_TABLES = [
   'cohort_default_agg',
   'portfolio_month_agg',
   'roll_rate_agg',
+  'portfolio_segment_month_agg',
 ] as const;
 
 /** Every table the migrations create. The seed run log, the agent's steps and the decision log are kept across reseeds, like the findings. */

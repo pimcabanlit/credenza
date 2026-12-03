@@ -25,8 +25,11 @@ import {
   OUTCOME_COLUMNS,
   outcomeRow,
   PORTFOLIO_COLUMNS,
+  PORTFOLIO_SEGMENT_COLUMNS,
   portfolioMonths,
   portfolioRow,
+  portfolioSegmentMonths,
+  portfolioSegmentRow,
   ROLL_COLUMNS,
   rollMonths,
   rollRows,
@@ -52,6 +55,7 @@ export const BOOK_COLUMNS: { readonly [T in BookTable]: readonly string[] } = {
   cohort_default_agg: AGGREGATE_COLUMNS,
   portfolio_month_agg: PORTFOLIO_COLUMNS,
   roll_rate_agg: ROLL_COLUMNS,
+  portfolio_segment_month_agg: PORTFOLIO_SEGMENT_COLUMNS,
 };
 
 /**
@@ -86,6 +90,7 @@ export function chunkRows(config: GeneratorConfig, cohort: Cohort): ChunkRows {
     ).map(aggregateRow),
     portfolio_month_agg: portfolioMonths(loans).map(portfolioRow),
     roll_rate_agg: rollMonths(loans).flatMap(rollRows),
+    portfolio_segment_month_agg: portfolioSegmentMonths(loans).map(portfolioSegmentRow),
   };
 }
 
@@ -162,6 +167,7 @@ export async function writeChunk(
     cohort_default_agg: rows.cohort_default_agg.length,
     portfolio_month_agg: rows.portfolio_month_agg.length,
     roll_rate_agg: rows.roll_rate_agg.length,
+    portfolio_segment_month_agg: rows.portfolio_segment_month_agg.length,
   };
 }
 

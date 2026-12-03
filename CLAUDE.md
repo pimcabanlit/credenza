@@ -120,7 +120,7 @@ npm test            # Vitest for every workspace: core's schema (held to data-mo
                     #   follow-up drafts and their statements, the decision log's statements and rules (and that no source updates or deletes a
                     #   decision_event row), the number check and the agent's steps' statements, the agent test
                     #   set's cases (held to the engine) and scoring, metrics, events,
-                    #   generator, drill-down and planted-story checks; the app's
+                    #   generator, drill-down and planted-story checks, the portfolio overview's reads and its by-segment table; the app's
                     #   resolvers, setup rules, migration job, install trigger, admin check, the book's load, the cohort curves, the drill-down,
                     #   saving and reading a finding (an investigation: its status and owner, its analysis run again on the book loaded now, the
                     #   workspace's words and evidence levels), explaining it (the loans by policy, its pages and tickets), the sample content
@@ -132,10 +132,10 @@ npm test            # Vitest for every workspace: core's schema (held to data-mo
                     #   work from Teamwork Graph (on a fake graph), the agent test set (asked, then scored against the asker's
                     #   own recorded calls), the sidebar's routes and manifest (the agent and its actions within forge lint's limits)
 npm run check       # lint, typecheck and test
-npm run summary     # generate the book and print the investigation for 2024 vs 2023
+npm run summary     # generate the book and print the portfolio overview's figures and the investigation for 2024 vs 2023
 CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration: the schema run
                     #   twice, the full book's drill-down and metrics from the database, the book loaded chunk by
-                    #   chunk as the seed job will, the page's reads on two seeds, a finding saved twice and read back with
+                    #   chunk as the seed job will, the page's reads on two seeds (the portfolio overview's among them), a finding saved twice and read back with
                     #   its links, the segment's exception numbers, the newest policy's exceptions for the sample tickets,
                     #   follow-ups: v010 run again, a draft proposed twice, two approvals and two creates at once,
                     #   one winner each, and the agent's steps: v011 run again, the newest explanation and the steps it
@@ -162,14 +162,17 @@ container. It uses no secrets and never deploys.
   policy pages and the credit committee decision pages (`decisionPages`, with each policy's `decision` reasons and conditions from `config.ts`; `isDecisionTitle`) written from `POLICIES` in Confluence's storage format and the exception tickets, pure), `src/metrics/` (`cdr.ts`, `pd.ts`, `portfolio.ts`: CDR, observed PD12, NPL, EAD,
   recovery and LGD, roll rates), `src/analysis/` (`segments.ts`, `drilldown.ts`: rate and mix
   decomposition, driver ranking, the drill-down and its thresholds, `DRILL_DEFAULTS`; `aggregates.ts`: the cohort
-  aggregates and `HEADLINE_MOB`, 12), `src/sql/schema.ts` (the Forge SQL migrations, JSON stored as TEXT, and the seed run log),
+  aggregates and `HEADLINE_MOB`, 12; `overview.ts`: the overview's figures in the shapes the page reads, from the generated book,
+  `overviewFromBook`, which `npm run summary` prints), `src/sql/schema.ts` (the Forge SQL migrations, JSON stored as TEXT, and the seed run log),
   `src/sql/rows.ts` (each table's columns and the rows
   built from the generated book: origination, outcome, cohort, portfolio and roll-rate rows),
   `src/sql/queries.ts` (read statements with bound parameters and a whitelist of dimension columns:
   the drill-down's grouped counts, `queryBucketSource`, and a segment's policy mix, `policyMixQuery`, and its exception numbers, `exceptionRefsQuery`, capped at 50; each asks for one
   row past its cap and is refused past it), `src/sql/curves.ts` (the cohort curves from `cohort_default_agg`: one
   query, a year's or quarter's curve added up in code, the years and quarters, and `defaultComparison`, the pair the
-  page opens on, taken from the data), `src/sql/seed.ts` (the seed job's writes and log,
+  page opens on, taken from the data), `src/sql/portfolio.ts` (Phase 7, task 8: the portfolio overview's reads, each a statement and a parser:
+  `portfolioTrendQuery`, every month's totals over cohorts; `segmentFiguresQuery`, one month by risk band, product or channel from
+  `portfolio_segment_month_agg`; `recoveryQuery`; `observedPd12Query`; `cdrGridQuery`, CDR by product and risk band), `src/sql/seed.ts` (the seed job's writes and log,
   behind a `SqlRunner` the app gives it: one cohort quarter's rows as deletes then batched inserts,
   `writeChunk`, and the `seed_run` and `seed_chunk` statements), `src/sql/findings.ts` (`risk_finding`: the input checked,
   `findingKey`, the insert that keeps a finding saved before, the reads by id and newest first, a segment's loan count,

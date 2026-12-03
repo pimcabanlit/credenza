@@ -1,6 +1,6 @@
 /**
- * Generate the synthetic book and print the headline numbers and the
- * drill-down for the 2024 vs 2023 cohorts. Usage:
+ * Generate the synthetic book and print the headline numbers, the portfolio
+ * overview's figures and the drill-down for the 2024 vs 2023 cohorts. Usage:
  *   npm run summary            (defaults)
  *   npm run summary -- --mob 12 --loans 1100
  */
@@ -12,7 +12,9 @@ import {
   generatePortfolio,
   nplRatio,
   observedPd12,
+  overviewFromBook,
   recoveryRate,
+  type GeneratedLoan,
   type LoanPerformanceMonth,
   type LoanSummary,
 } from '../src/index';
@@ -30,9 +32,11 @@ const pct = (x: number | null | undefined, d = 2): string => (x == null ? 'n/a' 
 const started = Date.now();
 const summaries: LoanSummary[] = [];
 const lastMonthRows: LoanPerformanceMonth[] = [];
+const book: GeneratedLoan[] = [];
 let monthRows = 0;
 let events = 0;
 for (const loan of generatePortfolio(config)) {
+  book.push(loan);
   summaries.push(loan.summary);
   monthRows += loan.months.length;
   events += loan.events.length;
@@ -55,6 +59,22 @@ const rec = recoveryRate(summaries, 12, asOf);
 console.log(`12-month recovery rate: ${pct(rec.recoveryRate)} on ${rec.defaults} defaults (LGD ${pct(rec.lgd)})`);
 const pd = observedPd12(summaries, '202401', asOf);
 console.log(`Observed PD12 from 202401: ${Object.entries(pd).sort().map(([k, v]) => `${k} ${pct(v.pd)}`).join(', ')}`);
+
+const money = (x: number): string => Math.round(x).toLocaleString('en-US');
+const overview = overviewFromBook(book, asOf, '2024');
+const now = overview.months.at(-1)!;
+const before = overview.months.at(-2)!;
+console.log(`\nPortfolio overview as of ${overview.asOf} (the month before, ${before.period}, in brackets)`);
+console.log(`  Principal outstanding: ${money(now.outstandingPrincipal)} (${money(before.outstandingPrincipal)}), ${now.loansOutstanding} loans (${before.loansOutstanding})`);
+console.log(`  NPL ratio: ${pct(now.nplRatio)} (${pct(before.nplRatio)})`);
+console.log(`  30+ DPD rate: ${pct(now.dpd30PlusRate)} (${pct(before.dpd30PlusRate)})`);
+console.log(`  New defaults: ${now.newDefaults}, EAD ${money(now.newDefaultEad)} (${before.newDefaults}, ${money(before.newDefaultEad)})`);
+console.log(`  Observed PD12 from ${overview.pd12.at} to ${overview.pd12.end}: ${pct(overview.pd12.all.pd)} (${overview.pd12.all.defaults} of ${overview.pd12.all.performing}); ${Object.entries(overview.pd12.byBand).sort().map(([k, v]) => `${k} ${pct(v.pd)}`).join(', ')}`);
+console.log(`  12-month recovery rate: ${pct(overview.recovery.recoveryRate)} on ${overview.recovery.defaults} defaults`);
+console.log(`  Exposure by risk band: ${overview.exposureByBand.map((s) => `${s.segment} ${money(s.outstandingPrincipal)} (${pct(s.share, 1)}, 30+ DPD ${pct(s.dpd30PlusRate)})`).join('; ')}`);
+console.log(`  CDR at ${overview.cdrGrid.monthsOnBook} months, ${overview.cdrGrid.group}, by product and risk band:`);
+for (const c of overview.cdrGrid.cells) console.log(`    ${c.product.padEnd(9)} ${c.riskBand}: ${pct(c.cdr)} (${c.defaults} of ${c.loans} loans)`);
+console.log(`  Trend, the last 6 months: ${overview.months.slice(-6).map((m) => `${m.period} 30+ ${pct(m.dpd30PlusRate)} NPL ${pct(m.nplRatio)} new defaults ${m.newDefaults}`).join('; ')}`);
 
 for (const dimension of ['riskBand', 'channel', 'incomeVerified', 'dtiBand'] as const) {
   const breakdown = cdrChangeBySegment(c2024, c2023, dimension, mob, asOf);

@@ -8,7 +8,17 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildCohortAggregates } from '../../src/analysis/aggregates';
 import { DEFAULT_CONFIG } from '../../src/generator/config';
 import { cohortsOf, generatePortfolio, type GeneratedLoan } from '../../src/generator/generator';
-import { aggregateRow, originationRow, outcomeRow, portfolioMonths, portfolioRow, rollMonths, rollRows } from '../../src/sql/rows';
+import {
+  aggregateRow,
+  originationRow,
+  outcomeRow,
+  portfolioMonths,
+  portfolioRow,
+  portfolioSegmentMonths,
+  portfolioSegmentRow,
+  rollMonths,
+  rollRows,
+} from '../../src/sql/rows';
 import { MIGRATIONS, TABLES } from '../../src/sql/schema';
 import { createTestDatabase, TIDB_URL, type TestDatabase } from '../support/tidb';
 
@@ -81,15 +91,18 @@ describe.skipIf(!TIDB_URL)('Forge SQL schema on TiDB', () => {
     }
   });
 
-  it('stores the cohort, portfolio and roll-rate aggregates under their primary keys', async () => {
+  it('stores the cohort, portfolio, segment and roll-rate aggregates under their primary keys', async () => {
     const aggregates = buildCohortAggregates(loans.map((l) => l.summary), asOf).map(aggregateRow);
     const months = portfolioMonths(loans).map(portfolioRow);
+    const segments = portfolioSegmentMonths(loans).map(portfolioSegmentRow);
     const rolls = rollMonths(loans).flatMap(rollRows);
     await db.insert('cohort_default_agg', aggregates);
     await db.insert('portfolio_month_agg', months);
+    await db.insert('portfolio_segment_month_agg', segments);
     await db.insert('roll_rate_agg', rolls);
     expect(await count('cohort_default_agg')).toBe(aggregates.length);
     expect(await count('portfolio_month_agg')).toBe(months.length);
+    expect(await count('portfolio_segment_month_agg')).toBe(segments.length);
     expect(await count('roll_rate_agg')).toBe(rolls.length);
   });
 

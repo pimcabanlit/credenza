@@ -40,6 +40,27 @@ import {
   type FindingRow,
 } from '../../src/sql/findings';
 import { exceptionLoansQuery, parseExceptionLoans, type ExceptionLoanRow } from '../../src/sql/sample';
+import { overviewFromBook, pd12Start, type PortfolioOverview } from '../../src/analysis/overview';
+import {
+  asOfOf,
+  cdrGridQuery,
+  observedPd12Query,
+  parseGridRows,
+  parsePdRows,
+  parseRecoveryRows,
+  parseSegmentRows,
+  parseTrendRows,
+  portfolioTrendQuery,
+  recoveryQuery,
+  segmentFiguresQuery,
+  type GridRow,
+  type PdRow,
+  type RecoveryRow,
+  type SegmentRow,
+  type TrendRow,
+} from '../../src/sql/portfolio';
+import { PORTFOLIO_SEGMENT_DIMENSIONS, portfolioSegmentMonths } from '../../src/sql/rows';
+import { segmentFigures } from '../../src/analysis/overview';
 import { newestPolicy } from '../../src/generator/sample-content';
 import type { LoanSummary } from '../../src/types';
 import { createTestDatabase, TIDB_URL, type TestDatabase } from '../support/tidb';
@@ -50,6 +71,9 @@ describe.skipIf(!TIDB_URL).each([DEFAULT_CONFIG.seed, 7])('the page reads on TiD
   let db: TestDatabase;
   let runner: SqlRunner;
   let loans: LoanSummary[] = [];
+  /** The overview from the generated book, and each segment's figures at the as-of month, by the engine. */
+  let overview: PortfolioOverview;
+  let segments: Record<string, ReturnType<typeof segmentFigures>> = {};
   /** Each read's time, for the last test. */
   const times: { ms: number; query: string }[] = [];
 
@@ -66,7 +90,11 @@ describe.skipIf(!TIDB_URL).each([DEFAULT_CONFIG.seed, 7])('the page reads on TiD
   };
 
   beforeAll(async () => {
-    loans = [...generatePortfolio(config)].map((l) => l.summary);
+    const book = [...generatePortfolio(config)];
+    loans = book.map((l) => l.summary);
+    overview = overviewFromBook(book, asOf, '2024');
+    const segmentMonths = portfolioSegmentMonths(book);
+    segments = Object.fromEntries(PORTFOLIO_SEGMENT_DIMENSIONS.map((d) => [d, segmentFigures(segmentMonths, d, asOf)]));
     db = await createTestDatabase();
     await db.migrate();
     runner = {
@@ -213,11 +241,72 @@ describe.skipIf(!TIDB_URL).each([DEFAULT_CONFIG.seed, 7])('the page reads on TiD
     if (seed === DEFAULT_CONFIG.seed) expect(exceptions).toHaveLength(339);
   });
 
+  it("gives the portfolio overview's figures the engine gives, from the stored tables (Phase 7, task 8)", async () => {
+    // Stored sums are of cents rounded per cohort row, so money agrees to within a cent a row.
+    const money = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThan(1);
+    const rate = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThan(1e-6);
+
+    const months = parseTrendRows(await read<TrendRow>(portfolioTrendQuery()));
+    expect(asOfOf(months)).toBe(asOf);
+    expect(months.map((m) => m.period)).toEqual(overview.months.map((m) => m.period));
+    for (const [i, m] of months.entries()) {
+      const e = overview.months[i]!;
+      expect([m.loansOutstanding, m.newDefaults], m.period).toEqual([e.loansOutstanding, e.newDefaults]);
+      for (const k of ['outstandingPrincipal', 'dpd30PlusPrincipal', 'nonPerformingPrincipal', 'newDefaultEad', 'recovered'] as const) money(m[k], e[k]);
+      rate(m.nplRatio, e.nplRatio);
+      rate(m.dpd30PlusRate, e.dpd30PlusRate);
+    }
+
+    for (const dimension of PORTFOLIO_SEGMENT_DIMENSIONS) {
+      const got = parseSegmentRows(await read<SegmentRow>(segmentFiguresQuery(dimension, asOf)));
+      const want = segments[dimension]!;
+      expect(got.map((g) => [g.segment, g.loansOutstanding, g.newDefaults]), dimension).toEqual(want.map((w) => [w.segment, w.loansOutstanding, w.newDefaults]));
+      for (const [i, g] of got.entries()) {
+        money(g.outstandingPrincipal, want[i]!.outstandingPrincipal);
+        money(g.dpd30PlusPrincipal, want[i]!.dpd30PlusPrincipal);
+        money(g.nonPerformingPrincipal, want[i]!.nonPerformingPrincipal);
+        rate(g.share, want[i]!.share);
+      }
+      // Each dimension's segments add up to the month's totals.
+      expect(got.reduce((n, g) => n + g.loansOutstanding, 0)).toBe(months.at(-1)!.loansOutstanding);
+    }
+
+    const recovery = parseRecoveryRows(await read<RecoveryRow>(recoveryQuery()));
+    expect(recovery.defaults).toBe(overview.recovery.defaults);
+    money(recovery.ead, overview.recovery.ead);
+    expect(Math.abs(recovery.recovered - overview.recovery.recovered)).toBeLessThan(recovery.defaults * 0.01);
+    expect(Math.abs(recovery.recoveryRate - overview.recovery.recoveryRate)).toBeLessThan(1e-4);
+
+    const at = pd12Start(asOf);
+    const pd = parsePdRows(at, await read<PdRow>(observedPd12Query(at)));
+    expect(pd).toEqual(overview.pd12);
+
+    const grid = parseGridRows('2024', 12, await read<GridRow>(cdrGridQuery('2024', 12)));
+    expect(grid.cells.map((c) => [c.product, c.riskBand, c.loans, c.defaults])).toEqual(overview.cdrGrid.cells.map((c) => [c.product, c.riskBand, c.loans, c.defaults]));
+    for (const [i, c] of grid.cells.entries()) {
+      money(c.exposure, overview.cdrGrid.cells[i]!.exposure);
+      rate(c.cdr, overview.cdrGrid.cells[i]!.cdr);
+    }
+
+    // The segment read uses its index, not a scan of every cohort's rows.
+    const s = segmentFiguresQuery('riskBand', asOf);
+    const plan = await db.rows<Record<string, unknown>>(`EXPLAIN ${s.query}`, s.params as never[]);
+    expect(JSON.stringify(plan)).toContain('idx_segment_month_period');
+  });
+
   it('answers each read, run alone, in well under the 5-second limit', async () => {
     // The drill-down sends a level's grouped queries together, and this test's one connection runs
     // them in turn, so those timings include the wait. Each read is timed again here on its own.
     const steps = await drillDown(inGroup('2024'), inGroup('2023'), 12, asOf);
-    const statements: Statement[] = [cohortCurveQuery(), policyMixQuery(cohortsFor('2024'), steps.at(-1)?.filter ?? {}, 12)];
+    const statements: Statement[] = [
+      cohortCurveQuery(),
+      policyMixQuery(cohortsFor('2024'), steps.at(-1)?.filter ?? {}, 12),
+      portfolioTrendQuery(),
+      recoveryQuery(),
+      observedPd12Query(pd12Start(asOf)),
+      cdrGridQuery('2024', 12),
+      ...PORTFOLIO_SEGMENT_DIMENSIONS.map((d) => segmentFiguresQuery(d, asOf)),
+    ];
     for (const filter of [{}, ...steps.map((s) => s.filter)]) {
       for (const dimension of DRILL_DIMENSIONS.filter((d) => !(d in filter))) {
         for (const group of ['2024', '2023']) statements.push(bucketQuery(cohortsFor(group), dimension, filter, 12));

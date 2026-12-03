@@ -10,7 +10,7 @@ import { DEFAULT_CONFIG } from '../../src/generator/config';
 import { cohortsOf, generatePortfolio, type GeneratedLoan } from '../../src/generator/generator';
 import { cdrAt } from '../../src/metrics/cdr';
 import type { Statement } from '../../src/sql/queries';
-import { aggregateRow, originationRow, outcomeRow, portfolioMonths, portfolioRow, rollMonths, rollRows } from '../../src/sql/rows';
+import { aggregateRow, originationRow, outcomeRow, portfolioMonths, portfolioRow, portfolioSegmentMonths, portfolioSegmentRow, rollMonths, rollRows } from '../../src/sql/rows';
 import { DATA_TABLES } from '../../src/sql/schema';
 import {
   chunkStatements,
@@ -37,6 +37,7 @@ const KEYS: { [T in BookTable]: string[] } = {
   cohort_default_agg: ['cohort', 'dimension', 'segment', 'months_on_book'],
   portfolio_month_agg: ['cohort', 'period'],
   roll_rate_agg: ['cohort', 'period', 'from_bucket'],
+  portfolio_segment_month_agg: ['cohort', 'period', 'dimension', 'segment'],
 };
 
 type Row = Record<string, unknown>;
@@ -90,6 +91,7 @@ describe.skipIf(!TIDB_URL)('the seed job on TiDB', () => {
       cohort_default_agg: buildCohortAggregates(book.map((l) => l.summary), asOf).map(aggregateRow),
       portfolio_month_agg: portfolioMonths(book).map(portfolioRow),
       roll_rate_agg: rollMonths(book).flatMap(rollRows),
+      portfolio_segment_month_agg: portfolioSegmentMonths(book).map(portfolioSegmentRow),
     };
     db = await createTestDatabase();
     await db.migrate();

@@ -83,7 +83,7 @@ step; `finding_action.finding_id`, `agent_step.finding_id`, `decision_event.find
 are checked in code before a row is written. JSON is stored as `TEXT` and parsed in code, because
 Forge warns that the `JSON` type may not be supported later.
 
-The seed writes the five book tables (`DATA_TABLES`) one cohort quarter at a
+The seed writes the six book tables (`DATA_TABLES`) one cohort quarter at a
 time (`writeChunk` in `packages/core/src/sql/seed.ts`). A chunk first deletes
 its cohort's rows and any cohort outside the book being loaded, then inserts
 its own in batches of at most 400 rows with bound parameters. So a chunk run
@@ -196,6 +196,28 @@ defaulted, paid off or 90+ days past due last month are left out, as in
 | `to_dpd60` | DECIMAL(16,2) | 60 to 89 days past due this month |
 | `to_default` | DECIMAL(16,2) | Defaulted this month |
 | `to_paid_off` | DECIMAL(16,2) | Prepaid or matured this month |
+
+### `portfolio_segment_month_agg`
+
+One cohort's month split by one segment of risk band, product or channel, for the portfolio overview's
+exposure by segment and its risk signals (Phase 7). Built by the same rules as `portfolio_month_agg`
+(`portfolioSegmentMonths`), so each dimension's segments add up to that table's row for the cohort and
+month. A book table: the seed writes it with the rest, and a reseed replaces it. Primary key
+`(cohort, period, dimension, segment)`; index on `(period, dimension)`, for the overview's read of one
+month by one dimension.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `cohort` | VARCHAR(6) | Origination quarter |
+| `period` | CHAR(6) | Reporting month |
+| `dimension` | VARCHAR(16) | `riskBand`, `product` or `channel`, as in `cohort_default_agg` |
+| `segment` | VARCHAR(32) | The segment's value |
+| `loans_outstanding` | INT | Loans with principal still on the book at month end |
+| `outstanding_principal` | DECIMAL(16,2) | Their principal |
+| `dpd30_plus_principal` | DECIMAL(16,2) | Principal 30 or more days past due, or defaulted |
+| `non_performing_principal` | DECIMAL(16,2) | Principal 90+ days past due or defaulted |
+| `new_defaults` | INT | Loans that defaulted this month |
+| `new_default_ead` | DECIMAL(16,2) | Their exposure at default |
 
 ### `risk_finding`
 
@@ -422,6 +444,11 @@ in TiDB).
 - **NPL ratio** (`nplRatio`): principal 90+ DPD or defaulted over principal
   outstanding, for one month. Stored: `portfolio_month_agg`,
   `non_performing_principal / outstanding_principal` summed over cohorts.
+- **30+ DPD rate** (`delinquencyRate`): principal 30 or more days past due, or
+  defaulted, over principal outstanding, for one month. Stored: `portfolio_month_agg`,
+  `(dpd30_principal + dpd60_principal + non_performing_principal) / outstanding_principal`
+  summed over cohorts; by segment, `portfolio_segment_month_agg`, `dpd30_plus_principal /
+  outstanding_principal`.
 - **EAD** (`exposureAtDefault`): principal outstanding in the default month.
   Stored: `loan_outcome.ead` by `default_period`, or `portfolio_month_agg.new_default_ead`.
 - **Recovery rate and LGD** (`recoveryRate`): cash recovered (collections plus

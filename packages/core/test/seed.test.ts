@@ -9,6 +9,8 @@ import {
   outcomeRow,
   portfolioMonths,
   portfolioRow,
+  portfolioSegmentMonths,
+  portfolioSegmentRow,
   rollMonths,
   rollRows,
 } from '../src/sql/rows';
@@ -69,6 +71,7 @@ describe('a chunk of the book', () => {
     ).map(aggregateRow),
     portfolio_month_agg: portfolioMonths(book).map(portfolioRow),
     roll_rate_agg: rollMonths(book).flatMap(rollRows),
+    portfolio_segment_month_agg: portfolioSegmentMonths(book).map(portfolioSegmentRow),
   };
 
   it.each(cohortsOf(small))('has exactly the rows %s has in the whole book, for every table', (cohort) => {

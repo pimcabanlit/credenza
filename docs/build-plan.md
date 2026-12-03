@@ -429,6 +429,12 @@ investigation's own status and owner, and keeps the four evidence levels apart.
    `loan_origination` and `loan_outcome`; CDR at 12 months by product and risk band from a grouped query.
    Done when: on a local TiDB every read equals the engine for two seeds, the new table's size and the
    load's time are in forge-setup.md, and `npm run summary` prints the overview's figures.
+   **Built (Dec 3, plan in the project's `credenza/plans/phase-7-task-8-plan.md`):** the new table splits
+   each cohort's month by `riskBand`, `product` and `channel` (4,606 rows on the default book), with 30+
+   DPD stored as one column (defaults included). A new metric, the 30+ DPD rate (`delinquencyRate`). The
+   reads are in `packages/core/src/sql/portfolio.ts`, the engine's side in `analysis/overview.ts`; observed
+   PD12 starts 12 months before the book's last month. The TiDB comparison runs in CI's integration job
+   (no Docker here). No new scope and no page yet (task 9).
 9. **The portfolio overview.** The Overview becomes **Portfolio overview**, as of the book's cut-off
    (Oct 31, 2025): five figures (principal outstanding, NPL ratio, 30+ DPD rate, observed PD12, the
    latest cohort's CDR at 12 months), each against the period before with a tooltip on its basis;

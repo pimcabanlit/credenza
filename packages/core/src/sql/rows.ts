@@ -231,6 +231,94 @@ export function portfolioRow(m: PortfolioMonth): Row<typeof PORTFOLIO_COLUMNS> {
   };
 }
 
+/** The dimensions `portfolio_segment_month_agg` splits each month by, named as in `cohort_default_agg`. */
+export const PORTFOLIO_SEGMENT_DIMENSIONS = ['riskBand', 'product', 'channel'] as const;
+export type PortfolioSegmentDimension = (typeof PORTFOLIO_SEGMENT_DIMENSIONS)[number];
+
+/** One cohort's month for one segment: the figures the overview and its signals read by segment. */
+export interface PortfolioSegmentMonth {
+  cohort: Cohort;
+  period: Period;
+  dimension: PortfolioSegmentDimension;
+  segment: string;
+  loansOutstanding: number;
+  outstandingPrincipal: number;
+  /** Principal 30 or more days past due, or defaulted, still on the book: the 30+ DPD rate's numerator. */
+  dpd30PlusPrincipal: number;
+  nonPerformingPrincipal: number;
+  newDefaults: number;
+  newDefaultEad: number;
+}
+
+/**
+ * Fold the monthly rows of a set of loans into per-cohort, per-month totals for each segment of each
+ * dimension, by the same rules as `portfolioMonths`: each dimension's segments add up to its totals.
+ * Oldest cohort, month, then dimension and segment first.
+ */
+export function portfolioSegmentMonths(loans: Iterable<LoanMonths>): PortfolioSegmentMonth[] {
+  const acc = new Map<string, PortfolioSegmentMonth>();
+  for (const { origination, months } of loans) {
+    const segments = PORTFOLIO_SEGMENT_DIMENSIONS.map((dimension) => ({ dimension, segment: String(origination[dimension]) }));
+    let defaulted = false;
+    for (const row of months) {
+      const newDefault = row.accountStatus === 'DFLT' && !defaulted;
+      if (newDefault) defaulted = true;
+      const onBook = row.currentPrincipal > 0;
+      const delinquent = onBook && (row.accountStatus === 'DFLT' || row.dpdBucket >= 1);
+      const nonPerforming = onBook && (row.accountStatus === 'DFLT' || row.dpdBucket >= 3);
+      for (const { dimension, segment } of segments) {
+        const key = `${origination.cohort}|${row.period}|${dimension}|${segment}`;
+        let m = acc.get(key);
+        if (!m) {
+          m = { cohort: origination.cohort, period: row.period, dimension, segment, loansOutstanding: 0, outstandingPrincipal: 0, dpd30PlusPrincipal: 0, nonPerformingPrincipal: 0, newDefaults: 0, newDefaultEad: 0 };
+          acc.set(key, m);
+        }
+        if (newDefault) {
+          m.newDefaults += 1;
+          m.newDefaultEad += row.currentPrincipal;
+        }
+        if (!onBook) continue;
+        m.loansOutstanding += 1;
+        m.outstandingPrincipal += row.currentPrincipal;
+        if (delinquent) m.dpd30PlusPrincipal += row.currentPrincipal;
+        if (nonPerforming) m.nonPerformingPrincipal += row.currentPrincipal;
+      }
+    }
+  }
+  return [...acc.values()].sort(
+    (a, b) => compareText(a.cohort, b.cohort) || compareText(a.period, b.period) || compareText(a.dimension, b.dimension) || compareText(a.segment, b.segment),
+  );
+}
+
+export const PORTFOLIO_SEGMENT_COLUMNS = [
+  'cohort',
+  'period',
+  'dimension',
+  'segment',
+  'loans_outstanding',
+  'outstanding_principal',
+  'dpd30_plus_principal',
+  'non_performing_principal',
+  'new_defaults',
+  'new_default_ead',
+] as const;
+
+/** `portfolio_segment_month_agg`: one cohort's month for one segment. */
+export function portfolioSegmentRow(m: PortfolioSegmentMonth): Row<typeof PORTFOLIO_SEGMENT_COLUMNS> {
+  return {
+    cohort: m.cohort,
+    period: m.period,
+    dimension: m.dimension,
+    segment: m.segment,
+    loans_outstanding: m.loansOutstanding,
+    outstanding_principal: round2(m.outstandingPrincipal),
+    dpd30_plus_principal: round2(m.dpd30PlusPrincipal),
+    non_performing_principal: round2(m.nonPerformingPrincipal),
+    new_defaults: m.newDefaults,
+    new_default_ead: round2(m.newDefaultEad),
+  };
+}
+
 /** Roll-rate flows for one cohort into one month: from each bucket last month to each state this month. */
 export interface RollMonth extends RollFlows {
   cohort: Cohort;

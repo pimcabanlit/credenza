@@ -87,7 +87,9 @@ VALUES (?, '["2024Q1","2024Q2","2024Q3","2024Q4"]', '["2023Q1","2023Q2","2023Q3"
       await db.connection.query(MIGRATIONS.find((m) => m.name === name)!.sql);
     }
     expect({ finding: await columns('risk_finding'), action: await columns('finding_action'), event: await columns('decision_event') }).toEqual(before);
-    expect(MIGRATIONS.at(-1)!.name).toBe('v014_create_decision_event');
+    // v012 to v014 are one change, in order, with nothing between them.
+    const at = (name: string) => MIGRATIONS.findIndex((m) => m.name === name);
+    expect([at('v013_finding_action_due_date'), at('v014_create_decision_event')]).toEqual([at('v012_investigation_status') + 1, at('v012_investigation_status') + 2]);
   });
 
   it('reads a finding saved before v012 as OPEN, with its figures and links as they were', async () => {

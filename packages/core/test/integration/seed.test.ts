@@ -114,10 +114,12 @@ describe.skipIf(!TIDB_URL)('the seed job on TiDB', () => {
       cohort_default_agg: expected.cohort_default_agg.length,
       portfolio_month_agg: expected.portfolio_month_agg.length,
       roll_rate_agg: expected.roll_rate_agg.length,
+      portfolio_segment_month_agg: expected.portfolio_segment_month_agg.length,
     });
     expect(expected.cohort_default_agg).toHaveLength(1_583);
     expect(expected.portfolio_month_agg).toHaveLength(360);
     expect(expected.roll_rate_agg).toHaveLength(1_014);
+    expect(expected.portfolio_segment_month_agg).toHaveLength(4_606);
     expect(await db.rows("SELECT cohort FROM cohort_default_agg WHERE cohort = '2021Q4'")).toEqual([]);
   });
 

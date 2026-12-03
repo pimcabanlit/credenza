@@ -14,6 +14,10 @@
  * And the rows behind a figure (task 9), so the page can open them:
  * - `monthByCohortQuery`: one month by cohort quarter, for the whole book or one risk band.
  * - `cdrCellQuery`: one cell of the CDR grid by cohort quarter.
+ *
+ * And the emerging risk signals' inputs (task 10, `analysis/signals.ts`):
+ * - `segmentTrendQuery`: each month's principal and 30+ DPD principal by risk band, product and channel.
+ * - `rollTrendQuery`: each month's current principal and what rolled to 30 to 59 days past due.
  */
 import {
   byProductAndBand,
@@ -32,6 +36,7 @@ import type { PdCell } from '../metrics/pd';
 import { addMonths } from '../period';
 import { PRODUCTS, RISK_BANDS, type Period } from '../types';
 import { cohortsFor, limitClause, sqlNumber, TooManyRowsError, type Statement } from './queries';
+import type { RollRateRow, SegmentRateRow } from '../analysis/signals';
 import { PORTFOLIO_SEGMENT_DIMENSIONS, type PortfolioSegmentDimension } from './rows';
 
 type SqlCell = number | string;
@@ -351,4 +356,81 @@ export function parseCohortCdrRows(rows: readonly CohortCdrSqlRow[]): CohortCdrR
       return { cohort: String(r.cohort), loans: sqlNumber(r.loans, 'loans'), exposure, defaults: sqlNumber(r.defaults, 'defaults'), defaultedExposure, cdr: exposure === 0 ? 0 : defaultedExposure / exposure };
     })
     .sort((a, b) => (a.cohort < b.cohort ? -1 : a.cohort > b.cohort ? 1 : 0));
+}
+
+/*
+ * The emerging risk signals' inputs (Phase 7, task 10).
+ */
+
+/** The most segment months the signals read: 4 months of up to 50 segments in each of three dimensions. */
+export const MAX_SEGMENT_TREND_ROWS = 600;
+/** The most months of roll rates the signals read. */
+export const MAX_ROLL_MONTHS = 50;
+
+function checkRange(from: string, to: string): [Period, Period] {
+  const [a, b] = [checkPeriod(from), checkPeriod(to)];
+  if (a > b) throw new Error(`The months run backwards: ${a} to ${b}`);
+  return [a, b];
+}
+
+/** Each month's principal and 30+ DPD principal by dimension and segment, summed over cohorts, from `from` to `to`. */
+export function segmentTrendQuery(from: string, to: string): Statement {
+  return {
+    query: `SELECT period, dimension, segment, SUM(outstanding_principal) AS outstanding_principal,
+  SUM(dpd30_plus_principal) AS dpd30_plus_principal
+FROM portfolio_segment_month_agg
+WHERE period >= ? AND period <= ?
+GROUP BY period, dimension, segment
+ORDER BY period, dimension, segment
+${limitClause(MAX_SEGMENT_TREND_ROWS)}`,
+    params: checkRange(from, to),
+  };
+}
+
+export interface SegmentTrendSqlRow {
+  period: string;
+  dimension: string;
+  segment: string;
+  outstanding_principal: SqlCell;
+  dpd30_plus_principal: SqlCell;
+}
+
+export function parseSegmentTrendRows(rows: readonly SegmentTrendSqlRow[]): SegmentRateRow[] {
+  if (rows.length > MAX_SEGMENT_TREND_ROWS) throw new TooManyRowsError('segment months', MAX_SEGMENT_TREND_ROWS);
+  return rows.map((r) => {
+    const dimension = String(r.dimension) as PortfolioSegmentDimension;
+    if (!PORTFOLIO_SEGMENT_DIMENSIONS.includes(dimension)) throw new Error(`Not a portfolio dimension: "${dimension}"`);
+    return {
+      period: checkPeriod(String(r.period)),
+      dimension,
+      segment: String(r.segment),
+      outstandingPrincipal: sqlNumber(r.outstanding_principal, 'outstanding_principal'),
+      dpd30PlusPrincipal: sqlNumber(r.dpd30_plus_principal, 'dpd30_plus_principal'),
+    };
+  });
+}
+
+/** Each month's current principal the month before, and the part that rolled to 30 to 59 days past due, from `from` to `to`. */
+export function rollTrendQuery(from: string, to: string): Statement {
+  const [a, b] = checkRange(from, to);
+  return {
+    query: `SELECT period, SUM(exposure) AS exposure, SUM(to_dpd30) AS rolled
+FROM roll_rate_agg
+WHERE from_bucket = ? AND period >= ? AND period <= ?
+GROUP BY period
+ORDER BY period
+${limitClause(MAX_ROLL_MONTHS)}`,
+    params: [0, a, b],
+  };
+}
+
+export interface RollTrendSqlRow {
+  period: string;
+  exposure: SqlCell;
+  rolled: SqlCell;
+}
+
+export function parseRollTrendRows(rows: readonly RollTrendSqlRow[]): RollRateRow[] {
+  if (rows.length > MAX_ROLL_MONTHS) throw new TooManyRowsError('roll months', MAX_ROLL_MONTHS);
+  return rows.map((r) => ({ period: checkPeriod(String(r.period)), exposure: sqlNumber(r.exposure, 'exposure'), rolled: sqlNumber(r.rolled, 'rolled') }));
 }

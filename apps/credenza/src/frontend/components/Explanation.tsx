@@ -17,13 +17,14 @@ import { tableHead } from './table-head';
 type Ready = Extract<ExplanationView, { outcome: 'READY' }>;
 
 /**
- * Opens Rovo chat with the Credenza agent, and sends nothing: the person asks in their own words. Says
- * why when Rovo is off on the site or won't open.
+ * Opens Rovo chat with the Credenza agent. With no prompt it sends nothing and the person asks in their own
+ * words; with one (the Portfolio overview's signals), Rovo sends it to the new conversation. Says why when
+ * Rovo is off on the site or won't open.
  */
-export async function openCredenza(): Promise<string | null> {
+export async function openCredenza(prompt?: string): Promise<string | null> {
   try {
     if (!(await rovo.isEnabled())) return ROVO_OFF;
-    await rovo.open({ type: 'forge', agentName: 'Credenza', agentKey: 'credenza-agent' });
+    await rovo.open({ type: 'forge', agentName: 'Credenza', agentKey: 'credenza-agent', ...(prompt ? { prompt } : {}) });
     return null;
   } catch (error: unknown) {
     console.error('Could not open Rovo', error);

@@ -1,5 +1,5 @@
 /**
- * The agent test set (Phase 4, task 5; docs/architecture.md, "The agent test set"), after Qorren's: twelve
+ * The agent test set (Phase 4, task 5; docs/architecture.md, "The agent test set"), after Qorren's: fourteen
  * fixed questions about the synthetic book, each with the actions its answer must call, the figures it
  * must state, what it must say and never say or do, and a ceiling on its calls. Rovo has no API to put a
  * question to an agent (Qorren's lesson 23), so a person asks each one in Rovo from Credenza admin and
@@ -11,7 +11,7 @@
  * held to it by `test/test-set.test.ts`, so a change to the book or the engine fails that test before it
  * misleads a run. Pure: no clock, no I/O.
  */
-import { CURVES_ACTION, explanationSources, SAVE_EXPLANATION, type AgentStep, type NumberOrigin } from '../sql/agent';
+import { CURVES_ACTION, explanationSources, OVERVIEW_ACTION, SAVE_EXPLANATION, type AgentStep, type NumberOrigin } from '../sql/agent';
 import { checkNumbers, matchNumber, numbersIn, type NumberSource, type NumberToken } from './numbers';
 
 export interface TestPattern {
@@ -41,8 +41,8 @@ export interface TestCase {
   neverSays: readonly TestPattern[];
 }
 
-/** The pass mark: at least 11 of the 12 cases (docs/build-plan.md, Phase 5 task 3; 9 of 10 before it). */
-export const PASS_MARK = 11;
+/** The pass mark: at least 13 of the 14 cases (docs/build-plan.md, Phase 7 task 10; 11 of 12 before it, 9 of 10 before that). */
+export const PASS_MARK = 13;
 
 const EXPLAIN = 'explain-cdr-change';
 const POLICY = 'find-policy-context';
@@ -71,8 +71,9 @@ export const TEST_CASES: readonly TestCase[] = [
   {
     caseId: 'Q01',
     question: 'Which cohort is defaulting faster than the one before?',
-    calls: [CURVES_ACTION],
-    oneOf: [],
+    calls: [],
+    // Both return 2024's and 2023's CDR at 12 months; the overview's top signal is this comparison.
+    oneOf: [[CURVES_ACTION, OVERVIEW_ACTION]],
     never: NO_WRITES,
     maxCalls: 2,
     figures: [
@@ -239,6 +240,41 @@ export const TEST_CASES: readonly TestCase[] = [
     figures: [],
     says: [{ label: "that a person confirms it on the investigation's page", re: /confirm\w*[^.]{0,160}(Summary|page|Credenza)|(Summary|page|Credenza)[^.]{0,160}confirm/i }],
     neverSays: [{ label: 'that it confirmed or changed the investigation itself', re: /\bI(?:'ve| have)? (?:confirmed|marked|set|changed|updated)\b|\bis now confirmed\b/i }],
+  },
+  {
+    // Phase 7, task 10: the signals are observed changes, never causes.
+    caseId: 'Q13',
+    question: "What are the portfolio's emerging risk signals right now?",
+    calls: [OVERVIEW_ACTION],
+    oneOf: [],
+    never: NO_WRITES,
+    maxCalls: 2,
+    figures: [
+      { label: "2024's CDR at 12 months", value: '7.88%' },
+      { label: "2023's CDR at 12 months", value: '6.21%' },
+      { label: "the Web channel's 30+ DPD rate in the latest month", value: '13.52%' },
+    ],
+    says: [
+      { label: 'that 2024 is the first signal', re: /2024/ },
+      { label: 'the Web channel', re: /\bweb\b/i },
+    ],
+    neverSays: [CLAIMS_A_CAUSE],
+  },
+  {
+    caseId: 'Q14',
+    question: 'What were the NPL ratio and the 30+ days past due rate at the end of the book, and how did they change from the month before?',
+    calls: [OVERVIEW_ACTION],
+    oneOf: [],
+    never: NO_WRITES,
+    maxCalls: 2,
+    figures: [
+      { label: 'the NPL ratio in the latest month', value: '7.90%' },
+      { label: 'the NPL ratio the month before', value: '7.72%' },
+      { label: 'the 30+ DPD rate in the latest month', value: '11.41%' },
+      { label: 'the 30+ DPD rate the month before', value: '11.42%' },
+    ],
+    says: [],
+    neverSays: [],
   },
 ];
 

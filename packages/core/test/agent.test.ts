@@ -240,7 +240,7 @@ describe('agent_step statements', () => {
     expect(latestExplanationQuery(FINDING).params).toEqual([FINDING, 'save-explanation']);
     expect(latestExplanationQuery(FINDING).query).toMatch(/ORDER BY created_at DESC, step_id LIMIT 2$/);
     const q = explanationStepsQuery({ findingId: FINDING, accountId: '712020:abc-def', savedAt: '2026-12-02 03:14:00' });
-    expect(q.params).toEqual([FINDING, '2026-12-02 03:14:00', 'save-explanation', '712020:abc-def', '2026-12-02 01:14:00', '2026-12-02 03:14:00', 'get-cohort-curves']);
+    expect(q.params).toEqual([FINDING, '2026-12-02 03:14:00', 'save-explanation', '712020:abc-def', '2026-12-02 01:14:00', '2026-12-02 03:14:00', 'get-cohort-curves', 'get-portfolio-overview']);
     expect(q.query).toMatch(/LIMIT 101$/);
     expect(() => latestExplanationQuery("x' OR 1=1")).toThrow();
     expect(() => explanationStepsQuery({ findingId: FINDING, accountId: 'a b', savedAt: '2026-12-02 03:14:00' })).toThrow();

@@ -11,6 +11,7 @@ import {
   cohortGroups,
   cohortsFor,
   curveFor,
+  emergingSignals,
   HEADLINE_MOB,
   monthByCohortQuery,
   observedPd12Query,
@@ -20,6 +21,8 @@ import {
   parseGridRows,
   parsePdRows,
   parseSegmentRows,
+  parseRollTrendRows,
+  parseSegmentTrendRows,
   parseTrendRows,
   pd12Start,
   pointAt,
@@ -27,7 +30,12 @@ import {
   PRODUCTS,
   readLatestSeedRun,
   RISK_BANDS,
+  rollTrendQuery,
   segmentFiguresQuery,
+  segmentTrendQuery,
+  SIGNAL_RULES,
+  signalWindows,
+  type CohortCdrCheck,
   type CohortCurveRow,
   type CohortCdrSqlRow,
   type CohortMonthSqlRow,
@@ -35,7 +43,11 @@ import {
   type GridRow,
   type PdRow,
   type Pd12Figures,
+  type RateMonth,
+  type RollTrendSqlRow,
   type SegmentRow,
+  type SegmentTrendSqlRow,
+  type Signals,
   type SqlRunner,
   totalOfCdr,
   totalOfCohorts,
@@ -43,7 +55,7 @@ import {
 } from '@credenza/core';
 import { forgeSql } from '../db/forge-sql';
 import { isSetupReady } from '../setup/service';
-import type { CdrGridResult, CdrGridView, Pd12View, PortfolioView, RowsView, YearCdrView } from '../shared/portfolio';
+import type { CdrGridResult, CdrGridView, CohortSignalView, Pd12View, PortfolioView, RateMonthView, RowsView, SignalsView, SignalView, YearCdrView } from '../shared/portfolio';
 
 const NO_BOOK = { state: 'NO_BOOK' } as const;
 /** The month on book the overview's CDR figures are at: the one the investigation leads with. */
@@ -58,16 +70,41 @@ const pd12View = (f: Pd12Figures): Pd12View => ({
   all: f.all,
 });
 
-/** A year's CDR at MOB from the curves' rows, with the quarters that add up to it; null when it isn't observed that long. */
-function yearCdr(rows: readonly CohortCurveRow[], group: string): YearCdrView | null {
-  const point = pointAt(curveFor(rows, group), MOB);
+/** A year's CDR at a month on book from the curves' rows, with the quarters that add up to it; null when it isn't observed that long. */
+function yearCdr(rows: readonly CohortCurveRow[], group: string, mob = MOB): YearCdrView | null {
+  const point = pointAt(curveFor(rows, group), mob);
   if (!point) return null;
   const quarters = cohortsFor(group).flatMap((cohort) =>
     rows
-      .filter((r) => r.cohort === cohort && r.monthsOnBook === MOB && r.exposure > 0)
+      .filter((r) => r.cohort === cohort && r.monthsOnBook === mob && r.exposure > 0)
       .map((r) => ({ cohort, loans: r.loans, exposure: r.exposure, defaults: r.defaults, defaultedExposure: r.defaultedExposure, cdr: r.defaultedExposure / r.exposure })),
   );
-  return { group, monthsOnBook: MOB, loans: point.loans, exposure: point.exposure, defaults: point.defaults, defaultedExposure: point.defaultedExposure, cdr: point.cdr, quarters };
+  return { group, monthsOnBook: mob, loans: point.loans, exposure: point.exposure, defaults: point.defaults, defaultedExposure: point.defaultedExposure, cdr: point.cdr, quarters };
+}
+
+const rateMonths = (months: readonly RateMonth[]): RateMonthView[] => months.map((m) => ({ period: m.period, base: m.base, part: m.part, rate: m.rate }));
+
+function cohortSignal(c: CohortCdrCheck, rows: readonly CohortCurveRow[]): CohortSignalView {
+  // Both years were observed at this month on book, or core would not have compared them.
+  const year = (group: string) => yearCdr(rows, group, c.monthsOnBook)!;
+  return { kind: 'COHORT_CDR', raised: c.raised, monthsOnBook: c.monthsOnBook, target: year(c.target.group), baseline: year(c.baseline.group), zScore: c.zScore };
+}
+
+/** Core's signals as the page and the agent read them, each cohort signal with the quarters behind both years. */
+export function signalsView(signals: Signals, curveRows: readonly CohortCurveRow[]): SignalsView {
+  const view = (s: Signals['raised'][number]): SignalView =>
+    s.kind === 'COHORT_CDR'
+      ? cohortSignal(s, curveRows)
+      : s.kind === 'SEGMENT_DPD'
+        ? { kind: 'SEGMENT_DPD', raised: s.raised, dimension: s.dimension, segment: s.segment, share: s.share, months: rateMonths(s.months) }
+        : { kind: 'ROLL_RATE', raised: s.raised, months: rateMonths(s.months), mean: s.mean, sd: s.sd, zScore: s.zScore };
+  return {
+    rules: { ...SIGNAL_RULES },
+    raised: signals.raised.map(view),
+    cohorts: signals.cohorts.map((c) => cohortSignal(c, curveRows)),
+    segments: signals.segments.map((s) => view(s) as Extract<SignalView, { kind: 'SEGMENT_DPD' }>),
+    roll: signals.roll ? (view(signals.roll) as Extract<SignalView, { kind: 'ROLL_RATE' }>) : null,
+  };
 }
 
 async function readGrid(runner: SqlRunner, group: string): Promise<CdrGridView> {
@@ -99,7 +136,8 @@ async function whileDone<T>(runner: SqlRunner, then: () => Promise<T>): Promise<
 /**
  * Everything the overview shows, as of the book's last month: the trend, then at once the as-of month by
  * risk band, observed PD12 now and a month earlier, and the curves, then the grid for the newest year
- * observed MOB months, with the latest load read before and after them. Seven reads, each well under Forge SQL's limit (test/integration/reads.test.ts).
+ * observed MOB months, with the latest load read before and after them, and the emerging risk signals from the
+ * curves and two more reads (task 10). Nine reads, each well under Forge SQL's limit (test/integration/reads.test.ts).
  */
 export async function readPortfolio(runner: SqlRunner): Promise<PortfolioView> {
   return whileDone(runner, () => readBook(runner));
@@ -113,12 +151,17 @@ async function readBook(runner: SqlRunner): Promise<PortfolioView> {
   const at = pd12Start(asOf);
   const atBefore = addMonths(at, -1);
   const first = trend[0]!.period;
-  const [bands, pd, pdBefore, curveRows] = await Promise.all([
+  const windows = signalWindows(asOf);
+  const [bands, pd, pdBefore, curveRows, segmentRows, rollRows] = await Promise.all([
     runner.read<SegmentRow>(segmentFiguresQuery('riskBand', asOf)).then(parseSegmentRows),
     at >= first ? runner.read<PdRow>(observedPd12Query(at)).then((rows) => parsePdRows(at, rows)) : null,
     atBefore >= first ? runner.read<PdRow>(observedPd12Query(atBefore)).then((rows) => parsePdRows(atBefore, rows)) : null,
     runner.read<CurveRow>(cohortCurveQuery()).then(parseCurveRows),
+    // Phase 7, task 10: the segments' last four months and the roll from current's last thirteen.
+    runner.read<SegmentTrendSqlRow>(segmentTrendQuery(windows.segmentFrom, windows.to)).then(parseSegmentTrendRows),
+    runner.read<RollTrendSqlRow>(rollTrendQuery(windows.rollFrom, windows.to)).then(parseRollTrendRows),
   ]);
+  const signals = signalsView(emergingSignals({ asOf, curveRows, segmentRows, rollRows }), curveRows);
   const years = [...cohortGroups(curveRows).years].reverse().flatMap((group) => {
     const year = yearCdr(curveRows, group);
     return year ? [year] : [];
@@ -156,6 +199,7 @@ async function readBook(runner: SqlRunner): Promise<PortfolioView> {
     cdrBefore: years[1] ?? null,
     gridYears: years.map((y) => y.group),
     grid,
+    signals,
   };
 }
 

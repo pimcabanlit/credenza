@@ -92,6 +92,8 @@ describe.skipIf(!TIDB_URL)('agent steps on TiDB', () => {
       // The person's curves an hour before the save, and three hours before.
       step(3, { actionKey: 'get-cohort-curves', findingId: null, numbers: [{ value: '18.17', in: 'SUMMARY' }], createdAt: '2026-12-02 02:14:00' }),
       step(4, { actionKey: 'get-cohort-curves', findingId: null, numbers: [{ value: '14.02', in: 'SUMMARY' }], createdAt: '2026-12-02 00:14:00' }),
+      // The person's portfolio overview (Phase 7, task 10) in the 2 hours before the save counts like the curves.
+      step(10, { actionKey: 'get-portfolio-overview', findingId: null, numbers: [{ value: '4.62', in: 'SUMMARY' }], createdAt: '2026-12-02 02:30:00' }),
       // Someone else's curves, and another finding's step.
       step(5, { accountId: 'acc-2', actionKey: 'get-cohort-curves', findingId: null, numbers: [{ value: '33', in: 'SUMMARY' }], createdAt: '2026-12-02 03:00:00' }),
       step(6, { findingId: OTHER, numbers: [{ value: '44', in: 'SUMMARY' }] }),
@@ -99,17 +101,17 @@ describe.skipIf(!TIDB_URL)('agent steps on TiDB', () => {
       step(9, { numbers: [{ value: '66', in: 'SUMMARY' }], createdAt: '2026-12-02 03:20:00' }),
       // Two saves; the newer one's verdict names 55, which must never count.
       step(7, { actionKey: 'save-explanation', outcome: 'SAVED', numbers: [{ value: '55', in: 'SUMMARY' }], explanation: 'Older.', createdAt: '2026-12-02 03:05:00' }),
-      step(8, { actionKey: 'save-explanation', outcome: 'SAVED', numbers: [{ value: '55', in: 'SUMMARY' }], explanation: 'CDR at 12 months: 27.8%, 18.17% and 14.02%; 11 tickets; 33, 44, 55 and 66.', createdAt: '2026-12-02 03:14:00' }),
+      step(8, { actionKey: 'save-explanation', outcome: 'SAVED', numbers: [{ value: '55', in: 'SUMMARY' }], explanation: 'CDR at 12 months: 27.8%, 18.17% and 14.02%; z-score 4.62; 11 tickets; 33, 44, 55 and 66.', createdAt: '2026-12-02 03:14:00' }),
     ];
     for (const s of steps) expect(await write(insertStepStatement(s))).toBe(1);
 
     const [row] = await read<ExplanationRow>(latestExplanationQuery(FINDING));
     const saved = parseExplanation(row!);
-    expect(saved).toEqual({ stepId: id(8), findingId: FINDING, accountId: 'acc-1', text: steps[8]!.explanation, savedAt: '2026-12-02 03:14:00' });
+    expect(saved).toEqual({ stepId: id(8), findingId: FINDING, accountId: 'acc-1', text: steps.find((x) => x.stepId === id(8))!.explanation, savedAt: '2026-12-02 03:14:00' });
 
     const { steps: drawn, more } = parseSteps(await read<StepRow>(explanationStepsQuery(saved)));
     expect(more).toBe(false);
-    expect(drawn.map((s) => s.stepId)).toEqual([id(1), id(3), id(2)]);
+    expect(drawn.map((s) => s.stepId)).toEqual([id(1), id(10), id(3), id(2)]);
     expect(drawn[0]!.figures).toEqual([figure('CDR at 12 months', '27.75%')]);
     expect(checkExplanation(saved.text, drawn).unchecked).toEqual(['14.02', '33', '44', '55', '66']);
   });

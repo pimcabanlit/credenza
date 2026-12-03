@@ -297,7 +297,7 @@ export interface PortfolioOverview {
   cdrGrid: CdrGrid;
 }
 
-type BookLoan = { origination: LoanOrigination; months: readonly LoanPerformanceMonth[]; summary: LoanSummary };
+export type BookLoan = { origination: LoanOrigination; months: readonly LoanPerformanceMonth[]; summary: LoanSummary };
 
 /** The overview from the generated book, by the engine's own functions. */
 export function overviewFromBook(book: readonly BookLoan[], asOf: Period, gridGroup: string, gridMonthsOnBook = 12): PortfolioOverview {

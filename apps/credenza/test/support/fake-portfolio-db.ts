@@ -1,6 +1,6 @@
 // An in-memory stand-in for Forge SQL that answers the Portfolio overview's reads (Phase 7, task 9) for a
-// generated book: the latest seed run, the trend, a month by risk band, observed PD12, the curves, the CDR grid
-// and the rows behind a figure, each worked out by core's engine from the statement's own bound values, and
+// generated book: the latest seed run, the trend, a month by risk band, observed PD12, the curves, the CDR grid,
+// the rows behind a figure and the signals' segment and roll trends (task 10), each worked out by core's engine from the statement's own bound values, and
 // returned as Forge SQL returns them (DECIMAL as text). Core's integration tests hold the real queries on TiDB
 // to the same engine figures (test/integration/reads.test.ts), so this tests the app's side without a
 // database. Anything else throws.
@@ -16,6 +16,7 @@ import {
   portfolioSegmentMonths,
   segmentFigures,
   segmentMonthByCohort,
+  signalInputsFromBook,
   type GeneratedLoan,
   type GeneratorConfig,
   type PortfolioSegmentDimension,
@@ -56,6 +57,23 @@ export function fakePortfolioDb(config: GeneratorConfig, book: readonly Generate
   const curveRows = buildCohortAggregates(summaries, asOf)
     .filter((r) => r.dimension === 'all')
     .map((r) => ({ cohort: r.cohort, months_on_book: r.monthsOnBook, loans: String(r.loans), exposure: money(r.exposure), defaults: String(r.defaults), defaulted_exposure: money(r.defaultedExposure) }));
+  // Phase 7, task 10: the signals' inputs from the engine, summed by month (and segment) as the reads sum them.
+  const signalInputs = signalInputsFromBook(book, asOf);
+  const segmentTrend = new Map<string, { period: string; dimension: string; segment: string; outstanding: number; dpd30: number }>();
+  for (const r of signalInputs.segmentRows) {
+    const key = `${r.period}|${r.dimension}|${r.segment}`;
+    const t = segmentTrend.get(key) ?? { period: r.period, dimension: r.dimension, segment: r.segment, outstanding: 0, dpd30: 0 };
+    t.outstanding += r.outstandingPrincipal;
+    t.dpd30 += r.dpd30PlusPrincipal;
+    segmentTrend.set(key, t);
+  }
+  const rollTrend = new Map<string, { period: string; exposure: number; rolled: number }>();
+  for (const r of signalInputs.rollRows) {
+    const t = rollTrend.get(r.period) ?? { period: r.period, exposure: 0, rolled: 0 };
+    t.exposure += r.exposure;
+    t.rolled += r.rolled;
+    rollTrend.set(r.period, t);
+  }
   const cohortMonthRow = (r: ReturnType<typeof monthByCohort>[number]) => ({
     cohort: r.cohort,
     loans_outstanding: r.loansOutstanding,
@@ -97,6 +115,17 @@ export function fakePortfolioDb(config: GeneratorConfig, book: readonly Generate
         new_defaults: String(f.newDefaults),
         new_default_ead: money(f.newDefaultEad),
       }));
+    }
+    if (/^SELECT period, dimension, segment, .*FROM portfolio_segment_month_agg\nWHERE period >= \? AND period <= \?\nGROUP BY period, dimension, segment/s.test(s.query)) {
+      const [from, to] = p.map(String);
+      return [...segmentTrend.values()]
+        .filter((t) => t.period >= from! && t.period <= to!)
+        .sort((a, b) => (`${a.period}|${a.dimension}|${a.segment}` < `${b.period}|${b.dimension}|${b.segment}` ? -1 : 1))
+        .map((t) => ({ period: t.period, dimension: t.dimension, segment: t.segment, outstanding_principal: money(t.outstanding), dpd30_plus_principal: money(t.dpd30) }));
+    }
+    if (/^SELECT period, SUM\(exposure\) AS exposure, SUM\(to_dpd30\) AS rolled\nFROM roll_rate_agg\nWHERE from_bucket = \? AND period >= \? AND period <= \?/.test(s.query)) {
+      const [from, to] = p.slice(1).map(String);
+      return [...rollTrend.values()].filter((r) => p[0] === 0 && r.period >= from! && r.period <= to!).sort((a, b) => (a.period < b.period ? -1 : 1)).map((r) => ({ period: r.period, exposure: money(r.exposure), rolled: money(r.rolled) }));
     }
     if (/^SELECT cohort, .*FROM portfolio_month_agg\nWHERE period = \?\nORDER BY cohort/s.test(s.query)) return monthByCohort(months, String(p[0])).map(cohortMonthRow);
     if (/^SELECT cohort, .*FROM portfolio_segment_month_agg\nWHERE period = \? AND dimension = \? AND segment = \?\nORDER BY cohort/s.test(s.query)) {

@@ -21,7 +21,7 @@ import { CurvesSection } from './CohortCurves';
 import { DriversSection } from './DrillDown';
 import { InvestigationsSection } from './Investigations';
 import { NotLoadedOverview } from './Overview';
-import { PortfolioOverviewSection } from './PortfolioOverview';
+import { PortfolioOverviewSection, type SignalPick } from './PortfolioOverview';
 import { DecisionHistorySection } from './DecisionHistory';
 import { RemediationSection } from './Remediation';
 import { SectionTitle } from './page';
@@ -105,7 +105,16 @@ function Loaded({ view }: { view: Ready }) {
   if (route.section === 'investigations') return <InvestigationsSection findingId={route.findingId} part={route.part ?? null} />;
   if (route.section === 'remediation') return <RemediationSection />;
   if (route.section === 'history') return <DecisionHistorySection findingId={route.findingId} />;
-  if (route.section === 'overview') return <PortfolioOverviewSection />;
+  if (route.section === 'overview') {
+    // Start investigation, or a signal's source: the signal's cohorts and month picked, and the section opened. Nothing runs.
+    const pick = (p: SignalPick) => {
+      setTarget(p.target);
+      setBaseline(p.baseline);
+      setMob(p.monthsOnBook);
+      navigate(p.section);
+    };
+    return <PortfolioOverviewSection onPick={pick} />;
+  }
 
   const options = groupOptions(view);
   const all = options.flatMap((g) => g.options);

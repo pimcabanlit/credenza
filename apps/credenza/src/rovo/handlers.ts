@@ -23,6 +23,7 @@ import { explainCdrChange, findPolicyContext, getCohortCurves, type AgentDeps } 
 import { saveExplanation } from './explanation';
 import { getFollowUps, proposeFollowUps } from './follow-ups';
 import { getDecisionHistory } from './history';
+import { getPortfolioOverview } from './overview';
 import { findRelatedWork } from './related';
 import type { Inputs } from './inputs';
 import { globalPagePath, siteUrl, type LinkBase } from './links';
@@ -163,3 +164,4 @@ export const rovoFollowUps = handler('get-follow-ups', getFollowUps);
 export const rovoPropose = handler('propose-follow-ups', proposeFollowUps);
 export const rovoExplanation = handler('save-explanation', saveExplanation);
 export const rovoHistory = handler('get-decision-history', getDecisionHistory);
+export const rovoOverview = handler('get-portfolio-overview', getPortfolioOverview);

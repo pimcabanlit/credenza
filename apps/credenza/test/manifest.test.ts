@@ -137,7 +137,7 @@ describe('manifest.yml', () => {
       }
     });
 
-    it('reads (get-decision-history too, with no input required), but for propose-follow-ups and save-explanation: CREATE, so Rovo asks the person before either saves', () => {
+    it('reads (get-decision-history and get-portfolio-overview too, with no input required), but for propose-follow-ups and save-explanation: CREATE, so Rovo asks the person before either saves', () => {
       expect(actions.map((a) => [a.key, a.actionVerb])).toEqual([
         ['get-cohort-curves', 'GET'],
         ['explain-cdr-change', 'GET'],
@@ -147,8 +147,11 @@ describe('manifest.yml', () => {
         ['propose-follow-ups', 'CREATE'],
         ['save-explanation', 'CREATE'],
         ['get-decision-history', 'GET'],
+        ['get-portfolio-overview', 'GET'],
       ]);
       expect(actions.find((a) => a.key === 'get-decision-history')?.inputs?.findingId?.required).toBe(false);
+      // Forge requires inputs; the overview takes none (forge lint accepts it empty).
+      expect(actions.find((a) => a.key === 'get-portfolio-overview')?.inputs).toEqual({});
       // No action approves, rejects or creates an issue: that stays on the finding page.
       expect(actions.map((a) => a.key).filter((k) => /approve|reject|issue/.test(k))).toEqual([]);
     });

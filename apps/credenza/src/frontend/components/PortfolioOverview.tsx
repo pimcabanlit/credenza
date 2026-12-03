@@ -1,10 +1,10 @@
 // Monitor > Portfolio overview (Phase 7, task 9; docs/architecture.md, "The global page"): the book as of its
-// last month in five figures, each against the period before, and three tabs, one idea each: the trend, exposure
-// by risk band, and CDR by product and risk band. Every figure opens the rows that add up to it (FigureRows).
+// last month in five figures, each against the period before, and four tabs, one idea each: the emerging risk
+// signals (task 10), the trend, exposure by risk band, and CDR by product and risk band. Every figure opens the rows that add up to it (FigureRows).
 // The title, the figures and the tabs stay put while a tab scrolls. Reads only.
 
 import React, { useState } from 'react';
-import { BarChart, Box, DonutChart, DynamicTable, Heading, Inline, Label, LineChart, Select, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Text, Tooltip, xcss } from '@forge/react';
+import { BarChart, Box, Button, DonutChart, DynamicTable, Heading, Inline, Label, LineChart, Select, Spinner, Stack, Tab, TabList, TabPanel, Tabs, Text, Tooltip, xcss } from '@forge/react';
 import {
   asOfText,
   BAND_HINT,
@@ -21,9 +21,11 @@ import {
   trendTable,
   type FigureTile,
 } from '../portfolio-text';
+import { investigationPick, NO_SIGNAL, quietLines, ROVO_QUESTION, signalBrief, signalFigures, signalRule, SIGNALS_HINT, signalTitle } from '../signals-text';
 import { useCdrGrid, usePortfolio } from '../useInvestigation';
 import { useSectionHeight } from '../useSectionHeight';
-import type { PortfolioView } from '../../shared/portfolio';
+import type { CohortSignalView, PortfolioView, SignalView } from '../../shared/portfolio';
+import { openCredenza } from './Explanation';
 import { FigureRows, type RowsOpen } from './FigureRows';
 import { Card, CardHeading, Hinted, LinkText, SectionTitle } from './page';
 import { End, tableHead } from './table-head';
@@ -49,17 +51,25 @@ const picker = xcss({ width: '140px' });
 const CHART_CHROME = 72;
 const chartHeight = (space: number) => Math.min(300, Math.max(200, space - CHART_CHROME));
 
-export function PortfolioOverviewSection() {
+/** Cohorts and a month on book picked for another section: Start investigation opens Potential drivers, a source link Cohort curves. */
+export interface SignalPick {
+  target: string;
+  baseline: string;
+  monthsOnBook: number;
+  section: 'drivers' | 'curves';
+}
+
+export function PortfolioOverviewSection({ onPick }: { onPick?: (pick: SignalPick) => void }) {
   const { value, error } = usePortfolio();
   return (
     <Stack space="space.200">
       {value?.state === 'READY' ? null : <SectionTitle title="Portfolio overview" />}
-      {error ? <Text>{error}</Text> : !value ? <Spinner label="Reading the portfolio" /> : value.state === 'NO_BOOK' ? <Text>The portfolio overview shows once the book is loaded.</Text> : <Overview view={value} />}
+      {error ? <Text>{error}</Text> : !value ? <Spinner label="Reading the portfolio" /> : value.state === 'NO_BOOK' ? <Text>The portfolio overview shows once the book is loaded.</Text> : <Overview view={value} onPick={onPick} />}
     </Stack>
   );
 }
 
-function Overview({ view }: { view: Ready }) {
+function Overview({ view, onPick }: { view: Ready; onPick?: (pick: SignalPick) => void }) {
   const [tab, setTab] = useState(0);
   const [open, setOpen] = useState<RowsOpen | null>(null);
   const height = useSectionHeight(HEADER);
@@ -88,6 +98,11 @@ function Overview({ view }: { view: Ready }) {
         </TabList>
         <TabPanel>
           <Box xcss={scrolls(height)} paddingBlockStart="space.200">
+            <SignalsTab view={view} onOpen={setOpen} onPick={onPick} />
+          </Box>
+        </TabPanel>
+        <TabPanel>
+          <Box xcss={scrolls(height)} paddingBlockStart="space.200">
             <Trend view={view} height={height} onOpen={setOpen} />
           </Box>
         </TabPanel>
@@ -103,6 +118,92 @@ function Overview({ view }: { view: Ready }) {
         </TabPanel>
       </Tabs>
       {open ? <FigureRows view={view} open={open} onClose={() => setOpen(null)} /> : null}
+    </Stack>
+  );
+}
+
+/**
+ * The emerging risk signals (task 10): the brief code writes on the top signal, with Start investigation (the
+ * one primary button), Ask Rovo and its sources; beside it each signal raised, and what each rule checked that
+ * raised nothing. Start investigation picks the signal's cohorts and month on Potential drivers; the person runs it.
+ */
+function SignalsTab({ view, onOpen, onPick }: { view: Ready; onOpen: (o: RowsOpen) => void; onPick?: (pick: SignalPick) => void }) {
+  const signals = view.signals;
+  const top = signals.raised[0] ?? null;
+  const [rovoProblem, setRovoProblem] = useState<string | null>(null);
+  const investigate = (s: CohortSignalView, section: SignalPick['section'] = 'drivers') => onPick?.({ ...investigationPick(s), section });
+  const ask = () => {
+    setRovoProblem(null);
+    void openCredenza(ROVO_QUESTION).then(setRovoProblem);
+  };
+  return (
+    <Inline space="space.200" rowSpace="space.200" shouldWrap alignBlock="start">
+      <Box xcss={half}>
+        <Card>
+          <Stack space="space.150">
+            <CardHeading title={top ? 'The top signal' : 'Emerging risk signals'} hint={SIGNALS_HINT} />
+            <Text>{signalBrief(signals)}</Text>
+            <Inline space="space.100" alignBlock="center" shouldWrap>
+              {top?.kind === 'COHORT_CDR' && onPick ? (
+                <Button appearance="primary" onClick={() => investigate(top)}>
+                  Start investigation
+                </Button>
+              ) : null}
+              <Button onClick={ask}>Ask Rovo</Button>
+            </Inline>
+            {rovoProblem ? <Text color="color.text.subtle">{rovoProblem}</Text> : null}
+            {top ? (
+              <Inline space="space.150" shouldWrap>
+                <Text size="small" color="color.text.subtle">
+                  Sources:
+                </Text>
+                {top.kind === 'COHORT_CDR' && onPick ? <LinkText onClick={() => investigate(top, 'curves')}>{`Cohort curves, ${top.target.group} and ${top.baseline.group}`}</LinkText> : null}
+                <LinkText onClick={() => onOpen({ kind: 'signal', signal: top })}>Show the rows</LinkText>
+              </Inline>
+            ) : null}
+          </Stack>
+        </Card>
+      </Box>
+      <Box xcss={half}>
+        <Stack space="space.200">
+          {signals.raised.length > 0 ? (
+            <Card>
+              <Stack space="space.150">
+                <CardHeading title={`Signals raised (${signals.raised.length})`} hint="Each one in order, the top one first. Hover a signal's name for the rule and thresholds it was held to." />
+                {signals.raised.map((s, i) => (
+                  <SignalLine key={`${s.kind}-${i}`} signal={s} rules={signals.rules} onOpen={onOpen} onInvestigate={s.kind === 'COHORT_CDR' && onPick ? () => investigate(s) : undefined} />
+                ))}
+              </Stack>
+            </Card>
+          ) : null}
+          <Card>
+            <Stack space="space.100">
+              <CardHeading title={signals.raised.length > 0 ? 'Checked, nothing raised' : NO_SIGNAL} hint="What each rule looked at that raised no signal, with its figures." />
+              {quietLines(signals).map((line) => (
+                <Text key={line} size="small">
+                  {line}
+                </Text>
+              ))}
+            </Stack>
+          </Card>
+        </Stack>
+      </Box>
+    </Inline>
+  );
+}
+
+/** One signal: its name with the rule on hover, its figures, its rows, and for a cohort signal Start investigation. */
+function SignalLine({ signal, rules, onOpen, onInvestigate }: { signal: SignalView; rules: Ready['signals']['rules']; onOpen: (o: RowsOpen) => void; onInvestigate?: () => void }) {
+  return (
+    <Stack space="space.050">
+      <Hinted hint={signalRule(signal, rules)}>
+        <Text weight="medium">{signalTitle(signal)}</Text>
+      </Hinted>
+      <Text size="small">{signalFigures(signal)}</Text>
+      <Inline space="space.150">
+        <LinkText onClick={() => onOpen({ kind: 'signal', signal })}>Show the rows</LinkText>
+        {onInvestigate ? <LinkText onClick={onInvestigate}>Start investigation</LinkText> : null}
+      </Inline>
     </Stack>
   );
 }

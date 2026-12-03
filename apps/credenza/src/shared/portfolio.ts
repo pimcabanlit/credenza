@@ -72,6 +72,74 @@ export interface CdrGridView {
   cells: GridCellView[];
 }
 
+/** One month of a rate a signal follows: its base, the part and the rate. Rates are fractions. */
+export interface RateMonthView {
+  period: string;
+  base: number;
+  part: number;
+  rate: number;
+}
+
+/**
+ * The emerging risk signals' rules (Phase 7, task 10; core's `SIGNAL_RULES`), sent with them so every
+ * tooltip states the thresholds the server held each figure to.
+ */
+export interface SignalRulesView {
+  cohortMonthsOnBook: number;
+  cohortMinZ: number;
+  segmentRises: number;
+  /** A fraction: 0.005 is 0.50 points. */
+  segmentMinRise: number;
+  segmentMinShare: number;
+  rollWindow: number;
+  rollMinZ: number;
+}
+
+/** A year's CDR against the year before at the same month on book. */
+export interface CohortSignalView {
+  kind: 'COHORT_CDR';
+  raised: boolean;
+  monthsOnBook: number;
+  target: YearCdrView;
+  baseline: YearCdrView;
+  zScore: number;
+}
+
+/** A risk band's, product's or channel's 30+ DPD rate over the last four months. */
+export interface SegmentSignalView {
+  kind: 'SEGMENT_DPD';
+  raised: boolean;
+  dimension: 'riskBand' | 'product' | 'channel';
+  segment: string;
+  /** Its share of principal in the latest month. */
+  share: number;
+  /** The first month and the three after it, oldest first: principal outstanding and the part 30+ days past due. */
+  months: RateMonthView[];
+}
+
+/** The whole book's roll from current to 30 days past due: the latest month against the 12 before. */
+export interface RollSignalView {
+  kind: 'ROLL_RATE';
+  raised: boolean;
+  /** The 12 months before and the latest, oldest first: last month's current principal and what rolled. */
+  months: RateMonthView[];
+  mean: number;
+  sd: number;
+  zScore: number;
+}
+
+export type SignalView = CohortSignalView | SegmentSignalView | RollSignalView;
+
+export interface SignalsView {
+  rules: SignalRulesView;
+  /** The raised signals, the top one first: cohorts strongest first, then segments, then the roll rate. */
+  raised: SignalView[];
+  /** Every check made, raised or not, so the page can say what raised nothing. */
+  cohorts: CohortSignalView[];
+  segments: SegmentSignalView[];
+  roll: RollSignalView | null;
+}
+
 export type PortfolioView =
   /** Setup is unfinished, or the latest load is not DONE. */
   | { state: 'NO_BOOK' }
@@ -93,6 +161,8 @@ export type PortfolioView =
       gridYears: string[];
       /** The grid for the newest of them. */
       grid: CdrGridView | null;
+      /** The emerging risk signals on the book loaded now (Phase 7, task 10). */
+      signals: SignalsView;
     };
 
 export type CdrGridResult = { state: 'NO_BOOK' } | { state: 'INVALID'; reason: string } | { state: 'READY'; grid: CdrGridView };

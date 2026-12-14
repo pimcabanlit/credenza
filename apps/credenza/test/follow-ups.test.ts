@@ -17,6 +17,7 @@ const { runExplain } = await import('../src/investigation/explain');
 const { readRemediation } = await import('../src/investigation/remediation');
 const { runSaveFinding } = await import('../src/investigation/findings');
 const { addSampleStep } = await import('../src/sample/run');
+const { readIssueContext } = await import('../src/investigation/issue-context');
 type FollowUpsDeps = Parameters<typeof runPropose>[2];
 
 const config = DEFAULT_CONFIG;
@@ -173,6 +174,25 @@ describe("a finding's follow-ups", () => {
     expect(atl.issues.length).toBe(before);
     expect(db.actions.size).toBe(3);
     expect(lines.filter((l) => l.includes('issue RISK-'))).toEqual([`Follow-up ${limit!.actionId}: issue RISK-340 created`, `Follow-up ${income!.actionId}: issue RISK-341 created`]);
+  });
+
+  it("the issue's panel: each issue made shows its investigation and its approver, and a sample ticket shows nothing", async () => {
+    const { db, atl, deps, finding, followUps } = await setup();
+    const [limit, income, exceptions] = (await proposeAll(deps, finding.findingId)).actions;
+    await runApprove({ actionId: limit!.actionId, title: limit!.title, description: limit!.description }, 'approver-1', deps);
+    await runApprove({ actionId: income!.actionId, title: income!.title, description: income!.description }, 'approver-2', deps);
+    await runReject({ actionId: exceptions!.actionId }, 'approver-3', deps);
+    const panelDeps = { runner: db.runner, access: async () => ({ state: 'OPEN' as const, isAdmin: false }), setupReady: async () => true, log: () => undefined };
+    const made = followUps().map((i) => i.key);
+    expect(made).toEqual(['RISK-340', 'RISK-341']);
+    for (const [key, approver] of [['RISK-340', 'approver-1'], ['RISK-341', 'approver-2']] as const) {
+      const view = await readIssueContext(key, panelDeps);
+      expect(view, key).toMatchObject({ outcome: 'LINKED', finding: { findingId: finding.findingId, currentValue: finding.current, baselineValue: finding.baseline }, followUp: { proposedBy: 'user-1', approvedBy: approver } });
+    }
+    // An exception ticket the sample step made carries no property, so Jira draws no panel; asked anyway, it shows nothing.
+    const ticket = atl.issues.find((i) => !made.includes(i.key))!;
+    expect(ticket.properties ?? {}).not.toHaveProperty('credenza-action');
+    expect(await readIssueContext(ticket.key, panelDeps)).toEqual({ outcome: 'NOT_LINKED' });
   });
 
   it('proposes a draft once, under the id its finding and kind give it, as edited', async () => {

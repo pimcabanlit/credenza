@@ -15,6 +15,7 @@ import type {
 } from './follow-ups';
 import type { ActivityView, DecisionHistoryView, DecisionResult, InvestigationStatus } from './decisions';
 import type { AnalysisView, CurvesView, DrillDownRequest, DrillDownView, ExplainView, FindingPage, FindingsList, RelatedWorkView, SaveFindingResult, Viewer } from './investigation';
+import type { IssueContextView } from './issue-context';
 import type { CdrGridResult, PortfolioView, RowsRequest, RowsView } from './portfolio';
 import type { RemediationView } from './remediation';
 import type { AddSampleRequest, AddSampleResult, SampleView } from './sample';
@@ -101,4 +102,12 @@ export type AdminPageResolvers = {
   askTestCase: (request: { caseId: string }) => TestSetResult;
   /** Scores a pasted answer against the asker's agent steps since then. */
   scoreTestCase: (request: { caseId: string; answer: string }) => TestSetResult;
+};
+
+/**
+ * The Credenza panel on a follow-up issue (Jira's issue view, `jira:issueContext`). Reads only. The issue is
+ * the one the panel is drawn on, from the platform's context; the page sends nothing.
+ */
+export type IssueContextResolvers = {
+  getIssueContext: () => IssueContextView;
 };

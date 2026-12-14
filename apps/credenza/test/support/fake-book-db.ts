@@ -4,7 +4,8 @@
 // values, and the findings: risk_finding's insert (a duplicate key keeps the first row, as
 // ON DUPLICATE KEY UPDATE does), its reads, a segment's loan count, its policy mix and exception
 // numbers, and the update of its links; finding_action's insert (the first row kept), its reads and
-// its conditional status updates (a row changes only from the status the statement names); and the
+// its conditional status updates (a row changes only from the status the statement names), and the one
+// created as an issue, by its key; and the
 // exceptions under a policy version, for the sample tickets; and agent_step's insert, a finding's newest
 // explanation and the steps it may draw on; and decision_event's one insert (the first row kept), its reads,
 // and risk_finding following an event (changed only while it is at the event's number). Core's integration tests hold
@@ -331,6 +332,9 @@ export function fakeBookDb(firstConfig: GeneratorConfig, firstLoans: readonly Lo
         if (/FROM finding_action WHERE finding_id IN \((\?, )*\?\) ORDER BY finding_id, proposed_at, action_id LIMIT \d+$/.test(s.query)) {
           const ids = new Set(s.params as string[]);
           return [...actions.values()].filter((a) => ids.has(String(a.finding_id))).map((a) => ({ ...a })) as T[];
+        }
+        if (/FROM finding_action WHERE jira_key = \? AND status = 'CREATED' LIMIT 2$/.test(s.query)) {
+          return [...actions.values()].filter((a) => a.jira_key === s.params[0] && a.status === 'CREATED').slice(0, 2).map((a) => ({ ...a })) as T[];
         }
         if (/FROM finding_action WHERE action_id = \?/.test(s.query)) {
           const row = actions.get(s.params[0] as string);

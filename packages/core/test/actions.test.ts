@@ -4,6 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  actionByJiraKeyQuery,
   actionKey,
   actionQuery,
   actionsForFindingQuery,
@@ -15,9 +16,12 @@ import {
   createdActionStatement,
   followUpDrafts,
   insertActionStatement,
+  isIssueKey,
   MAX_ACTIONS,
   MAX_DESCRIPTION,
+  MAX_ISSUE_KEY,
   parseAction,
+  parseActionByJiraKey,
   parseActionList,
   parseRemediationList,
   POLICIES,
@@ -285,5 +289,41 @@ describe('finding_action statements', () => {
     expect(list.actions).toHaveLength(100);
     expect(list.actions[0]).toMatchObject({ ownerAccountId: 'acc-9', dueDate: '2026-12-09' });
     expect(parseRemediationList([row(1)]).more).toBe(false);
+  });
+
+  it("finds the follow-up created as an issue by the issue's key, only one, and refuses a key that isn't one", () => {
+    expect(actionByJiraKeyQuery('LEO-395')).toEqual({
+      query: expect.stringMatching(/FROM finding_action WHERE jira_key = \? AND status = 'CREATED' LIMIT 2$/),
+      params: ['LEO-395'],
+    });
+    for (const bad of ['leo-395', 'L-1', 'LEO-', 'LEO 395', "LEO-1' OR '1'='1", `${'A'.repeat(27)}-12345`, 42, null]) {
+      expect(isIssueKey(bad)).toBe(false);
+      expect(() => actionByJiraKeyQuery(bad as string)).toThrow('Not an issue key');
+    }
+    // 32 characters is the column's width; Jira's pattern alone would take 42.
+    expect(isIssueKey(`${'A'.repeat(26)}-12345`)).toBe(true);
+    expect(MAX_ISSUE_KEY).toBe(32);
+    const row = (over: Partial<ActionRow> = {}): ActionRow => ({
+      action_id: ACTION_ID,
+      finding_id: FINDING_ID,
+      title: 'Review the exceptions',
+      description: 'D',
+      draft: 'EXCEPTIONS',
+      owner_account_id: 'acc-9',
+      status: 'CREATED',
+      jira_key: 'LEO-395',
+      proposed_by: 'acc-1',
+      proposed_at: '2026-12-03 01:00:00',
+      approved_by: 'acc-2',
+      approved_at: '2026-12-03 01:10:00',
+      due_date: '2026-12-20',
+      ...over,
+    });
+    expect(parseActionByJiraKey([row()], 'LEO-395')).toMatchObject({ actionId: ACTION_ID, findingId: FINDING_ID, approvedBy: 'acc-2', jiraKey: 'LEO-395' });
+    expect(parseActionByJiraKey([], 'LEO-395')).toBeNull();
+    expect(parseActionByJiraKey([row(), row()], 'LEO-395')).toBeNull();
+    // Whatever the database answered, a row for another issue or not yet created is no link.
+    expect(parseActionByJiraKey([row({ jira_key: 'LEO-396' })], 'LEO-395')).toBeNull();
+    expect(parseActionByJiraKey([row({ status: 'APPROVED' })], 'LEO-395')).toBeNull();
   });
 });

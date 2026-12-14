@@ -125,7 +125,7 @@ npm test            # Vitest for every workspace: core's schema (held to data-mo
                     #   saving and reading a finding (an investigation: its status and owner, its analysis run again on the book loaded now, the
                     #   workspace's words and evidence levels), explaining it (the loans by policy, its pages and tickets), the sample content
                     #   on a fake Jira and Confluence, the follow-up project, a finding's follow-ups proposed, approved (with an assignee
-                    #   and a due date) and created, Remediation (Jira's status read as the viewer, Done and Overdue), access (D4: every global-page resolver and agent action refused without it), Decision history (the 2024 story read back as its
+                    #   and a due date) and created, Remediation (Jira's status read as the viewer, Done and Overdue), the follow-up issue's Credenza panel (the investigation behind an issue Credenza created, read by the key from the context; any other key, no access or no setup refused before any read), access (D4: every global-page resolver and agent action refused without it), Decision history (the 2024 story read back as its
                     #   Activity, for it and across investigations, and the agent's get-decision-history), the Portfolio overview (its reads on the generated book, the emerging risk signals (the brief, each line, Start investigation's pick, the agent's get-portfolio-overview), the five figures against `npm run summary`, its words, and the rows behind each figure adding up to it), the investigation's status, owner, decision log and activity, the agent's actions (inputs, figures, the finding saved once, its policies and tickets, links,
                     #   the account from the context, its follow-ups read and proposed with nothing created in Jira, each call recorded
                     #   as a step, its explanation saved and checked on the finding's Explanation tab), a finding's related
@@ -138,7 +138,7 @@ CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integratio
                     #   chunk as the seed job will, the page's reads on two seeds (the portfolio overview's and the signals' among them), a finding saved twice and read back with
                     #   its links, the segment's exception numbers, the newest policy's exceptions for the sample tickets,
                     #   follow-ups: v010 run again, a draft proposed twice, two approvals and two creates at once,
-                    #   one winner each, and the agent's steps: v011 run again, the newest explanation and the steps it
+                    #   one winner each, a created follow-up found by its issue's key (two refused), and the agent's steps: v011 run again, the newest explanation and the steps it
                     #   is checked against, and one person's steps from a question's ask until the next, and the
                     #   investigation's status and decision log: v012 to v014 run again, a finding from before read as OPEN, two
                     #   status changes at once changing it once, exactly one event for every change),
@@ -189,7 +189,8 @@ container. It uses no secrets and never deploys.
   `src/sql/actions.ts` (`finding_action`: `actionKey`, `checkFollowUpText`, `checkDueDate` and `checkAssignee`, the insert that keeps a draft proposed before,
   the approval with its assignee and due date, `remediationQuery` (every investigation's follow-ups, newest first, capped at 100), `actionsForFindingsQuery` (many investigations' follow-ups),
   the reads, the three conditional status changes, each changing no row unless the status is the one before it, and
-  `claimCreateStatement`, one search-and-create at a time),
+  `claimCreateStatement`, one search-and-create at a time; and for the follow-up issue's panel, `isIssueKey` (at most 32 characters,
+  the column's width) and `actionByJiraKeyQuery`, the one follow-up CREATED as an issue, read by its key, with `parseActionByJiraKey`),
   `src/sql/decisions.ts` (the investigation's status and the append-only `decision_event` log: `STATUS_CHANGES`, `checkReason`,
   the evidence an event holds, `eventKey` and `followUpEventKey`, the one insert, `followEventStatement` (the row follows its
   event only while it is at the event's number), `settle`, `changeStatus` and `changeOwner` behind the app's `SqlRunner` (the
@@ -215,7 +216,7 @@ container. It uses no secrets and never deploys.
   page UI Kit template and is now strict TypeScript. `manifest.yml` holds the real `app.id` and the
   `nodejs24.x` runtime; Forge compiles the TypeScript when it deploys (default packaging), and
   `@credenza/core` from `packages/core/src` through the workspace link. `src/index.ts` exports the
-  four handlers the manifest names (`handler`, `adminHandler`, `lifecycleHandler`, `jobsHandler`).
+  five handlers the manifest names (`handler`, `adminHandler`, `issueContextHandler`, `lifecycleHandler`, `jobsHandler`).
   `src/resolvers/index.ts` (the global page, every resolver but `getAccess` behind the access check, `guardAll`)
   and `src/resolvers/admin.ts` (the admin page) define the resolver functions with `makeResolver`; who may open
   Credenza (D4, Phase 6, task 7): `src/access/access.ts` (`checkAccess`: Browse projects in the follow-up project or
@@ -264,8 +265,14 @@ container. It uses no secrets and never deploys.
   `runChangeStatus`, `runChangeOwner` and `readActivity` over core's `sql/decisions.ts`, the changer checked with Jira as an
   approver is, with the contract in `src/shared/decisions.ts`; the global page's `changeInvestigationStatus` and `changeInvestigationOwner` resolvers call them from the Summary's buttons and `components/Decide.tsx`, the dialog that takes the reason and lists the evidence read, Phase 5, task 3), shown by
   `components/FollowUps.tsx` (the drafts, the follow-ups proposed, the approve dialog) with the words in `follow-ups-text.ts`;
-  the manifest's `jira:entityProperty` indexes the property for JQL. The UI Kit pages are
-  `src/frontend/global-page.tsx` and `src/frontend/admin-page.tsx`, with `components/SetupStatus.tsx`,
+  the manifest's `jira:entityProperty` indexes the property for JQL. The follow-up issue's panel (stretch goal 1;
+  docs/architecture.md, "The follow-up issue's panel"): the manifest's `jira:issueContext`, drawn only on issues carrying
+  the `credenza-action` property; `src/resolvers/issue-context.ts` (`issueContextHandler`: the issue's key from the
+  platform's context, never the payload), `src/investigation/issue-context.ts` (`readIssueContext`: the key checked, access
+  and setup, then core's `actionByJiraKeyQuery` and the finding, settled as the page reads it; never the property), its contract in
+  `src/shared/issue-context.ts`, and the panel `src/frontend/issue-context.tsx` (one read, "Show the rows" and "Open the
+  investigation" through `router.navigate` to `GLOBAL_PAGE_KEY`) with the words in `issue-context-text.ts`. The UI Kit pages are
+  `src/frontend/global-page.tsx`, `src/frontend/admin-page.tsx` and `src/frontend/issue-context.tsx`, with `components/SetupStatus.tsx`,
   `useSetupStatus.ts` (polls every 5 seconds while setup runs) and `setup-text.ts` (the words, pure),
   and for the book `components/BookStatus.tsx`, `useBookStatus.ts` and `book-text.ts`. The synthetic
   book: `src/seed/start.ts` ("Load the synthetic book": the checks, the run, one `SEED_CHUNK` event per
@@ -335,7 +342,7 @@ container. It uses no secrets and never deploys.
   page's path), `respond.ts` (the one answer shape: summary, figures as the page writes them, items, links, quoted text,
   next), `standing.ts` (where an investigation stands, as three actions tell the agent: its status and the segment's evidence level, in words and no numbers) and `prompt/credenza-analyst.txt` (the agent's prompt, the manifest's `agent-prompt` resource).
   `test/` holds its tests, `test/manifest.test.ts` among them (every handler exported, every resource
-  there, the admin page's key, the consumer's queue, the scopes, and the agent: its actions, forge lint's limits, all
+  there, the admin and global pages' keys, the issue panel drawn only where the `credenza-action` property is, the consumer's queue, the scopes, and the agent: its actions, forge lint's limits, all
   `GET` but `propose-follow-ups` and `save-explanation`, and a prompt that names exactly its actions), `test/access.test.ts` (who may open Credenza, from Jira's answer, failing closed, and every global-page resolver but
   `getAccess` refused without it), `test/rovo.test.ts` (the agent's actions on the fake book
   and site: 2024 against 2023 with the page's figures, the finding saved once and linked, its policies, pages and tickets,
@@ -365,7 +372,11 @@ container. It uses no secrets and never deploys.
   two of three approved make exactly two issues with the approved text, a rejection none, a rerun nothing; each refusal, two
   decisions or creates at once, a property planted outside the follow-up project, a failed create and a lost answer
   retried once, and the words; Phase 6, task 5's done-when: an assignee and a due date on the issue, a field the create screen lacks,
-  an assignee Jira refuses, and Remediation's Jira status, Done and Overdue, read as the viewer), `test/decisions.test.ts` (who opened a finding, from the context only; one event for each
+  an assignee Jira refuses, and Remediation's Jira status, Done and Overdue, read as the viewer; and the issue's panel on each issue
+  made, and none on a sample ticket), `test/issue-context.test.ts` (the follow-up issue's panel: the 2024 investigation's figures as
+  saved and who approved it, in two reads; nothing for another key, one not created, two with one key or a deleted investigation; a
+  key that isn't one, no access or no setup refused before any read; the key from the context, never the payload; the words and
+  links), `test/decisions.test.ts` (who opened a finding, from the context only; one event for each
   follow-up proposed, approved, rejected and created and none on a rerun, a failed event never undoing the change; a status
   changed once with its reason and evidence, each refusal, two at once, a change that stopped after its event finished on the
   next read; the owner; and the activity, with follow-ups from before the log read from their rows), `test/sample.test.ts` (the sample

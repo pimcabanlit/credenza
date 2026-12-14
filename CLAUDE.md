@@ -130,7 +130,8 @@ npm test            # Vitest for every workspace: core's schema (held to data-mo
                     #   the account from the context, its follow-ups read and proposed with nothing created in Jira, each call recorded
                     #   as a step, its explanation saved and checked on the finding's Explanation tab), a finding's related
                     #   work from Teamwork Graph (on a fake graph), the agent test set (asked, then scored against the asker's
-                    #   own recorded calls), the sidebar's routes and manifest (the agent and its actions within forge lint's limits)
+                    #   own recorded calls), the sidebar's routes and manifest (the agent and its actions within forge lint's limits), and
+                    #   the layout: boxes side by side one height and a tile's lines in line
 npm run check       # lint, typecheck and test
 npm run summary     # generate the book and print the portfolio overview's figures (the five, each with the period before), the emerging risk signals and the investigation for 2024 vs 2023
 CREDENZA_TIDB_URL=mysql://root@127.0.0.1:4000 npm test  # also core's integration tests (test/integration: the schema run
@@ -295,7 +296,7 @@ container. It uses no secrets and never deploys.
   exposure by risk band and CDR by product and risk band; `components/FigureRows.tsx`, "Show the rows", the rows that add up
   to a figure or a signal; the words in `portfolio-text.ts`, pure),
   `components/Overview.tsx` (the steps before a book), `components/CohortCurves.tsx` (a `LineChart` and the same figures as a table),
-  `components/page.tsx` (cards, figure tiles, a name with an info icon and its tooltip, link text, the section title
+  `components/page.tsx` (cards, a card that fills its column (`fill`), figure tiles, a text in a Box of its own so it keeps its line (`BoxedText`), a name with an info icon and its tooltip, link text, the section title
   with a link back to its section)
   and `components/table-head.tsx` (Qorren's table head band, `End` right-aligns a figure);
   `useInvestigation.ts` and `investigation-text.ts` (the pickers, the pair the page opens on, the chart's
@@ -358,7 +359,10 @@ container. It uses no secrets and never deploys.
   to it, and each refusal before any read), `test/portfolio-page.test.ts` (the overview's words, tables and each rows
   table's total row against the same figures), `test/signals.test.ts` (task 10: the overview's signals equal core's
   `signalsFromBook`, 2024 first, the brief and each line's words, never a cause, Start investigation's pick, the rows behind
-  each signal, and the agent's `get-portfolio-overview`), `test/routing.test.ts` (the routes against the manifest's
+  each signal, and the agent's `get-portfolio-overview`), `test/layout.test.tsx` (the layout with UI Kit as plain elements, walked: every row of
+  cards side by side stretches and every card fills its column, on the overview's tiles, Trend and Exposure, the cohort curves, the
+  figure tiles and the steps before a book; each overview tile's label two lines' room and its empty lines kept; the breadcrumb's
+  slash in a Box of its own), `test/routing.test.ts` (the routes against the manifest's
   sidebar, an investigation's sections and the older Findings addresses, and the pinned height), `test/workspace.test.ts` (the
   workspace's words: the four evidence levels, never "caused", the list's rows, the menu against the routes, its counts, the next
   step and the activity's lines), `test/analysis.test.ts` (an investigation's analysis ends where it was saved, takes only the id,

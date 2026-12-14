@@ -7,19 +7,36 @@ import React from 'react';
 import { Box, Heading, Icon, Inline, Lozenge, Pressable, Stack, Text, Tooltip, xcss } from '@forge/react';
 import { EVIDENCE, type EvidenceLevel } from '../workspace-text';
 
-/** A Box takes one xcss style, not a list, so the card's look is one style. */
-const card = xcss({
+/** A Box takes one xcss style, not a list, so each look of the card is one style. */
+const cardStyle = {
   borderWidth: 'border.width',
   borderStyle: 'solid',
   borderColor: 'color.border',
   borderRadius: 'radius.large',
   backgroundColor: 'elevation.surface',
-});
+} as const;
+const card = xcss(cardStyle);
+/** As tall as the column it is in. A row set to stretch makes every column as tall as the tallest. */
+const cardFill = xcss({ ...cardStyle, height: '100%' });
 
-/** A bordered card. */
-export const Card = ({ children, padding = 'space.200' }: { children: React.ReactNode; padding?: 'space.0' | 'space.150' | 'space.200' }) => (
-  <Box xcss={card} padding={padding}>
+/**
+ * A bordered card. With fill, it is as tall as its column, so cards side by side in a row that stretches
+ * end on one line (docs/design-preferences.md, "Cards and separation").
+ */
+export const Card = ({ children, padding = 'space.200', fill = false }: { children: React.ReactNode; padding?: 'space.0' | 'space.150' | 'space.200'; fill?: boolean }) => (
+  <Box xcss={fill ? cardFill : card} padding={padding}>
     {children}
+  </Box>
+);
+
+/**
+ * A Text in a Box of its own. UI Kit spaces a Text 12px from an earlier one in the same group, as it spaces
+ * paragraphs, so beside a lozenge, a name or a slash it sits 12px out of line. In a Box of its own it is the
+ * first, and keeps its line.
+ */
+export const BoxedText = (props: React.ComponentProps<typeof Text>) => (
+  <Box>
+    <Text {...props} />
   </Box>
 );
 
@@ -65,7 +82,7 @@ const tile = xcss({ flexGrow: 1, width: '0px', minWidth: '180px' });
 /** One figure: its label, the figure large, and an optional line under it. */
 export const StatTile = ({ label, value, hint }: { label: string; value: string; hint?: string }) => (
   <Box xcss={tile}>
-    <Card>
+    <Card fill>
       <Stack space="space.050">
         <Text size="small" weight="medium" color="color.text.subtle">
           {label}
@@ -83,7 +100,7 @@ export const StatTile = ({ label, value, hint }: { label: string; value: string;
   </Box>
 );
 
-/** A row of tiles of equal width that wraps on a narrow page. */
+/** A row of tiles of equal width and height that wraps on a narrow page. */
 export const Tiles = ({ children }: { children: React.ReactNode }) => (
   <Inline space="space.200" rowSpace="space.200" shouldWrap alignBlock="stretch">
     {children}
@@ -110,7 +127,7 @@ export const LinkText = ({ onClick, children, weight }: { onClick: () => void; c
 export const Crumbs = ({ parent }: { parent: { title: string; open: () => void } }) => (
   <Inline space="space.075" alignBlock="center">
     <Text color="color.text.subtle">Credenza</Text>
-    <Text color="color.text.subtlest">/</Text>
+    <BoxedText color="color.text.subtlest">/</BoxedText>
     <LinkText onClick={parent.open}>{parent.title}</LinkText>
   </Inline>
 );

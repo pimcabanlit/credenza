@@ -50,7 +50,7 @@ import {
   STATUS,
 } from '../follow-ups-text';
 import type { useFollowUps } from '../useInvestigation';
-import { Card } from './page';
+import { BoxedText, Card } from './page';
 
 type Ready = Extract<FollowUpsView, { outcome: 'READY' }>;
 type FollowUps = ReturnType<typeof useFollowUps>;
@@ -168,9 +168,9 @@ function ActionCard(props: { action: FollowUpView; canDecide: boolean; busy?: st
                   </Text>
                   <User accountId={line.accountId} />
                   {line.when ? (
-                    <Text size="small" color="color.text.subtle">
+                    <BoxedText size="small" color="color.text.subtle">
                       {line.when}
-                    </Text>
+                    </BoxedText>
                   ) : null}
                 </Inline>
               ) : null,
@@ -185,9 +185,9 @@ function ActionCard(props: { action: FollowUpView; canDecide: boolean; busy?: st
                     <User accountId={assignment.assignee} />
                   </>
                 ) : null}
-                <Text size="small" color="color.text.subtle">
+                <BoxedText size="small" color="color.text.subtle">
                   {assignment.text}
-                </Text>
+                </BoxedText>
               </Inline>
             ) : null}
           </Stack>

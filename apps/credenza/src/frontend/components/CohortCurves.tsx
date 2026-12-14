@@ -1,5 +1,5 @@
 // The Cohort curves section: the two cohorts picked as two lines, and beside the chart the same figures as a
-// table, with the month on book picked in bold. Drawn from the curves already read, with no new call.
+// table, with the month on book picked in bold, both cards one height. Drawn from the curves already read, with no new call.
 
 import React from 'react';
 import { Box, DynamicTable, Inline, LineChart, Stack, Text, xcss } from '@forge/react';
@@ -40,9 +40,9 @@ export function CurvesSection({ view, target, baseline, monthsOnBook, height, le
     return { key, content: end ? <End>{content}</End> : content };
   };
   return (
-    <Inline space="space.200" rowSpace="space.200" shouldWrap alignBlock="start">
+    <Inline space="space.200" rowSpace="space.200" shouldWrap alignBlock="stretch">
       <Box xcss={chartBox}>
-        <Card>
+        <Card fill>
           <Stack space="space.100">
             <CardHeading title={CURVES_TITLE} hint={CURVES_HINT} level={level} />
             <LineChart data={rows} xAccessor="monthsOnBook" yAccessor="cdr" colorAccessor="cohort" height={chartHeight(height)} showBorder={false} />
@@ -51,7 +51,7 @@ export function CurvesSection({ view, target, baseline, monthsOnBook, height, le
       </Box>
       {target !== baseline ? (
         <Box xcss={level ? tableBoxLabelled : tableBox}>
-          <Card>
+          <Card fill>
             <Stack space="space.150">
               <CardHeading title="CDR by months on book" hint={CURVES_HINT} level={level} />
               <DynamicTable

@@ -523,9 +523,26 @@ report"; the Jira issue's assignee and the decision history cover them for the d
 Only after the core demo works end to end, in this order:
 
 1. **Jira issue panel** on a follow-up issue: the finding behind it, its figures and who approved it.
+   Done when: a follow-up issue shows the investigation behind it, its saved figures and who approved
+   it; an exception ticket shows no panel; an issue whose property was set by hand shows nothing from
+   Credenza's tables.
+   **Built (Dec 14, before the freeze; Pim chose it alone):** a `jira:issueContext` panel, drawn only on
+   issues carrying the `credenza-action` property, whose resolver reads Credenza's own row for the
+   issue's key from the platform's context, never the property (docs/architecture.md, "The follow-up
+   issue's panel"). No new scope and no migration. Deployed as 5.21.0 and checked on the dev site
+   at 1280 x 609 on Dec 14: LEO-395 and LEO-396 each show the 2024 investigation's figures as saved
+   (18.17%, 27.75%, +9.58 points) and who proposed and approved the follow-up; "Open the
+   investigation" opens its Summary and "Show the rows" its Analysis; LEO-82, a sample ticket,
+   has no panel.
 2. **Teamwork Graph connector (`graph:connector`)** publishing aggregated findings, never loan-level
    data. Needs an org admin to connect.
+   **Not built (Pim, Dec 14).** It needs a new scope (a major version and consent again), a connection an
+   org admin makes, and one more setup step for judges, and couldn't be built and checked before the
+   freeze. The Teamwork Graph prize asks to connect data into the graph or read it; Credenza reads it.
 3. **Calibration to Bondora** (CC BY 4.0), with the attribution in the README.
+   **Not built (Pim, Dec 14).** It would change every figure the demo, the test set, the screenshots and
+   the docs quote, including the planted 2024 story, a week before submission; and the dataset needs a
+   sign-in this project's cloud sessions can't reach.
 
 ## Risks
 
@@ -561,7 +578,7 @@ Rewritten around the Credit Risk Manager (Pim, Dec 2), to be agreed with Pim bef
 | 1:05–2:25 | **Investigate**, the centerpiece: Start investigation; the potential drivers (web, band C, income not verified) with their z-scores; the evidence: UL-v3's page and the committee decision that approved it, the 11 exception tickets, related work from Teamwork Graph; each item labelled Observed, Potential driver or Context | A deterministic engine plus Confluence, Jira and the graph, with no invented causality |
 | 2:25–2:45 | What questions Credenza can answer, on one screen, each with where its answer comes from (Pim, Nov 30: the demo must include this scene) | What the app is for, at a glance |
 | 2:45–3:25 | Ask Rovo the same question: it answers with the engine's figures, calls the segment a potential driver, proposes the follow-ups and saves its explanation, "Every number checked" | A Rovo agent that recommends and prepares, checked in code |
-| 3:25–4:00 | **Act**: the manager confirms the finding with a reason, approves two follow-ups with an owner and a due date and rejects one; the Remediation section shows them in Jira | Human approval and ownership |
+| 3:25–4:00 | **Act**: the manager confirms the finding with a reason, approves two follow-ups with an owner and a due date and rejects one; the Remediation section shows them in Jira, and one opened in Jira shows the Credenza panel with the investigation behind it | Human approval and ownership, and the work traced back to its evidence |
 | 4:00–4:20 | **Govern**: the decision history, who decided what, when and on which evidence | Auditability |
 | 4:20–4:30 | Close and end card | |
 

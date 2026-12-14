@@ -224,6 +224,30 @@ export function claimCreateStatement(actionId: string, at: string, staleBefore: 
   };
 }
 
+/** The widest key `finding_action.jira_key` holds (VARCHAR(32)). */
+export const MAX_ISSUE_KEY = 32;
+
+/** An issue key as Credenza stores one: a project key, a dash and a number, at most `MAX_ISSUE_KEY` characters. */
+export const isIssueKey = (value: unknown): value is string => typeof value === 'string' && value.length <= MAX_ISSUE_KEY && ISSUE_KEY.test(value);
+
+/**
+ * The follow-up whose Jira issue has this key, for the issue's Credenza panel: only one Credenza CREATED, whose
+ * key `createdActionStatement` wrote, never a page or an issue property. One row past one is read, so two are
+ * seen and refused. `jira_key` has no index, so the whole table is scanned, as Remediation reads it: a few rows
+ * an investigation (at most `MAX_ACTIONS`), small beside the book's tables.
+ */
+export function actionByJiraKeyQuery(jiraKey: string): Statement {
+  if (!isIssueKey(jiraKey)) throw new Error(`Not an issue key: "${String(jiraKey)}"`);
+  return { query: `SELECT ${COLUMNS.join(', ')} FROM finding_action WHERE jira_key = ? AND status = 'CREATED' ${limitClause(1)}`, params: [jiraKey] };
+}
+
+/** `actionByJiraKeyQuery`'s rows: the one follow-up created as that issue, or null when none or more than one is. */
+export function parseActionByJiraKey(rows: readonly ActionRow[], jiraKey: string): FindingAction | null {
+  if (rows.length !== 1) return null;
+  const action = parseAction(rows[0]!);
+  return action.status === 'CREATED' && action.jiraKey === jiraKey ? action : null;
+}
+
 /** The most follow-ups Remediation lists across investigations; one row past it is read so the page can say there are more. */
 export const MAX_REMEDIATION = 100;
 

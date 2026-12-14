@@ -9,7 +9,7 @@ import { GRAPH_SCOPES } from '../src/atlassian/graph';
 import { ACTION_PROPERTY } from '../src/atlassian/jira';
 import * as entry from '../src/index';
 import { JOBS_QUEUE_KEY } from '../src/jobs/queue';
-import { ADMIN_PAGE_KEY } from '../src/shared/investigation';
+import { ADMIN_PAGE_KEY, GLOBAL_PAGE_KEY } from '../src/shared/investigation';
 
 interface Action {
   key: string;
@@ -66,8 +66,25 @@ describe('manifest.yml', () => {
     }
   });
 
-  it("has the admin page the global page's empty state opens", () => {
+  it("has the admin page the global page's empty state opens, and the global page the issue panel opens", () => {
     expect(manifest.modules['jira:adminPage']!.map((m) => m.key)).toEqual([ADMIN_PAGE_KEY]);
+    expect(manifest.modules['jira:globalPage']!.map((m) => m.key)).toEqual([GLOBAL_PAGE_KEY]);
+  });
+
+  it("draws the issue panel only on issues carrying the follow-ups' property, with its own resolver", () => {
+    expect(manifest.modules['jira:issueContext']).toEqual([
+      {
+        key: 'credenza-issue-context',
+        resource: 'issue-context',
+        render: 'native',
+        resolver: { function: 'issue-context-resolver' },
+        title: 'Credenza',
+        label: 'Credenza',
+        displayConditions: { entityPropertyExists: { entity: 'issue', propertyKey: ACTION_PROPERTY } },
+      },
+    ]);
+    expect(functions.get('issue-context-resolver')!.handler).toBe('index.issueContextHandler');
+    expect(manifest.resources).toContainEqual({ key: 'issue-context', path: 'src/frontend/issue-context.tsx' });
   });
 
   it('runs the consumer on the queue the code pushes to, for up to 15 minutes', () => {

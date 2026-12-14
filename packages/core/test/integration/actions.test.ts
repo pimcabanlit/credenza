@@ -1,10 +1,11 @@
 // Follow-ups (`finding_action`) on a real TiDB: v010's columns added once and safely again, a draft
-// proposed twice kept as one row with its first text, two approvals at once changing it once, and no
-// status changed out of turn.
+// proposed twice kept as one row with its first text, two approvals at once changing it once, no
+// status changed out of turn, and a created follow-up found by its issue's key (the issue's Credenza panel).
 
 import { createConnection } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  actionByJiraKeyQuery,
   actionQuery,
   actionsForFindingQuery,
   approveActionStatement,
@@ -12,6 +13,7 @@ import {
   createdActionStatement,
   insertActionStatement,
   parseAction,
+  parseActionByJiraKey,
   parseActionList,
   rejectActionStatement,
   type ActionRow,
@@ -110,5 +112,23 @@ describe.skipIf(!TIDB_URL)('follow-ups on TiDB', () => {
     expect(await write(rejectActionStatement(B, 'acc-3', '2026-12-02 01:21:00'))).toBe(1);
     expect(await write(approveActionStatement(B, 'T', 'D', 'acc-3', '2026-12-02 01:22:00'))).toBe(0);
     expect(await one(B)).toMatchObject({ status: 'REJECTED', approvedBy: 'acc-3', approvedAt: '2026-12-02 01:21:00', jiraKey: null });
+  });
+
+  it("finds the follow-up created as an issue by the issue's key, and nothing for a key Credenza didn't create", async () => {
+    // A (CREATED as LEO-341) and B (REJECTED, no key) from the test before.
+    const byKey = async (key: string) => parseActionByJiraKey(await read(actionByJiraKeyQuery(key)), key);
+    expect(await byKey('LEO-341')).toMatchObject({ actionId: A, findingId: FINDING_ID, status: 'CREATED', jiraKey: 'LEO-341' });
+    expect(await byKey('LEO-342')).toBeNull();
+    expect(await byKey('LEO-1')).toBeNull();
+    // A third approved but not created yet is no link, even if its key were written by hand.
+    const C = '2d9b83e4-3f2c-8e5a-b14c-6a7f8e9dacb2';
+    await write(insertActionStatement({ actionId: C, findingId: FINDING_ID, draft: 'INCOME_CHECKS', title: 'Check incomes', description: 'Decide.', proposedBy: 'acc-1', proposedAt: '2026-12-02 01:23:00' }));
+    await write(approveActionStatement(C, 'Check incomes', 'Decide.', 'acc-2', '2026-12-02 01:24:00'));
+    await db.connection.execute("UPDATE finding_action SET jira_key = 'LEO-343' WHERE action_id = ?", [C]);
+    expect(await byKey('LEO-343')).toBeNull();
+    // Two created with one key (never written by Credenza) are refused, not guessed between.
+    await db.connection.execute("UPDATE finding_action SET status = 'CREATED', jira_key = 'LEO-341' WHERE action_id = ?", [C]);
+    expect(await read(actionByJiraKeyQuery('LEO-341'))).toHaveLength(2);
+    expect(await byKey('LEO-341')).toBeNull();
   });
 });

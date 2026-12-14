@@ -176,6 +176,46 @@ in the dialog. Nothing in Jira or Confluence changes. After a decision the title
 Summary and Activity show it: who, when, from and to, the reason as text, and the evidence on record
 then. The segment's level is Potential driver until the status is CONFIRMED.
 
+## The follow-up issue's panel
+
+Stretch goal 1 (docs/build-plan.md): a **Credenza** panel in Jira's issue view, on the right with the
+issue's details (`jira:issueContext`, key `credenza-issue-context`), on each follow-up issue Credenza
+created. It shows the investigation behind the issue: its status and the segment's evidence level, the
+segment and the cohorts compared, the three figures exactly as the investigation saved them with the
+month its data runs to, and who proposed and who approved the follow-up, and when. "Show the rows" opens
+the investigation's Analysis and "Open the investigation", the one primary button, its Summary, in the
+global page (`router.navigate` to `credenza-global-page` with the investigation's path). The assignee and
+due date aren't repeated: the issue shows them. Reads only, but for finishing a stopped status change.
+
+**Where it shows.** Jira draws it only on issues carrying the `credenza-action` property, which
+`createFollowUpIssue` sets (`displayConditions: entityPropertyExists`), so exception tickets and other
+issues have no panel, and nobody has to click the Apps button to find it (a `jira:issuePanel` would need
+that, and only people who can edit the issue see the button).
+
+**What it trusts.** The condition only decides where the panel is drawn: anyone who can edit an issue can
+set a property through Jira's REST API. So the resolver (`readIssueContext` in
+`src/investigation/issue-context.ts`, behind `getIssueContext`) never reads the property or the payload:
+
+1. The issue's key comes from the platform's context (`extension.issue.key`), which the page can't change,
+   and must be an issue key of at most 32 characters, `finding_action.jira_key`'s width (core's
+   `isIssueKey`); anything else is refused before any call.
+2. The access check (D4) runs next, as on the global page; anyone refused reads its one sentence.
+3. Setup must be READY, then one bound read: the follow-up whose `jira_key` is that key and whose
+   status is CREATED (`actionByJiraKeyQuery`, at most two rows; two are refused, not guessed between),
+   then its investigation by the id that row holds. A key only `createdActionStatement` writes.
+
+The investigation is read as the page reads it (`settle`): a status change that stopped between its
+decision event and the row is finished first, so the panel's status is the decision log's. Anything that
+doesn't match says Credenza has no follow-up recorded under the issue's key, and shows nothing from
+Credenza's tables. `jira_key` has no index, so the read scans `finding_action`, as Remediation does: a
+few rows an investigation (at most 20), small beside the book's tables. A sentence that says to try again
+(setup still running, or Jira couldn't be asked about access) comes with a Try again button.
+
+**Known limit.** Credenza knows a follow-up's issue by the key it had when it was created. An issue moved
+to another project since, or one whose creation hasn't finished (Jira made it, Credenza hasn't recorded
+its key yet; a retry from the investigation finds it by its property), shows no investigation; the
+investigation's Follow-ups lists it, and the panel says so.
+
 ## The investigation flow
 
 1. **Notice.** Once the book is loaded, the page charts the CDR curves of two

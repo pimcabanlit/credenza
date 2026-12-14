@@ -5,6 +5,9 @@ import type { InvestigationStatus } from './decisions';
 /** The admin page's module key in manifest.yml, for the empty state's "Open Credenza admin". */
 export const ADMIN_PAGE_KEY = 'credenza-admin-page';
 
+/** The global page's module key in manifest.yml, for the follow-up issue panel's links to an investigation. */
+export const GLOBAL_PAGE_KEY = 'credenza-global-page';
+
 /** One point of a curve: the CDR of a year or a quarter at one month on book. */
 export interface CurvePoint {
   monthsOnBook: number;

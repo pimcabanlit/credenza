@@ -92,11 +92,7 @@ function Overview({ view, onPick }: { view: Ready; onPick?: (pick: SignalPick) =
         <SectionTitle title="Portfolio overview" />
         <Text color="color.text.subtle">{asOfText(view.asOfPeriod)}</Text>
       </Inline>
-      <Inline space="space.150" rowSpace="space.150" shouldWrap alignBlock="stretch">
-        {tiles.map((t) => (
-          <FigureTileView key={t.key} tile={t} onOpen={() => setOpen(rowsOf(t))} />
-        ))}
-      </Inline>
+      <FigureTiles tiles={tiles} onOpen={(t) => setOpen(rowsOf(t))} />
       <Tabs id="credenza-portfolio-tabs" selected={tab} onChange={(index: number) => setTab(index)}>
         <TabList>
           {TABS.map((t) => (
@@ -212,6 +208,17 @@ function SignalLine({ signal, rules, onOpen, onInvestigate }: { signal: SignalVi
         {onInvestigate ? <LinkText onClick={onInvestigate}>Start investigation</LinkText> : null}
       </Inline>
     </Stack>
+  );
+}
+
+/** The five figures in one row, each tile as tall as the tallest. */
+export function FigureTiles({ tiles, onOpen }: { tiles: FigureTile[]; onOpen: (tile: FigureTile) => void }) {
+  return (
+    <Inline space="space.150" rowSpace="space.150" shouldWrap alignBlock="stretch">
+      {tiles.map((t) => (
+        <FigureTileView key={t.key} tile={t} onOpen={() => onOpen(t)} />
+      ))}
+    </Inline>
   );
 }
 

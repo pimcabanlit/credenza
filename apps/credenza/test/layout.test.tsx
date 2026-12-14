@@ -13,19 +13,22 @@ vi.mock('@forge/react', () => {
     'ModalBody', 'ModalFooter', 'ModalHeader', 'ModalTitle', 'Pressable', 'SectionMessage', 'Select', 'Spinner', 'Stack', 'Tab', 'TabList',
     'TabPanel', 'Tabs', 'Text', 'Tooltip', 'User',
   ];
-  return { ...Object.fromEntries(names.map((n) => [n, n])), xcss: (style: unknown) => style };
+  // The issue panel's module draws itself when imported; here that does nothing.
+  return { ...Object.fromEntries(names.map((n) => [n, n])), xcss: (style: unknown) => style, default: { render: () => undefined } };
 });
 vi.mock('@forge/bridge', () => ({ makeInvoke: () => async () => undefined, rovo: { open: async () => undefined }, router: { navigate: async () => undefined } }));
 
 const { BoxedText, Card, Crumbs, StatTile, Tiles } = await import('../src/frontend/components/page');
 const { CurvesSection } = await import('../src/frontend/components/CohortCurves');
-const { Exposure, FigureTileView, Trend } = await import('../src/frontend/components/PortfolioOverview');
+const { Exposure, FigureTiles, FigureTileView, Trend } = await import('../src/frontend/components/PortfolioOverview');
+const { Linked } = await import('../src/frontend/issue-context');
 const { NotLoadedOverview } = await import('../src/frontend/components/Overview');
 const { figureTiles } = await import('../src/frontend/portfolio-text');
 const { readPortfolio } = await import('../src/investigation/portfolio');
 const { fakePortfolioDb } = await import('./support/fake-portfolio-db');
 type PortfolioView = import('../src/shared/portfolio').PortfolioView;
 type CurvesView = import('../src/shared/investigation').CurvesView;
+type FindingView = import('../src/shared/investigation').FindingView;
 
 /** One UI Kit element, with what it holds. */
 interface Node {
@@ -99,6 +102,7 @@ describe('boxes side by side', () => {
   it("the Portfolio overview's tiles: each label takes two lines' room, and each line is kept when it is empty", () => {
     const tiles = figureTiles(portfolio);
     expect(tiles).toHaveLength(5);
+    expectOneHeight(draw(<FigureTiles tiles={tiles} onOpen={noop} />), 1);
     for (const tile of [...tiles, { ...tiles[0]!, before: null, change: null }]) {
       const [column] = draw(<FigureTileView tile={tile} onOpen={noop} />);
       const card = column!.children[0]!;
@@ -154,6 +158,44 @@ describe('text kept in line', () => {
     expect(box!.children[0]!.type).toBe('Text');
     expect(box!.children[0]!.props).toMatchObject({ size: 'small', color: 'color.text.subtle' });
     expect(box!.text).toBe('Dec 2, 2026, 9:22 AM');
+  });
+
+  it("the issue panel: each figure beside its label, and a long name free to wrap", () => {
+    const finding: FindingView = {
+      findingId: 'ca9d4ea6-2236-8e43-aea8-25fa2ee87cd1',
+      target: '2024',
+      baseline: '2023',
+      targetCohorts: ['2024Q1', '2024Q2', '2024Q3', '2024Q4'],
+      baselineCohorts: ['2023Q1', '2023Q2', '2023Q3', '2023Q4'],
+      asOfPeriod: '202510',
+      segment: [
+        { dimension: 'channel', segment: 'WEBI' },
+        { dimension: 'riskBand', segment: 'C' },
+      ],
+      metric: 'CDR',
+      monthsOnBook: 12,
+      baselineValue: 0.181701,
+      currentValue: 0.27751,
+      delta: 0.095809,
+      createdAt: '2026-11-30 07:50:12',
+      status: 'CONFIRMED',
+      ownerAccountId: null,
+      openedBy: 'acc-opener',
+      statusChangedBy: 'acc-opener',
+      statusChangedAt: '2026-12-02 10:47:00',
+    };
+    const followUp = { proposedBy: 'acc-proposer', proposedAt: '2026-12-02 01:22:00', approvedBy: 'acc-approver', approvedAt: '2026-12-02 01:23:00' };
+    const nodes = all(draw(<Linked view={{ outcome: 'LINKED', finding, followUp }} />));
+    const figures = nodes.filter((n) => n.type === 'Inline' && n.props.spread === 'space-between');
+    expect(figures.map((row) => row.children.map((c) => c.type))).toEqual([
+      ['Text', 'Box'],
+      ['Text', 'Box'],
+      ['Text', 'Box'],
+    ]);
+    expect(figures.map((row) => row.children[1]!.text)).toEqual(['18.17%', '27.75%', '+9.58 points']);
+    const people = nodes.filter((n) => n.type === 'Inline' && n.children.some((c) => c.type === 'User'));
+    expect(people).toHaveLength(2);
+    for (const row of people) expect(row.props.shouldWrap).toBe(true);
   });
 
   it("the breadcrumb's slash", () => {

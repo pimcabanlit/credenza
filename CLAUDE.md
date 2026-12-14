@@ -362,7 +362,7 @@ container. It uses no secrets and never deploys.
   each signal, and the agent's `get-portfolio-overview`), `test/layout.test.tsx` (the layout with UI Kit as plain elements, walked: every row of
   cards side by side stretches and every card fills its column, on the overview's tiles, Trend and Exposure, the cohort curves, the
   figure tiles and the steps before a book; each overview tile's label two lines' room and its empty lines kept; the breadcrumb's
-  slash in a Box of its own), `test/routing.test.ts` (the routes against the manifest's
+  slash in a Box of its own; the issue panel's figures beside their labels and its people free to wrap), `test/routing.test.ts` (the routes against the manifest's
   sidebar, an investigation's sections and the older Findings addresses, and the pinned height), `test/workspace.test.ts` (the
   workspace's words: the four evidence levels, never "caused", the list's rows, the menu against the routes, its counts, the next
   step and the activity's lines), `test/analysis.test.ts` (an investigation's analysis ends where it was saved, takes only the id,

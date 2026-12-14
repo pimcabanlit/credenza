@@ -25,7 +25,7 @@ export function NotLoadedOverview({ status, action, showSteps }: { status: React
         <Inline space="space.200" rowSpace="space.200" shouldWrap alignBlock="stretch">
           {STEPS.map((s, i) => (
             <Box key={s.title} xcss={third}>
-              <Card>
+              <Card fill>
                 <Stack space="space.100">
                   <Heading as="h2" size="small">{`${i + 1}. ${s.title}`}</Heading>
                   <Text color="color.text.subtle">{s.text}</Text>

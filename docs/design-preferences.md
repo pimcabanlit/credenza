@@ -35,6 +35,7 @@ page, diagram and video in this repo. The editable version is the
 
 - Put separate ideas in separate cards with clear boundaries (for example, a recommendation and a comparison table; a "before" and an "after").
 - Card borders are complete on all four sides, neutral, and in the platform's standard style. No coloured accent borders.
+- Cards side by side are one height and end on one line. In a row of figure tiles, each label, figure, period before, change and link sits on the same line across the row, and a text beside a name, a lozenge or a slash sits on its line, not below it.
 - No grey background boxes behind table cells.
 
 **Wording**

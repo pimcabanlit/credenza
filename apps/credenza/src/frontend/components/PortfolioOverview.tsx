@@ -46,6 +46,13 @@ const donutBox = xcss({ width: '260px' });
 const wide = xcss({ flexGrow: 1, width: '0px', minWidth: '520px' });
 /** Five in one row at the real window size (1280 wide, about 860 of it beside Jira's sidebar). */
 const tileBox = xcss({ flexGrow: 1, width: '0px', minWidth: '150px' });
+/**
+ * Two lines of a tile's small label (16px each), so a label on one line takes the room of one on two, and
+ * each figure, period before, change and link sits on the same line across the row.
+ */
+const tileLabel = xcss({ minHeight: '32px' });
+/** A tile's line kept when it has nothing to say, such as a book with no period before, so the lines under it stay in line with the other tiles. */
+const EMPTY_LINE = '\u00a0';
 const picker = xcss({ width: '140px' });
 /** A chart's card heading and padding, which the chart itself doesn't get. */
 const CHART_CHROME = 72;
@@ -85,11 +92,7 @@ function Overview({ view, onPick }: { view: Ready; onPick?: (pick: SignalPick) =
         <SectionTitle title="Portfolio overview" />
         <Text color="color.text.subtle">{asOfText(view.asOfPeriod)}</Text>
       </Inline>
-      <Inline space="space.150" rowSpace="space.150" shouldWrap alignBlock="stretch">
-        {tiles.map((t) => (
-          <FigureTileView key={t.key} tile={t} onOpen={() => setOpen(rowsOf(t))} />
-        ))}
-      </Inline>
+      <FigureTiles tiles={tiles} onOpen={(t) => setOpen(rowsOf(t))} />
       <Tabs id="credenza-portfolio-tabs" selected={tab} onChange={(index: number) => setTab(index)}>
         <TabList>
           {TABS.map((t) => (
@@ -208,27 +211,41 @@ function SignalLine({ signal, rules, onOpen, onInvestigate }: { signal: SignalVi
   );
 }
 
-/** One figure: its name with the basis on hover, the figure, the period before and the change, and its rows. */
-function FigureTileView({ tile, onOpen }: { tile: FigureTile; onOpen: () => void }) {
+/** The five figures in one row, each tile as tall as the tallest. */
+export function FigureTiles({ tiles, onOpen }: { tiles: FigureTile[]; onOpen: (tile: FigureTile) => void }) {
+  return (
+    <Inline space="space.150" rowSpace="space.150" shouldWrap alignBlock="stretch">
+      {tiles.map((t) => (
+        <FigureTileView key={t.key} tile={t} onOpen={() => onOpen(t)} />
+      ))}
+    </Inline>
+  );
+}
+
+/**
+ * One figure: its name with the basis on hover, the figure, the period before and the change, and its rows.
+ * Every tile in the row is as tall as the tallest, and each of its lines sits where the others' do.
+ */
+export function FigureTileView({ tile, onOpen }: { tile: FigureTile; onOpen: () => void }) {
   return (
     <Box xcss={tileBox}>
-      <Card padding="space.150">
+      <Card padding="space.150" fill>
         <Stack space="space.050">
-          <Hinted hint={tile.hint}>
-            <Text size="small" weight="medium" color="color.text.subtle">
-              {tile.label}
-            </Text>
-          </Hinted>
+          <Box xcss={tileLabel}>
+            <Hinted hint={tile.hint}>
+              <Text size="small" weight="medium" color="color.text.subtle">
+                {tile.label}
+              </Text>
+            </Hinted>
+          </Box>
           <Heading as="h3" size="medium">
             {tile.value}
           </Heading>
-          {tile.before ? (
-            <Text size="small" color="color.text.subtlest">
-              {tile.before}
-            </Text>
-          ) : null}
+          <Text size="small" color="color.text.subtlest">
+            {tile.before ?? EMPTY_LINE}
+          </Text>
           <Text size="small" color="color.text.subtle">
-            {tile.change ?? ''}
+            {tile.change ?? EMPTY_LINE}
           </Text>
           <LinkText onClick={onOpen}>Show the rows</LinkText>
         </Stack>
@@ -237,13 +254,13 @@ function FigureTileView({ tile, onOpen }: { tile: FigureTile; onOpen: () => void
   );
 }
 
-function Trend({ view, height, onOpen }: { view: Ready; height: number; onOpen: (o: RowsOpen) => void }) {
+export function Trend({ view, height, onOpen }: { view: Ready; height: number; onOpen: (o: RowsOpen) => void }) {
   const rows = trendTable(view.months);
   return (
     <Stack space="space.200">
-      <Inline space="space.200" rowSpace="space.200" shouldWrap alignBlock="start">
+      <Inline space="space.200" rowSpace="space.200" shouldWrap alignBlock="stretch">
         <Box xcss={half}>
-          <Card>
+          <Card fill>
             <Stack space="space.100">
               <CardHeading title="30+ days past due and NPL ratio" hint={TREND_HINT} />
               <LineChart data={rateRows(view.months)} xAccessor="month" yAccessor="rate" colorAccessor="series" height={chartHeight(height)} showBorder={false} />
@@ -251,7 +268,7 @@ function Trend({ view, height, onOpen }: { view: Ready; height: number; onOpen: 
           </Card>
         </Box>
         <Box xcss={half}>
-          <Card>
+          <Card fill>
             <Stack space="space.100">
               <CardHeading title="New defaults" hint="Loans that defaulted in each month, across the book." />
               <BarChart data={defaultRows(view.months)} xAccessor="month" yAccessor="defaults" height={chartHeight(height)} showBorder={false} />
@@ -292,15 +309,15 @@ function Trend({ view, height, onOpen }: { view: Ready; height: number; onOpen: 
   );
 }
 
-function Exposure({ view, height, onOpen }: { view: Ready; height: number; onOpen: (o: RowsOpen) => void }) {
+export function Exposure({ view, height, onOpen }: { view: Ready; height: number; onOpen: (o: RowsOpen) => void }) {
   if (view.exposureByBand.length === 0) return <Text>{NO_BANDS}</Text>;
   const now = view.months.at(-1)!;
   const rows = bandTable(view.exposureByBand, now);
   const open = (band: string) => onOpen({ kind: 'month', figure: 'band', period: view.asOfPeriod, band });
   return (
-    <Inline space="space.200" rowSpace="space.200" shouldWrap alignBlock="start">
+    <Inline space="space.200" rowSpace="space.200" shouldWrap alignBlock="stretch">
       <Box xcss={donutBox}>
-        <Card>
+        <Card fill>
           <Stack space="space.100">
             <CardHeading title="Principal outstanding" hint={BAND_HINT} />
             <DonutChart data={donutRows(view.exposureByBand)} colorAccessor="band" labelAccessor="band" valueAccessor="principal" height={chartHeight(height)} showBorder={false} />
@@ -308,7 +325,7 @@ function Exposure({ view, height, onOpen }: { view: Ready; height: number; onOpe
         </Card>
       </Box>
       <Box xcss={wide}>
-        <Card>
+        <Card fill>
           <Stack space="space.150">
             <CardHeading title="Each risk band" hint={`${BAND_HINT} Open a band to see each cohort's part of it.`} />
             <DynamicTable

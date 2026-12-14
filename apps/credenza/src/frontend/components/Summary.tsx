@@ -10,7 +10,7 @@ import type { Deciding } from '../useInvestigation';
 import { decisionsFor, nextStep, segmentLevel, standingFacts, STATUS, type Decision } from '../workspace-text';
 import type { FollowUpsView } from '../../shared/follow-ups';
 import type { FindingBookCheck, FindingView } from '../../shared/investigation';
-import { Card, CardHeading, Evidence, Fact, LinkText, StatTile, Tiles } from './page';
+import { BoxedText, Card, CardHeading, Evidence, Fact, LinkText, StatTile, Tiles } from './page';
 
 interface Props {
   finding: FindingView;
@@ -45,7 +45,7 @@ export function SummarySection({ finding: f, book, followUps, onOpen, deciding, 
       ) : null}
       <Inline space="space.100" alignBlock="center">
         <Evidence level="OBSERVED" />
-        <Text color="color.text.subtle">{`The figures as saved, with data to ${facts.dataTo}.`}</Text>
+        <BoxedText color="color.text.subtle">{`The figures as saved, with data to ${facts.dataTo}.`}</BoxedText>
       </Inline>
       <Tiles>
         {findingTiles(f).map((t) => (
@@ -61,18 +61,18 @@ export function SummarySection({ finding: f, book, followUps, onOpen, deciding, 
                 <Lozenge appearance={STATUS[f.status].appearance}>{STATUS[f.status].text}</Lozenge>
               </Box>
             </Fact>
-            <Fact label="Owner">{f.ownerAccountId ? <User accountId={f.ownerAccountId} /> : <Text>No owner</Text>}</Fact>
+            <Fact label="Owner">{f.ownerAccountId ? <User accountId={f.ownerAccountId} /> : <BoxedText>No owner</BoxedText>}</Fact>
             <Fact label="Opened">
               <Inline space="space.050" alignBlock="center" shouldWrap>
                 {f.openedBy ? <User accountId={f.openedBy} /> : null}
-                <Text>{facts.opened}</Text>
+                <BoxedText>{facts.opened}</BoxedText>
               </Inline>
             </Fact>
             {f.statusChangedBy && facts.statusChanged ? (
               <Fact label="Status changed">
                 <Inline space="space.050" alignBlock="center" shouldWrap>
                   <User accountId={f.statusChangedBy} />
-                  <Text>{facts.statusChanged}</Text>
+                  <BoxedText>{facts.statusChanged}</BoxedText>
                 </Inline>
               </Fact>
             ) : null}

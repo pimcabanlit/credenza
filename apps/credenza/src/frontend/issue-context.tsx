@@ -9,7 +9,7 @@ import { makeInvoke, router } from '@forge/bridge';
 import { investigationPath, PANEL_TEXT, panelFacts } from './issue-context-text';
 import type { Part } from './routing';
 import { EVIDENCE, segmentLevel, STATUS } from './workspace-text';
-import { LinkText } from './components/page';
+import { BoxedText, LinkText } from './components/page';
 import type { IssueContextView } from '../shared/issue-context';
 import { GLOBAL_PAGE_KEY } from '../shared/investigation';
 import type { IssueContextResolvers } from '../shared/resolvers';
@@ -25,7 +25,7 @@ function open(findingId: string, part: Part | null = null) {
     .catch((error: unknown) => console.error('Could not open the investigation', error));
 }
 
-function Linked({ view }: { view: Extract<IssueContextView, { outcome: 'LINKED' }> }) {
+export function Linked({ view }: { view: Extract<IssueContextView, { outcome: 'LINKED' }> }) {
   const f = view.finding;
   const facts = panelFacts(view);
   const level = EVIDENCE[segmentLevel(f.status)];
@@ -48,7 +48,7 @@ function Linked({ view }: { view: Extract<IssueContextView, { outcome: 'LINKED' 
         {facts.figures.map((fig) => (
           <Inline key={fig.label} space="space.100" spread="space-between" alignBlock="center">
             <Text color="color.text.subtle">{fig.label}</Text>
-            <Text weight="bold">{fig.value}</Text>
+            <BoxedText weight="bold">{fig.value}</BoxedText>
           </Inline>
         ))}
         <Tooltip content={PANEL_TEXT.figuresHint}>
@@ -61,13 +61,16 @@ function Linked({ view }: { view: Extract<IssueContextView, { outcome: 'LINKED' 
         </Box>
       </Stack>
       {facts.people.length > 0 ? (
-        <Stack space="space.075">
+        <Stack space="space.150">
           {facts.people.map((p) => (
-            <Inline key={p.verb} space="space.050" rowSpace="space.050" alignBlock="center" shouldWrap>
-              <Text color="color.text.subtle">{p.verb}</Text>
-              <User accountId={p.accountId} />
-              {p.when ? <Text color="color.text.subtle">{`on ${p.when}`}</Text> : null}
-            </Inline>
+            <Stack key={p.verb} space="space.050">
+              <Inline space="space.050" rowSpace="space.050" alignBlock="center" shouldWrap>
+                <Text color="color.text.subtle">{p.verb}</Text>
+                <User accountId={p.accountId} />
+              </Inline>
+              {/* On a line of its own: the panel is too narrow for it beside the name, where it wrapped. */}
+              {p.when ? <BoxedText size="small" color="color.text.subtlest">{p.when}</BoxedText> : null}
+            </Stack>
           ))}
         </Stack>
       ) : null}

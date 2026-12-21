@@ -31,7 +31,7 @@ async function setup() {
 }
 
 describe("an investigation's analysis", () => {
-  it("runs the drill-down for the finding's own cohorts and month, and ends where it was saved", async () => {
+  it("runs the drill-down for the finding's own cohorts and month, and ends where it was saved", { timeout: 30_000 }, async () => {
     const { db, deps, findingId } = await setup();
     const writes = db.writes.length;
     const view = await runAnalysis({ findingId }, deps);

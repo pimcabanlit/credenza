@@ -34,14 +34,15 @@ app was registered on Nov 30. All data is synthetic.
 Install it from the link above on a site where you are an admin. You need Jira, Confluence, at least
 one Jira project and one Confluence space, and Rovo turned on for the agent. Then:
 
-1. **Install** Credenza on Jira and connect Confluence too. It creates its tables by itself in about a
-   minute.
-2. **Open Jira settings > Apps > Credenza admin** and wait until Setup says "Credenza is set up".
+1. **Install** Credenza: click Get app, choose the site and tick Confluence as well as Jira. It creates
+   its tables by itself in about a minute.
+2. **Open Jira settings > Marketplace apps > Credenza admin** and wait until Setup says "Credenza is
+   set up".
 3. **Load the synthetic book.** 67,500 synthetic loans load in about 5 minutes, with progress shown.
 4. **Pick the follow-up project:** the Jira project and issue type where approved follow-ups go.
 5. **Create the sample content:** pick a Confluence space and a Jira project, then confirm. This makes 4
    policy and committee decision pages and 339 exception tickets, so an investigation has evidence to
-   find.
+   find. Keep the page open for the 3 minutes it takes.
 6. **Open Apps > Credenza** and follow the investigation below.
 
 Anyone who opens Credenza needs Browse projects in the follow-up project, or Jira admin.

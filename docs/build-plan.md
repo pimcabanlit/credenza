@@ -13,7 +13,8 @@ each task is done, the risks and their fallbacks, the demo video and the submiss
   then. Credenza's tasks are kept small so each one fits in a short block of time.
 - **Where it stands (Dec 22):** Phases 1 to 7 are built, with stretch goal 1. Production is deployed
   and installed on the demo site, one-atlas-cfcv (Dec 18), the video is public and the Devpost entry
-  was submitted on Dec 21. Still open: the fresh-install test on a clean site (Phase 8, task 1).
+  was submitted on Dec 21. The fresh-install test passed on a clean site on Dec 22 (Phase 8, task 1),
+  except the Rovo agent, which that site doesn't have.
   Every rule and criterion against what is built is in [requirements-map.md](requirements-map.md).
 
 What Credenza does is in [README.md](../README.md). How it is built is in
@@ -585,7 +586,7 @@ readable text at 1080p, captions on.
 ## Submission checklist
 
 - [x] Installation link for judges, made with "Start sharing your app" from the production environment
-- [ ] Setup instructions tested on a clean site (Phase 8, task 1)
+- [x] Setup instructions tested on a clean site (Phase 8, task 1): qorren-dev, Dec 22, without Rovo
 - [x] Demo video under 5 minutes, public on YouTube, showing every bonus prize feature claimed (4:54)
 - [x] Category named (D3): Apps for Specialized Industries
 - [x] Bonus prize selected: Best Agents. The form takes one, so Best apps with Teamwork Graph is not

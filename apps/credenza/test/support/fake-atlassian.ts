@@ -246,7 +246,8 @@ export class FakeAtlassian implements Atlassian {
   private confluenceCall(method: string, p: string, query: URLSearchParams, body?: Record<string, unknown>): ProductResponse {
     if (method === 'GET' && p === '/wiki/api/v2/spaces') {
       const keys = query.get('keys');
-      const spaces = this.spaces.filter((s) => !keys || keys.split(',').includes(s.key));
+      const type = query.get('type');
+      const spaces = this.spaces.filter((s) => (!keys || keys.split(',').includes(s.key)) && (!type || s.type === type));
       return respond(200, { results: spaces, _links: {} });
     }
     if (method === 'GET' && p === '/wiki/rest/api/search') {

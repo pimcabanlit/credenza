@@ -11,13 +11,10 @@ each task is done, the risks and their fallbacks, the demo video and the submiss
   test until then; no breaking deploys before Feb 3.
 - **Shared time:** Qorren is in the same Codegeist and submits on Mon Dec 21, and Kako runs light until
   then. Credenza's tasks are kept small so each one fits in a short block of time.
-- **Where it stands (Nov 30):** Phase 1 is nearly done. The core (data model, synthetic book, risk
-  engine, drill-down, Forge SQL schema) is built and tested: 51 unit tests, and the schema on a real
-  TiDB in CI. The Forge app is registered, deployed to development (2.2.0) and listed under Jira > Apps
-  on the demo site, one-atlas-cfcv, but its page is still the template's "Hello world". CLAUDE.md,
-  REVIEW.md, CI, the PR template, the setup log and the requirements map are merged (PRs #1 to #7).
-  Pim chose on Nov 30 to keep the earlier thread's unpushed data design (D1, in Decisions already
-  made), and D2 the same day: an admin step adds the sample policy pages and tickets. D3 is still open.
+- **Where it stands (Dec 22):** Phases 1 to 7 are built, with stretch goal 1. Production is deployed
+  and installed on the demo site, one-atlas-cfcv (Dec 18), the video is public and the Devpost entry
+  was submitted on Dec 21. Still open: the fresh-install test on a clean site (Phase 8, task 1).
+  Every rule and criterion against what is built is in [requirements-map.md](requirements-map.md).
 
 What Credenza does is in [README.md](../README.md). How it is built is in
 [architecture.md](architecture.md). Every table, field and metric is in [data-model.md](data-model.md).
@@ -64,7 +61,7 @@ Each one is Pim's call. The tasks that depend on it say so.
 
 | # | Question | Options | Recommendation | Blocks |
 | --- | --- | --- | --- | --- |
-| D3 | Which category? Qorren is already in Apps for Specialized Industries | (a) Apps for Specialized Industries ("healthcare, finance, manufacturing ..."), next to Qorren. (b) Apps for Business Teams ("marketing, sales, HR, finance ..."), away from Qorren | (a): credit risk at a lender is the insider knowledge that category asks for. The Sponsor may move either app anyway | Submission |
+| D3 | ~~Which category?~~ **Decided: (a) Apps for Specialized Industries**, selected on the Devpost form (Dec 21) | (a) Apps for Specialized Industries ("healthcare, finance, manufacturing ..."), next to Qorren. (b) Apps for Business Teams ("marketing, sales, HR, finance ..."), away from Qorren | (a): credit risk at a lender is the insider knowledge that category asks for. The Sponsor may move either app anyway | Submission |
 
 ## Phases
 
@@ -587,27 +584,27 @@ readable text at 1080p, captions on.
 
 ## Submission checklist
 
-- [ ] Installation link for judges, made with "Start sharing your app" from the production environment
+- [x] Installation link for judges, made with "Start sharing your app" from the production environment
 - [ ] Setup instructions tested on a clean site (Phase 8, task 1)
-- [ ] Demo video under 5 minutes, public on YouTube, showing every bonus prize feature claimed
-- [ ] Category named (D3)
-- [ ] Bonus prizes selected, each with a short write-up and where to see it: Best Agents, and Best apps
-      with Teamwork Graph if Phase 4, task 4 is met
-- [ ] Explanation of how Credenza meets the "Forge app plus an Atlassian product" requirement
-- [ ] Text description of the features and functionality, in English
-- [ ] Setup instructions covering every configuration step a judge must do (install, Confluence, the
+- [x] Demo video under 5 minutes, public on YouTube, showing every bonus prize feature claimed (4:54)
+- [x] Category named (D3): Apps for Specialized Industries
+- [x] Bonus prize selected: Best Agents. The form takes one, so Best apps with Teamwork Graph is not
+      entered
+- [x] Explanation of how Credenza meets the "Forge app plus an Atlassian product" requirement
+- [x] Text description of the features and functionality, in English
+- [x] Setup instructions covering every configuration step a judge must do (install, Confluence, the
       follow-up project, the synthetic book, the sample policy pages, Rovo)
-- [ ] Video and materials free of third-party trademarks and copyrighted music
-- [ ] Description and video clearly different from Qorren's
-- [ ] Repository and docs true to what was built ([requirements-map.md](requirements-map.md) up to date)
+- [x] Video and materials free of third-party trademarks and copyrighted music
+- [x] Description and video clearly different from Qorren's
+- [x] Repository and docs true to what was built ([requirements-map.md](requirements-map.md) up to date)
 - [ ] The app stays installed and working until judging ends on Feb 3, 2027; no breaking deploys before then
-- [ ] Devpost form complete before Tue Dec 22, 12:00 PM Pacific (target Sun Dec 20)
+- [x] Devpost form complete before Tue Dec 22, 12:00 PM Pacific (submitted Mon Dec 21)
 
 ## Open questions
 
 | Question | Who | By |
 | --- | --- | --- |
-| D3 above | Pim | D3 by Phase 9 |
+| ~~D3 above~~ Decided: Apps for Specialized Industries | Pim | Done, Dec 21 |
 | D4 above | Pim | Before Phase 6, task 7 |
 | ~~Which Teamwork Graph query returns the pages and issues linked to a policy page or a CRX ticket?~~ Curated queries, no registration: `confluencePageLinkedConfluencePages`, `confluencePageOwners`, `confluencePageContributors` and `jiraWorkItemHierarchy` (Dec 2; forge-setup.md) | Phase 4, task 4 | Sat Dec 12 |
 | Does the developer console show Credenza's usage on its own, and is the free allowance per app or shared with Qorren? (forge-setup.md says shared; Forge's pricing page says each app has its own) | Phase 2, task 4 | Fri Dec 4 |

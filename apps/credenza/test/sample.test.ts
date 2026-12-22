@@ -71,6 +71,22 @@ describe('what the admin page offers', () => {
     expect(atl.writes()).toEqual([]);
   });
 
+  it("offers every kind of team space, as a new site has none of type global, and no personal space", async () => {
+    const { deps, atl } = setup();
+    atl.spaces = [
+      { id: '1', key: 'SD', name: 'Software Development', type: 'onboarding' },
+      { id: '2', key: 'KB', name: 'Knowledge', type: 'knowledge_base' },
+      { id: '3', key: 'CP', name: 'Credit policy', type: 'collaboration' },
+      { id: '4', key: '~1', name: 'Someone', type: 'personal' },
+    ];
+    expect((await sampleView(deps)).confluence).toEqual({
+      state: 'READY',
+      message: null,
+      spaces: [{ key: 'CP', name: 'Credit policy' }, { key: 'KB', name: 'Knowledge' }, { key: 'SD', name: 'Software Development' }],
+      truncated: false,
+    });
+  });
+
   it('says plainly why nothing can be added yet, and works without Confluence', async () => {
     expect((await sampleView(setup({ setupReady: false }).deps)).blocked).toBe('Credenza is still setting up its tables. Add the sample content once setup is complete.');
     expect((await sampleView(setup({ status: 'RUNNING' }).deps)).blocked).toBe('The book is loading. Add the sample content once it has finished.');

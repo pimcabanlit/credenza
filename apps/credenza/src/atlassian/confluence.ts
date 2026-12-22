@@ -22,11 +22,28 @@ function space(s: { id?: unknown; key?: unknown; name?: unknown }): Space | null
   return ID.test(id) && SPACE_KEY.test(key) ? { id, key, name: String(s.name ?? key) } : null;
 }
 
-/** The site's global spaces the user can see, by name; `truncated` when there are more than 100. */
+/**
+ * The kinds of space a team works in. `global` alone is not enough: Confluence now makes a new space as
+ * `collaboration`, a new site's starter space as `onboarding`, and a knowledge base as `knowledge_base`.
+ * Personal and system spaces are left out. The API takes one type a call.
+ */
+const TEAM_SPACE_TYPES = ['global', 'collaboration', 'knowledge_base', 'onboarding'] as const;
+const MAX_SPACES = 100;
+
+/** The site's team spaces the user can see, by name; `truncated` when there are more than 100. */
 export async function listSpaces(atl: Atlassian): Promise<{ spaces: Space[]; truncated: boolean }> {
-  const query = new URLSearchParams({ limit: '100', status: 'current', type: 'global', sort: 'name' });
-  const body = (await confluenceCall(atl, route`/wiki/api/v2/spaces?${query}`)) as { results?: Array<Parameters<typeof space>[0]>; _links?: { next?: unknown } } | null;
-  return { spaces: (body?.results ?? []).map(space).filter((s): s is Space => s !== null), truncated: Boolean(body?._links?.next) };
+  const bodies = await Promise.all(
+    TEAM_SPACE_TYPES.map(async (type) => {
+      const query = new URLSearchParams({ limit: String(MAX_SPACES), status: 'current', type, sort: 'name' });
+      return (await confluenceCall(atl, route`/wiki/api/v2/spaces?${query}`)) as { results?: Array<Parameters<typeof space>[0]>; _links?: { next?: unknown } } | null;
+    }),
+  );
+  const spaces = bodies
+    .flatMap((body) => body?.results ?? [])
+    .map(space)
+    .filter((s): s is Space => s !== null)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return { spaces: spaces.slice(0, MAX_SPACES), truncated: spaces.length > MAX_SPACES || bodies.some((body) => Boolean(body?._links?.next)) };
 }
 
 /** One space by key, or null when the user can't see it. */
